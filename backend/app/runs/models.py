@@ -1,0 +1,119 @@
+"""Database tables for a run: the run itself, its shots, the provider jobs and budget edits.
+
+Enum values equal their names ("DRAFTING") because the frontend compares status strings.
+JSON blobs (plan, forecast) are stored as plain text; services parse them.
+"""
+
+from datetime import UTC, datetime
+from enum import Enum
+from uuid import uuid4
+
+from sqlmodel import Field, SQLModel
+
+
+class RunStatus(str, Enum):
+    COMING_SOON = "COMING_SOON"
+    PLANNED = "PLANNED"
+    DRAFTING = "DRAFTING"
+    DRAFTS_READY = "DRAFTS_READY"
+    FINALIZING = "FINALIZING"
+    FINAL_READY = "FINAL_READY"
+    PAUSED_BUDGET = "PAUSED_BUDGET"
+    FAILED = "FAILED"
+
+
+class ShotStatus(str, Enum):
+    PENDING = "PENDING"
+    DRAFTING = "DRAFTING"
+    DRAFT_READY = "DRAFT_READY"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    FINALIZING = "FINALIZING"
+    FINAL_READY = "FINAL_READY"
+    FAILED = "FAILED"
+
+
+class JobKind(str, Enum):
+    DRAFT = "DRAFT"
+    FINAL = "FINAL"
+
+
+class JobState(str, Enum):
+    RESERVED = "RESERVED"
+    SUBMITTED = "SUBMITTED"
+    SUCCEEDED = "SUCCEEDED"
+    FAILED = "FAILED"
+
+
+def new_id() -> str:
+    return uuid4().hex
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+class Run(SQLModel, table=True):
+    id: str = Field(default_factory=new_id, primary_key=True)
+    created_at: datetime = Field(default_factory=utc_now)
+    idea: str
+    preset: str | None = None
+    status: RunStatus
+    coming_soon_suggestion: str | None = None
+    plan_json: str | None = None
+    plan_validated_at: datetime | None = None
+    budget: int
+    final_resolution: str
+    reroll_rate: float
+    reroll_source: str
+    forecast_json: str | None = None
+    overrun: int = 0
+    pause_needed: int | None = None
+    pause_reason: str | None = None
+    video_path: str | None = None
+    approved_at: datetime | None = None
+
+
+class ShotRow(SQLModel, table=True):
+    id: str = Field(default_factory=new_id, primary_key=True)
+    created_at: datetime = Field(default_factory=utc_now)
+    run_id: str = Field(foreign_key="run.id", index=True)
+    index: int
+    description: str
+    prompt: str
+    model: str
+    seconds: int
+    status: ShotStatus
+    policy: str = "draft"
+    policy_reason: str = ""
+    # Counts every review render: a draft, or the full render of a skipped shot.
+    draft_attempts: int = 0
+    draft_job_id: str | None = None
+    final_job_id: str | None = None
+
+
+class Job(SQLModel, table=True):
+    id: str = Field(default_factory=new_id, primary_key=True)
+    created_at: datetime = Field(default_factory=utc_now)
+    run_id: str = Field(foreign_key="run.id", index=True)
+    shot_id: str = Field(foreign_key="shotrow.id")
+    kind: JobKind
+    model: str
+    resolution: str
+    seconds: int
+    prompt: str
+    quote: int
+    charged: int | None = None
+    state: JobState
+    provider_job_id: str | None = None
+    video_path: str | None = None
+    error: str | None = None
+
+
+class BudgetChange(SQLModel, table=True):
+    id: str = Field(default_factory=new_id, primary_key=True)
+    created_at: datetime = Field(default_factory=utc_now)
+    run_id: str = Field(foreign_key="run.id", index=True)
+    old_budget: int
+    new_budget: int
+    reason: str

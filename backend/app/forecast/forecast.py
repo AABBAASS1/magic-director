@@ -6,10 +6,12 @@ from fractions import Fraction
 from typing import Literal
 
 from pydantic import BaseModel
+from sqlmodel import Session, col, func, select
 
 from app.catalog.catalog import Catalog
 from app.forecast.draft_policy import decide_draft
 from app.planning.schema import Shot
+from app.runs.models import Run, RunStatus, ShotRow
 
 
 def ceil_times(rate: float, credits: int) -> int:
@@ -148,3 +150,23 @@ def forecast(
         final_resolution=final_resolution,
         shots=shot_forecasts,
     )
+
+
+def reroll_rate_source(session: Session, assumed: float, min_runs: int) -> tuple[float, str]:
+    """The re-roll rate to forecast with, and where it came from.
+
+    Until `min_runs` runs have finished we only have an assumption. After that we use what
+    really happened: extra review renders (draft_attempts - 1) per shot, over finished runs.
+    """
+    finished_ids = select(Run.id).where(Run.status == RunStatus.FINAL_READY)
+    run_count = len(session.exec(finished_ids).all())
+    if run_count < min_runs:
+        return assumed, "assumption"
+    shot_count, attempts = session.exec(
+        select(func.count(col(ShotRow.id)), func.coalesce(func.sum(ShotRow.draft_attempts), 0)).where(
+            col(ShotRow.run_id).in_(finished_ids)
+        )
+    ).one()
+    if shot_count == 0:
+        return assumed, "assumption"  # nothing to divide by
+    return (attempts - shot_count) / shot_count, f"observed ({run_count} runs)"

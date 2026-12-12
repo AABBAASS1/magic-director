@@ -6,6 +6,8 @@ from fastapi import Request
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, SQLModel, create_engine
 
+import app.runs.models  # noqa: F401  (registers the tables with SQLModel.metadata)
+
 
 def make_engine(database_url: str) -> Engine:
     # SQLite refuses to share a connection across threads by default; FastAPI
