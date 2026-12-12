@@ -52,8 +52,8 @@ against the code Phase 1 produced. The interfaces they plug into are fixed below
 
 ## Phase 5: prompt check, model suggestions, presets, comparison, YouTube (outline, in this order)
 
-1. **Prompt check + retry optimizer:** 2–3 variants per shot from the small-job model, scored by deterministic rules (subject / action / camera present, no conflicting motion, length range); the UI shows "rule score".
-2. **Model suggestions:** the planner proposes; code validates against the catalog and the user's plan tier; one-line reason; changing the model updates the forecast.
-3. **Presets (3):** product demo UGC ad, talking-head explainer (lip sync), faceless storytelling Short with captions. Each one: schema-valid plan with the fake planner, and a forecast within 2,500 credits at its defaults.
+1. **Prompt check + retry optimizer:** 2–3 variants per shot from the small-job model, scored by deterministic rules (subject / action / camera present, no conflicting motion, length range); the UI shows "rule score". Adds the **Prompt check** savings line: shows the count of prompt fixes and 0 credits until 10+ logged runs allow `(r_without − r_with) × Σ f_s`.
+2. **Model suggestions and forecast cuts:** the planner proposes; code validates against the catalog and the user's plan tier; one-line reason; changing the model updates the forecast. Adds the **Model choice** savings line (`Σ (f_ref − f_chosen) × (1 + r)`, reference model per recipe in config and named in the formula) and, with the over-budget cuts, the **Dropped shots** line (`Σ_dropped f_s × (1 + r)`).
+3. **Presets (3):** product demo UGC ad, talking-head explainer (lip sync), faceless storytelling Short with captions. Each one: schema-valid plan with the fake planner, and a forecast within its stated default budget. A preset may default to a **premium final model** (wider draft/final price gap, so "Drafts caught" can be positive); the Idea and Plan screens say so, with the model name and its forecast effect, and offer a cheaper model.
 4. **2-model comparison** for one shot: cost shown and checked against the cap before running.
 5. **Export:** YouTube metadata (small-job model, editable), Studio handoff, Google OAuth upload to the owner's channel as **private**.

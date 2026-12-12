@@ -16,7 +16,8 @@
 - Spend can never exceed the approved budget: `spent + reserved + quote ≤ budget` before every submit.
 - Default budget per run: **2,500 credits**, editable on the Plan screen.
 - Re-roll rate: **0.5** on drafts, labeled **"assumption"**. Replaced by the observed rate once **10+ runs** have finished.
-- Baseline = `Σ full_quality_cost + ceil(Σ full_quality_cost × reroll_rate)`; saved = baseline − predicted (before finals) or baseline − spent (after finals). The tally panel shows the formula and its inputs.
+- Savings are itemized by source (spec F5 "Savings by source"). Phase 1 ships **Drafts caught** only: estimate `(ceil(r × Σ f_s) − ceil(r × Σ d_s)) − Σ d_s` (rounded the same way as the forecast's re-rolls and baseline, so the lines sum exactly to `baseline − total`), actual `Σ (a_s − 1) × (f_s − d_s) − Σ d_s`. Labeled **estimate** before the run and **actual** after. Every line shows its formula. Never clamp negatives.
+- Known property: the default plan (`ltx-2.5`, 1080p) estimates **0** saved and a no-re-roll run is **−480**. Tests pin these numbers; the UI must not hide them.
 - Tests never call a paid API. Demo mode needs no keys.
 - Servers bind `0.0.0.0`; ports come from `.env` (`BACKEND_PORT=8000`, `FRONTEND_PORT=5173`). No machine-specific absolute paths.
 - Backend fully typed (`mypy --strict` clean on `app/`).
@@ -170,19 +171,25 @@ PRODUCT.md, DESIGN.md             from impeccable (Task 13)
 
 **Interfaces:**
 - Consumes: `Catalog.cost`, `Catalog.lowest_resolution`, `Shot`.
-- Produces: `ShotForecast(index: int, draft: int, final: int)`; `Forecast(drafts: int, rerolls: int, finals: int, total: int, baseline: int, saved: int, reroll_rate: float, reroll_source: str, final_resolution: str, shots: list[ShotForecast])`.
-- Produces: `forecast(shots: list[Shot], catalog: Catalog, final_resolution: str, reroll_rate: float, reroll_source: str) -> Forecast`. draft = cost at `lowest_resolution(model)`; final = cost at `final_resolution`; `rerolls = ceil(drafts × r)`; `total = drafts + rerolls + finals`; `baseline = finals + ceil(finals × r)`; `saved = baseline − total` (may be negative; never clamp).
+- Produces: `SavingsLine(source: Literal["drafts_caught","prompt_check","model_choice","dropped_shots"], credits: int, basis: Literal["estimate","actual"], formula: str, note: str | None)`; `drafts_caught(shots: list[tuple[int, int, int]], reroll_rate: float | None) -> SavingsLine`, where each tuple is `(draft_cost, full_cost, draft_attempts)`. `reroll_rate` given → estimate, with `a = ceil(r × Σ full) − ceil(r × Σ draft)`; `None` → actual from attempts, with `a = Σ (attempts − 1) × (full − draft)`. In both, `b = Σ draft` and `x = a − b`. Formula strings, exactly:
+  - estimate: `f"drafts caught ≈ {r:.2f} × Σ(full − draft) − Σ draft = {a:,} − {b:,} = {x:,}"`
+  - actual: `f"drafts caught = Σ re-rolls × (full − draft) − Σ draft = {a:,} − {b:,} = {x:,}"`
+- Produces: `ShotForecast(index: int, draft: int, final: int)`; `Forecast(drafts: int, rerolls: int, finals: int, total: int, baseline: int, savings: list[SavingsLine], saved: int, reroll_rate: float, reroll_source: str, final_resolution: str, shots: list[ShotForecast])`. `saved = Σ savings.credits`.
+- Produces: `forecast(shots: list[Shot], catalog: Catalog, final_resolution: str, reroll_rate: float, reroll_source: str) -> Forecast`. draft = cost at `lowest_resolution(model)`; final = cost at `final_resolution`; `rerolls = ceil(drafts × r)`; `total = drafts + rerolls + finals`; `baseline = finals + ceil(finals × r)`; `savings = [drafts_caught(..., r)]`; `saved = Σ lines`, which must equal `baseline − total` (asserted in tests).
 - Produces: `reroll_rate_source(session: Session, assumed: float, min_runs: int) -> tuple[float, str]`. With fewer than `min_runs` runs in `FINAL_READY`, returns `(assumed, "assumption")`. Otherwise it returns `(Σ(draft_attempts − 1) / Σ shots, f"observed ({n} runs)")` over those runs. This depends on Task 6 tables, so write the function and its test in Task 6's Step 5.
 
 - [ ] **Step 1: Write the failing tests** (FakePlanner plan: 4 × 5 s on `ltx-2.5`, final 1080p, r = 0.5):
-  - `test_forecast_fake_plan_1080p` → drafts 480, rerolls 240, finals 1440, total 2160, baseline 2160, saved 0
+  - `test_forecast_fake_plan_1080p` → drafts 480, rerolls 240, finals 1440, total 2160, baseline 2160, saved 0; savings line formula `"drafts caught ≈ 0.50 × Σ(full − draft) − Σ draft = 480 − 480 = 0"`, basis "estimate"
   - `test_forecast_fake_plan_720p` → drafts 480, rerolls 240, finals 960, total 1680, baseline 1440, saved −240
+  - `test_drafts_caught_actual` (4 shots of (120, 360, a): a = 1,1,1,1 → −480; a = 1,2,1,1 → −240; a = 1,3,2,1 → 240)
+  - `test_wide_price_gap_saves` (one 5 s shot, draft 240 / full 900 (`wan-3.0`), r 0.5 → 90)
+  - `test_savings_sum_equals_baseline_minus_total` (hypothesis over random shots and models from the catalog)
   - `test_forecast_rounds_rerolls_up` (one 1 s `ltx-2.5` shot, r = 0.5 → drafts 24, rerolls 12; r = 0.3 → rerolls 8, since ceil(7.2))
   - `test_saved_can_be_negative`
 - [ ] **Step 2: Run them.** Expected: FAIL.
 - [ ] **Step 3: Implement `forecast`.**
 - [ ] **Step 4: Run them.** Expected: PASS.
-- [ ] **Step 5: Commit.** `git commit -m "Add credit forecast with full-quality baseline"`
+- [ ] **Step 5: Commit.** `git commit -m "Add credit forecast with itemized savings"`
 
 ### Task 6: Persistence models
 
@@ -278,7 +285,7 @@ PRODUCT.md, DESIGN.md             from impeccable (Task 13)
 
 **Interfaces:**
 - Consumes: `Planner`, `Catalog`, `forecast`, `reroll_rate_source`, `SpendGate`, `assemble`, `Settings`.
-- Produces: `Tally(predicted: int, spent: int, reserved: int, remaining: int, baseline: int, saved: int, saved_basis: Literal["predicted","actual"], reroll_rate: float, reroll_source: str, formula: str, overrun: int)`, and `tally(session: Session, run: Run, gate: SpendGate) -> Tally`. `saved_basis` is `"actual"` once the run is FINAL_READY (saved = baseline − spent); otherwise `"predicted"` (saved = baseline − predicted). The formula string is exactly `f"baseline = Σ full-quality cost × (1 + {rate:.2f}) = {baseline:,}"`.
+- Produces: `Tally(predicted: int, spent: int, reserved: int, remaining: int, baseline: int, baseline_formula: str, savings: list[SavingsLine], saved: int, basis: Literal["estimate","actual"], reroll_rate: float, reroll_source: str, overrun: int)`, and `tally(session: Session, run: Run, gate: SpendGate) -> Tally`. Basis is `"actual"` once the run is FINAL_READY (savings from `drafts_caught(..., None)` using real attempts); otherwise `"estimate"` (the forecast's lines). `saved = Σ savings.credits`. `baseline_formula` is exactly `f"baseline = Σ full-quality cost × (1 + {rate:.2f}) = {baseline:,}"`.
 - Produces: `class RunService(session, planner, catalog, gate, settings, checks: list[DraftCheck] = [])`, with `DraftCheck` as a Protocol `check(shot: ShotRow, video: Path) -> CheckResult` (`CheckResult(flagged: bool, label: str, score: float | None)`). The list is empty in Phase 1. Methods:
   - `create_run(idea: str, preset: str | None) -> Run`: routes. Coming soon → status COMING_SOON with a suggestion and no plan. Otherwise it plans, validates with `Plan.model_validate`, sets `plan_validated_at`, creates ShotRows, and stores the forecast with `budget = settings.default_budget` and `final_resolution = settings.default_final_resolution` (status PLANNED).
   - `update_plan_settings(run_id, budget: int | None, final_resolution: str | None) -> Run`: only in PLANNED; recomputes the forecast; logs a `BudgetChange` when the budget changes.
@@ -293,11 +300,11 @@ PRODUCT.md, DESIGN.md             from impeccable (Task 13)
   - `test_create_run_plans_and_forecasts` (PLANNED, 4 shots, forecast total 2160, budget 2500)
   - `test_create_run_coming_soon` (COMING_SOON, suggestion set, no shots, `plan_validated_at` None)
   - `test_approve_is_idempotent` (approve twice + render_drafts → exactly 4 DRAFT jobs)
-  - `test_full_demo_flow` (approve → render_drafts → approve all → finalize → render_finals → FINAL_READY, video exists, spent 1920, tally saved 240 with basis "actual")
+  - `test_full_demo_flow` (approve → render_drafts → approve all → finalize → render_finals → FINAL_READY, video exists, spent 1920, tally saved −480 with basis "actual": the known no-re-roll case)
   - `test_reject_regenerates_only_that_shot` (one new DRAFT job; others untouched; `draft_attempts` 2 on that shot)
   - `test_budget_too_small_pauses_and_resume_after_raise` (budget 300 → after 2 drafts (240) the 3rd draft needs 120 > 60 → PAUSED_BUDGET with pause_needed 120; `raise_budget(…, 2500, confirm=True)` → DRAFTING; render_drafts completes)
   - `test_raise_budget_requires_confirm`
-  - `test_tally_formula_string` (`"baseline = Σ full-quality cost × (1 + 0.50) = 2,160"`)
+  - `test_tally_formula_strings` (baseline `"baseline = Σ full-quality cost × (1 + 0.50) = 2,160"`; after the reject flow, actual line `"drafts caught = Σ re-rolls × (full − draft) − Σ draft = 240 − 480 = −240"`)
 - [ ] **Step 2: Run them.** Expected: FAIL.
 - [ ] **Step 3: Implement `RunService` and `tally`.**
 - [ ] **Step 4: Run them, then the whole suite and mypy.** Expected: PASS.
@@ -378,9 +385,9 @@ PRODUCT.md, DESIGN.md             from impeccable (Task 13)
 - `client.ts`: `createRun(idea, preset?)`, `getRun(id)`, `updatePlan(id, {budget?, final_resolution?})`, `approveRun(id)`, `approveShot(id, shotId)`, `rejectShot(id, shotId)`, `raiseBudget(id, budget, confirm)`, `finalizeRun(id)`, `videoUrl(id)`. A non-2xx response throws `ApiError(status, detail)`.
 - `useRun(id)`: fetches, then polls every 1,000 ms while status is `DRAFTING` or `FINALIZING`; stops otherwise; returns `{run, error, refresh}`.
 - Routes: `/` Idea, `/runs/:id/plan`, `/runs/:id/drafts`, `/runs/:id/final`, `/runs/:id/export`.
-- `TallyPanel({tally, budget, monthlyCredits?})` shows predicted, spent, saved (with a "predicted"/"actual" label), and remaining; the formula string verbatim; the re-roll rate with its source label ("assumption" or "observed (N runs)"); budget as a % of `monthlyCredits` when set (`Math.round(budget / monthlyCredits * 100)`); an overrun warning when `overrun > 0`.
+- `TallyPanel({tally, budget, monthlyCredits?})` shows predicted, spent, saved, and remaining; one row per savings line with its source name ("Drafts caught", "Prompt check", "Model choice", "Dropped shots"), credits, an **estimate**/**actual** label, and its formula verbatim (only the lines present in `tally.savings`); the baseline formula verbatim; the re-roll rate with its source label ("assumption" or "observed (N runs)"); budget as a % of `monthlyCredits` when set (`Math.round(budget / monthlyCredits * 100)`); an overrun warning when `overrun > 0`.
 
-- [ ] **Step 1: Write the failing tests.** `renders formula verbatim`, `labels reroll rate as assumption`, `shows negative saved with a minus sign` (−240 → "−240"), `shows budget as percent of monthly credits` (2500 / 10000 → "25%"), `hides percent when monthly credits unset`, `polls while DRAFTING and stops at DRAFTS_READY` (fake timers).
+- [ ] **Step 1: Write the failing tests.** `renders each savings line with formula verbatim`, `labels values as estimate before the run and actual after`, `labels reroll rate as assumption`, `shows negative saved with a minus sign` (−240 → "−240"), `shows budget as percent of monthly credits` (2500 / 10000 → "25%"), `hides percent when monthly credits unset`, `polls while DRAFTING and stops at DRAFTS_READY` (fake timers).
 - [ ] **Step 2: Run them.** `npm --prefix frontend test -- --run`. Expected: FAIL.
 - [ ] **Step 3: Implement** following `DESIGN.md`.
 - [ ] **Step 4: Run them; then run `npm run dev` and load `/`.** Expected: tests PASS; the app shell loads; the `/api` proxy works (health shows in the console or a footer "Demo mode" badge).
@@ -410,7 +417,7 @@ PRODUCT.md, DESIGN.md             from impeccable (Task 13)
 
 **Interfaces:**
 - Drafts: one card per shot with its status (pending / rendering / ready / approved / rejected), a `<video controls muted playsinline>` for `draft_url`, attempts count, and Approve / Regenerate buttons (disabled while the run is DRAFTING). In PAUSED_BUDGET it shows a pause notice with `pause.needed` and remaining credits, a new-budget input, and "Raise budget and continue" (`raiseBudget(id, n, true)`). "Render full quality" is enabled only when every shot is approved → `finalizeRun` → `/runs/:id/final`.
-- Final: progress while FINALIZING; then a `<video controls>` of `video_url`, the TallyPanel with saved basis "actual", and a "Continue to export" link.
+- Final: progress while FINALIZING; then a `<video controls>` of `video_url`, the TallyPanel with savings labeled "actual", and a "Continue to export" link.
 - Export: Phase 1 offers only **Download MP4** (`<a href={videoUrl(id)} download>`). The other export options arrive in Phase 5. Don't render disabled placeholders for them.
 
 - [ ] **Step 1: Write the failing tests.** `render full quality disabled until all approved`, `paused run shows needed credits and raise form`, `raise budget calls API with confirm true`, `final shows actual saved`.
@@ -422,7 +429,7 @@ PRODUCT.md, DESIGN.md             from impeccable (Task 13)
 ### Task 17: Phase 1 verification checkpoint
 
 - [ ] **Step 1: Full test suite.** `npm test`. Expected: all backend and frontend tests pass; `uv run mypy --strict app` is clean.
-- [ ] **Step 2: Real browser run with the Playwright MCP** against `npm run dev`: idea "15-second ad for a cold-brew can" → Plan shows total 2,160, baseline 2,160, saved 0, the "assumption" label and the formula → approve → 4 drafts appear → regenerate shot 2 → approve all → render full quality → Final plays → Download returns an MP4. Then a second run with budget 300: confirm the pause notice, raise to 2,500, and the run completes. Then a coming-soon idea ("a 20-minute documentary"). Take screenshots at a 1440×900 desktop size and a 390×844 narrow size.
+- [ ] **Step 2: Real browser run with the Playwright MCP** against `npm run dev`: idea "15-second ad for a cold-brew can" → Plan shows total 2,160, baseline 2,160, "Drafts caught" estimate 0 with its formula, and the "assumption" label → approve → 4 drafts appear → regenerate shot 2 → approve all → render full quality → Final plays and shows "Drafts caught" actual −240 with its formula → Download returns an MP4. Then a second run with budget 300: confirm the pause notice, raise to 2,500, and the run completes. Then a coming-soon idea ("a 20-minute documentary"). Take screenshots at a 1440×900 desktop size and a 390×844 narrow size.
 - [ ] **Step 3: `/impeccable critique`** on all five screens. Fix the material findings and re-verify with Playwright.
 - [ ] **Step 4: Fresh-clone check.** Clone into a temp dir, `cp .env.example .env`, `npm install && npm run setup && npm run dev`; the app works with no keys.
 - [ ] **Step 5: Commit fixes and tag.** `git commit -m "Phase 1 verification fixes"`; `git tag phase-1-demo-slice`.

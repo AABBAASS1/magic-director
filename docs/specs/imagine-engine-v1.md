@@ -1,6 +1,6 @@
 # PRD: Imagine Engine v1
 
-- **Version:** V0.2
+- **Version:** V0.3
 - **Date:** 2026-12-12
 - **Status:** Draft, decisions agreed in planning; open items marked ⚠️ TBD
 - **Repo:** `magic-director` (repo name kept for now)
@@ -12,6 +12,7 @@
 |---|---|---|
 | V0.1 | 2026-12-12 | First draft from planning brainstorm |
 | V0.2 | 2026-12-12 | Savings baseline, re-roll assumption and preset list decided |
+| V0.3 | 2026-12-12 | Savings itemized by source; near-zero default case documented; premium preset defaults allowed with disclosure |
 
 ## 2. Background
 
@@ -54,7 +55,7 @@ video (YouTube Shorts, UGC-style ads) on Magic Hour credits.
 | Platform | Web app (desktop browser first) |
 | Users | Single user, local run, no auth |
 | Screens | Idea → Plan + cost → Drafts → Final → Export |
-| Recipes | Shorts/UGC only (with 3–5 presets) |
+| Recipes | Shorts/UGC only (with 3 presets) |
 | Backend | FastAPI + SQLModel, typed, layered, tested |
 | Frontend | React; UI follows the `impeccable` skill |
 | Video provider | Magic Hour API (main path) behind a provider interface; fake provider for tests/demo |
@@ -141,10 +142,34 @@ Fixes prompts that usually cause re-rolls before anything is rendered.
 - [ ] Before any spend, the Plan screen shows predicted total credits broken down by: drafts, expected re-rolls, final renders, extra pipelines (e.g. lip sync), and any comparison renders.
 - [ ] Costs use Magic Hour's estimate endpoints where available, else the model catalog formula (credits/sec × seconds, resolution and audio multipliers).
 - [ ] Expected re-rolls use a **50% re-roll rate on drafts**, labeled "assumption" in the UI. Once **10 or more runs** are logged, the rate is replaced by the observed rate from logged data (and the label says so).
-- [ ] Credits **saved** = baseline − actual (or − predicted, before the run). **Baseline** = every shot rendered at full quality, with the same re-roll rate applied at full-quality prices: `Σ shots (full_quality_cost × (1 + reroll_rate))`.
-- [ ] The tally panel shows this formula and its inputs (re-roll rate and its source, per-shot full-quality cost) so the savings can be checked by hand.
+- [ ] **Baseline** = every shot rendered at full quality, with the same re-roll rate applied at full-quality prices: `Σ shots (full_quality_cost × (1 + reroll_rate))`. Savings are measured against it and **itemized by source** (see "Savings by source" below).
+- [ ] The tally panel shows each savings line with its formula and inputs, so every number can be checked by hand. Before the run, values are labeled **estimate**; after the run, **actual**.
 - [ ] If the forecast exceeds the budget, the screen warns and offers concrete cuts with their new totals (lower final resolution, cheaper model, fewer or shorter shots).
 - [ ] Nothing is rendered until the user explicitly approves the forecast and budget.
+
+#### Savings by source
+
+Per shot `s`: `d_s` = draft cost (lowest resolution of the shot's model), `f_s` = full-quality cost (final
+resolution), `a_s` = draft attempts, `r` = re-roll rate (0.5 assumption, or observed after 10+ runs).
+Total saved = sum of the lines. Lines can be negative and are never clamped.
+
+| Source | Estimate (before run) | Actual (after run) | Ships in |
+|---|---|---|---|
+| **Drafts caught**: bad takes caught at draft price instead of full price, minus the cost of drafting | `r × Σ(f_s − d_s) − Σ d_s` | `Σ (a_s − 1) × (f_s − d_s) − Σ d_s` | Phase 1 |
+| **Prompt check**: re-rolls avoided by better prompts | `(r_without − r_with) × Σ f_s` from logged runs; **not estimated until 10+ runs** (shows count of prompt fixes, 0 credits) | same, from logged data | Phase 5 |
+| **Model choice**: chosen model vs the recipe's reference model for that shot (reference named in the formula) | `Σ (f_ref,s − f_chosen,s) × (1 + r)` | same with the models actually rendered | Phase 5 |
+| **Dropped shots**: shots cut from the plan after the first forecast | `Σ_dropped f_s × (1 + r)` | same | Phase 5 |
+
+Before the run, the lines sum exactly to `baseline − predicted`. After the run, "Drafts caught" uses the
+re-rolls that actually happened on this run, because a "caught" draft must be a real one.
+
+#### Known property: near-zero savings in the default case
+
+"Drafts caught" is positive only when a shot's full/draft price ratio is greater than `(1 + r) / r`, which is
+**3** at `r = 0.5`. Magic Hour's cheapest models (e.g. `ltx-2.5`: 24 credits/s at 480p, 72 at 1080p) sit exactly at
+3, so the default plan's estimate is **0**. After a run with no re-rolls it is **negative** (the drafts cost money
+and caught nothing). Savings show up when re-rolls happen, on models with a wider draft/final price gap, or
+through the Phase 5 sources. This is an honest property of the formula, not a bug, and the UI must not hide it.
 
 ### F6. Budget and hard cap
 
@@ -181,7 +206,7 @@ Fixes prompts that usually cause re-rolls before anything is rendered.
 - [ ] Full-quality renders run **only** for shots the user approved.
 - [ ] Final resolution is the one approved on the Plan screen.
 - [ ] Shots are assembled into one vertical (9:16) video.
-- [ ] The Final screen shows the video plus credits predicted / spent / saved for the run.
+- [ ] The Final screen shows the video plus credits predicted / spent / saved for the run, with savings itemized as actual values.
 - [ ] If a final render fails, only that shot is retried, within the cap.
 
 ### F10. Export
@@ -203,6 +228,8 @@ Fixes prompts that usually cause re-rolls before anything is rendered.
   3. **Faceless storytelling Short with captions**
 - [ ] Each preset has tests: produces a schema-valid plan with the Fake planner and a forecast within the default budget at its default settings.
 - [ ] Presets may use Magic Hour pipelines (face swap, lip sync, UGC ads) through the provider interface.
+- [ ] A preset may default to a **premium final model**. When it does, the Idea and Plan screens say so plainly (model name, that it is premium, and its effect on the forecast) before approval, and the user can switch to a cheaper model.
+- [ ] Each preset's acceptance test checks its forecast against its **stated default budget**. A preset that needs more than 2,500 credits says so before approval.
 
 ### F12. Run metrics and savings log
 
@@ -211,7 +238,7 @@ Logged on every run and shown in the UI; also the source for the demo video.
 - [ ] Per shot: retries, first-try success (approved without regeneration), model, credits spent.
 - [ ] Per run: credits predicted, spent, saved; first-try success rate; planner model(s), tokens, LLM cost in $, validation failures, fallbacks used; budget and any budget changes.
 - [ ] Metrics persist (SQLModel) and can be exported (CSV or JSON).
-- [ ] Credits saved is computed by tested code from the baseline definition in F5.
+- [ ] Credits saved is computed by tested code, line by line, from the formulas in F5 "Savings by source"; each line is persisted per run.
 
 ### F13. Demo mode
 
@@ -287,6 +314,6 @@ second real video integration is **not** built in v1 (see §10).
 
 - A full Shorts run (idea → export) completes on real Magic Hour credits within the approved budget.
 - Spend never exceeds the approved budget in any test or real run.
-- Each run shows credits predicted, spent and saved (with the baseline formula), plus first-try success rate.
+- Each run shows credits predicted, spent and saved (itemized by source, each with its formula), plus first-try success rate.
 - Demo mode runs end to end with no keys.
 - Every screen passes `/impeccable critique` and Playwright verification.
