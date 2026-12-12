@@ -1,0 +1,291 @@
+# PRD: Imagine Engine v1
+
+- **Version:** V0.1
+- **Date:** 2026-12-12
+- **Status:** Draft, decisions agreed in planning; open items marked ⚠️ TBD
+- **Repo:** `magic-director` (repo name kept for now)
+- **Next step:** `superpowers:writing-plans`, then TDD build (see `CLAUDE.md`)
+
+## 1. Revision history
+
+| Version | Date | Change |
+|---|---|---|
+| V0.1 | 2026-12-12 | First draft from planning brainstorm |
+
+## 2. Background
+
+Magic Hour is an AI video platform with strong models and its own pipelines (face swap,
+lip sync, UGC ads), but no in-app agent. Users write prompts shot by shot, render at full
+quality, and re-roll until something works. Every re-roll costs credits.
+
+Imagine Engine is a credit-smart AI video agent: a pipeline that could live inside Magic
+Hour as its in-app agent. It plans before it spends, renders cheap drafts first, checks
+them automatically, and renders full quality only on approved shots. Every run shows
+credits predicted, spent and saved.
+
+**Headline:** it's extremely smart with credits.
+
+**Reference for behavior only:** Higgsfield's Supercomputer. Never copy Higgsfield's name,
+visuals or copy.
+
+## 3. Users and pain points
+
+**Primary audience for v1:** Magic Hour decision-makers evaluating whether this pipeline
+belongs inside their product. v1 must demo well: real Magic Hour pipelines, visible credit
+savings, and a demo mode that runs without API keys.
+
+**End user (who the pipeline serves):** a creator or marketer making short-form vertical
+video (YouTube Shorts, UGC-style ads) on Magic Hour credits.
+
+| Pain point | How v1 answers it |
+|---|---|
+| Re-rolls burn credits: vague or conflicting prompts fail and get re-rendered at full price | Prompt check + retry optimizer before any render; cheap drafts before full quality |
+| No idea what a video will cost until the credits are gone | Credit forecast including likely retries, approved before anything is spent |
+| Overspending by accident | User-set budget per run, hard cap enforced in code |
+| Hard to know which model fits a shot | Per-shot model suggestion with a reason; optional side-by-side comparison |
+| Bad shots are only noticed after full-quality render | Automatic drift and frozen-subject checks on drafts; regenerate only the flagged shot |
+| Publishing is a separate chore | Export: MP4, YouTube Studio handoff with AI-written metadata, or direct private upload |
+
+## 4. Summary
+
+| Item | Value |
+|---|---|
+| Platform | Web app (desktop browser first) |
+| Users | Single user, local run, no auth |
+| Screens | Idea → Plan + cost → Drafts → Final → Export |
+| Recipes | Shorts/UGC only (with 3–5 presets) |
+| Backend | FastAPI + SQLModel, typed, layered, tested |
+| Frontend | React; UI follows the `impeccable` skill |
+| Video provider | Magic Hour API (main path) behind a provider interface; fake provider for tests/demo |
+| Planner LLM | OpenRouter (OpenAI-compatible); cheap DeepSeek model by default |
+| Core promise | Never spend more than the budget the user approved |
+
+## 5. Architecture principles (binding)
+
+1. **The LLM only plans.** Deterministic, tested code decides what gets rendered and what
+   gets spent. The LLM never calls a paid render API directly.
+2. **General core + recipes + output options.** The agent core (plan → check → forecast →
+   approve → draft → check → final → export) is recipe-agnostic. Shorts/UGC is the only v1
+   recipe. Export options are chosen at the end of a run.
+3. **Providers behind interfaces.** Video providers and the planner each sit behind one
+   interface, each with a fake implementation for tests and demo mode. Tests never call a
+   paid API.
+4. **Config, not code.** Model ids, ports and keys live in `.env` / config.
+5. **Portable dev setup.** The app runs on a separate, more powerful machine: README run
+   steps, `.env.example`, one command to start backend + frontend, servers bind to
+   `0.0.0.0` with configurable ports.
+
+## 6. User flow
+
+| Step | Screen | User action | System action | Branch |
+|---|---|---|---|---|
+| 1 | Idea | Types an idea or script into one open prompt box ("What do you want to make?"), optionally picks a preset | Router classifies the request | Not a Short/UGC → friendly "coming soon" + offer the closest Shorts version |
+| 2 | Plan + cost | Reviews shots, prompts, suggested models, forecast; edits budget; approves | Planner → schema validation → prompt check + retry optimizer → model suggestion → credit forecast | Forecast > budget → warning with cuts (e.g. lower final resolution, fewer/shorter shots) |
+| 3 | Drafts | Reviews drafts per shot; approves, rejects, or runs a 2-model comparison on one shot | Renders cheap drafts; runs drift + frozen-subject checks; auto-regenerates only flagged shots within budget | Next spend would exceed the cap → pause and ask |
+| 4 | Final | Watches the full-quality result | Renders full quality only for approved shots; assembles the video | Same cap rule |
+| 5 | Export | Picks Download MP4, Open YouTube Studio, or Upload to YouTube | Generates title/description/tags; performs export | Upload not connected → OAuth connect flow |
+
+Every screen shows the run's **credits predicted / spent / saved** and remaining budget.
+
+Data passed between screens is a single persisted **Run** (idea, recipe, preset, plan,
+budget, forecast, shots, drafts, checks, finals, metrics, export result).
+
+## 7. Features and acceptance criteria
+
+### F1. Idea entry and recipe routing
+
+One open prompt box. A cheap LLM call routes the request to a recipe. v1 has one recipe,
+so routing answers "is this a Short/UGC video?"
+
+- [ ] The Idea screen shows a single prompt box and the list of presets (F11); no recipe picker.
+- [ ] A Short/UGC request (e.g. "15-second ad for a cold-brew can") routes to the Shorts/UGC recipe and proceeds to planning.
+- [ ] A non-Short request (e.g. "a 20-minute documentary") shows a friendly "coming soon" message **and** a suggested Shorts version of the idea the user can accept with one click.
+- [ ] Routing spends zero video credits.
+- [ ] Router output is validated against a schema; invalid output follows the planner retry/fallback rule (F2).
+- [ ] With the fake planner, routing is deterministic and covered by tests for both branches.
+
+### F2. Planner (OpenRouter)
+
+Turns the idea into a shot plan: shots, durations, tight prompts, and per-shot intent.
+
+- [ ] The planner is called through one `Planner` interface with two implementations: OpenRouter and Fake.
+- [ ] Default planner model is a cheap DeepSeek model via OpenRouter; small jobs (routing, prompt variants, YouTube metadata) use the same or a cheaper model. All model ids come from config/`.env` (`OPENROUTER_API_KEY`, planner model, small-job model, fallback model).
+- [ ] Every plan is validated against a JSON schema (shots, duration per shot, prompt, model suggestion, reason).
+- [ ] On invalid output: retry once with the same model; if still invalid, retry with the configured stronger fallback model (e.g. Sonnet via OpenRouter); if still invalid, the run stops with a clear error and **zero video credits spent**.
+- [ ] A test proves no provider render call can be made for a plan that has not passed validation.
+- [ ] Where a model supports strict JSON-schema output, the planner requests it; our own validation is always the guarantee.
+- [ ] Each run logs: planner model(s) used, input/output tokens, LLM cost in $, validation failures, fallbacks used.
+- [ ] The Fake planner returns fixed, schema-valid plans and is used in tests and demo mode.
+
+### F3. Prompt check and retry optimizer (preflight)
+
+Fixes prompts that usually cause re-rolls before anything is rendered.
+
+- [ ] For each shot, preflight generates 2–3 prompt variants and scores each with **deterministic rules** (v1). Rules include at minimum: subject, action and camera are each stated; no conflicting motion instructions; prompt length within a configured range.
+- [ ] The highest-scoring variant becomes the shot's prompt; the user can see and switch to the other variants.
+- [ ] The UI labels the value as a **rule score**, never as a success probability.
+- [ ] The spec and UI state that v1 has **no historical success data**; logged runs (F12) are the data source for learning later.
+- [ ] Each rule is unit-tested with passing and failing prompts.
+- [ ] Preflight spends zero video credits.
+
+### F4. Model suggestion per shot
+
+- [ ] Each shot shows a suggested Magic Hour model with a one-line reason (e.g. "static product close-up, so the cheaper model is fine").
+- [ ] Suggestions only use models available on the user's plan (free plans: `ltx-2.5`, `minimax-h3`, `wan-2.2` at 480p).
+- [ ] The user can change the model per shot; the forecast (F5) updates immediately.
+- [ ] Model choice and cost come from one model catalog (model id, resolutions, credits/sec, allowed durations, audio pricing) kept in config, not hard-coded in UI.
+
+### F5. Credit forecast
+
+- [ ] Before any spend, the Plan screen shows predicted total credits broken down by: drafts, expected re-rolls, final renders, extra pipelines (e.g. lip sync), and any comparison renders.
+- [ ] Costs use Magic Hour's estimate endpoints where available, else the model catalog formula (credits/sec × seconds, resolution and audio multipliers).
+- [ ] Expected re-rolls use a stated, configurable assumption (proposed default: 50% re-roll rate on drafts). The UI shows it as an assumption.
+- [ ] The forecast shows credits **saved** versus a naive baseline (proposed: every shot rendered at full quality with the same re-roll assumption). ⚠️ TBD: confirm baseline definition.
+- [ ] If the forecast exceeds the budget, the screen warns and offers concrete cuts with their new totals (lower final resolution, cheaper model, fewer or shorter shots).
+- [ ] Nothing is rendered until the user explicitly approves the forecast and budget.
+
+### F6. Budget and hard cap
+
+- [ ] The user sets a budget **per run** on the Plan screen. Default: **2,500 credits**, editable.
+- [ ] The budget is also shown as a % of the user's monthly plan. The app reads plan tier and available credits from `GET /v1/account`; it maps tier to monthly allowance where known, otherwise the user picks their plan once (stored locally).
+- [ ] The hard cap is enforced in backend code, not the UI and not the LLM.
+- [ ] Every paid call (drafts, re-rolls, comparison renders, final renders, extra pipelines) counts against the cap.
+- [ ] A job is submitted only if `spent + reserved + quote(job) ≤ budget`. Reservations are released on failure (failed generations are not charged) and reconciled with actual charges.
+- [ ] When the next job would exceed the cap, the run pauses and asks the user to raise the budget, cut scope, or stop. It never silently overspends.
+- [ ] Property-based or exhaustive tests prove spend can never exceed the approved budget, including concurrent submissions and retries.
+- [ ] Raising the budget mid-run requires explicit user confirmation and is logged.
+
+### F7. Drafts, drift check, frozen-subject check
+
+- [ ] Drafts render at the cheapest viable setting (e.g. 480p on the suggested model).
+- [ ] Each draft is checked automatically:
+  - **Drift:** CLIP embedding similarity between sampled frames and the shot prompt (and reference image, if any) below a configured threshold → flagged.
+  - **Frozen subject:** motion between sampled frames below a configured threshold → flagged.
+- [ ] Each draft shows its drift score and frozen-subject result.
+- [ ] A flagged shot is regenerated **alone**; other shots are untouched. Auto-regeneration obeys the hard cap (F6) and a configurable max auto-retries per shot.
+- [ ] The user can approve or reject each shot; rejected shots can be regenerated (with an edited prompt if desired).
+- [ ] Thresholds live in config. ⚠️ TBD: initial thresholds and CLIP model, tuned on real drafts.
+- [ ] Checks run against fixture videos in tests (no paid calls).
+
+### F8. Optional 2-model comparison (one shot)
+
+- [ ] From the Drafts screen, the user can compare 2 models side by side for **one** shot.
+- [ ] Before it runs, the comparison's extra cost is shown and counted against the budget; it is blocked if it would exceed the cap.
+- [ ] Each side shows the model, credits spent, and drift score.
+- [ ] The user picks the winner; that model becomes the shot's model for the final render.
+
+### F9. Final render
+
+- [ ] Full-quality renders run **only** for shots the user approved.
+- [ ] Final resolution is the one approved on the Plan screen.
+- [ ] Shots are assembled into one vertical (9:16) video.
+- [ ] The Final screen shows the video plus credits predicted / spent / saved for the run.
+- [ ] If a final render fails, only that shot is retried, within the cap.
+
+### F10. Export
+
+- [ ] **Download MP4:** downloads the final video file.
+- [ ] **Open YouTube Studio:** generates an AI-written title, description and tags (small-job model), shows them with copy buttons, and opens YouTube Studio's upload page.
+- [ ] **Upload to YouTube (owner's own channel):** connects via Google OAuth and uploads with the generated metadata through the YouTube Data API.
+  - [ ] Default visibility is **private**. Note: videos uploaded from an unverified Google API project are locked to private until the project passes Google's audit; unlisted/public become available only after that.
+  - [ ] OAuth tokens are stored locally and never logged or committed.
+  - [ ] Upload failures (quota, auth expired, network) show a clear message and fall back to Download / Studio handoff.
+- [ ] Generated metadata is editable before any export.
+- [ ] Export spends zero video credits.
+
+### F11. Shorts/UGC presets
+
+- [ ] The recipe ships 3–5 presets (each a tested template for shot structure, duration, pacing and default models/pipelines).
+- [ ] Each preset has tests: produces a schema-valid plan with the Fake planner and a forecast within the default budget at its default settings.
+- [ ] Presets may use Magic Hour pipelines (face swap, lip sync, UGC ads) through the provider interface.
+- [ ] ⚠️ TBD: the preset list (proposed candidates: product UGC ad, talking-head explainer with lip sync, hook + 3 beats + CTA short, before/after reveal).
+
+### F12. Run metrics and savings log
+
+Logged on every run and shown in the UI; also the source for the demo video.
+
+- [ ] Per shot: retries, first-try success (approved without regeneration), model, credits spent.
+- [ ] Per run: credits predicted, spent, saved; first-try success rate; planner model(s), tokens, LLM cost in $, validation failures, fallbacks used; budget and any budget changes.
+- [ ] Metrics persist (SQLModel) and can be exported (CSV or JSON).
+- [ ] Credits saved is computed by tested code from the baseline definition in F5.
+
+### F13. Demo mode
+
+- [ ] With no API keys, the app runs end to end using the Fake planner and Fake video provider with bundled sample clips.
+- [ ] Demo mode is clearly labeled in the UI.
+- [ ] Demo runs show realistic credit numbers from the model catalog and log metrics like real runs.
+
+## 8. Providers
+
+| Interface | Implementations in v1 | Notes |
+|---|---|---|
+| `VideoProvider` | Magic Hour, Fake | Magic Hour includes text/image-to-video and its pipelines (face swap, lip sync, UGC ads). Methods cover: quote, submit, poll, fetch, cancel. |
+| `Planner` | OpenRouter, Fake | Routing, planning, prompt variants, YouTube metadata. |
+| `Exporter` | File download, YouTube Studio handoff, YouTube Data API upload | |
+
+Swappable base-model providers (non-Magic Hour) are supported by the interface design; a
+second real video integration is **not** built in v1 (see §10).
+
+## 9. Non-functional requirements
+
+### 9.1 Reliability and failure handling
+- Provider calls have timeouts and bounded retries; failed generations release budget reservations.
+- Runs persist after every state change and resume after a server restart.
+- Planner or provider outage → clear error; no partial charge beyond completed jobs.
+
+### 9.2 Performance
+- Drafts render in parallel where the provider allows, within the cap.
+- UI shows live per-shot status (queued / rendering / checking / done / flagged).
+
+### 9.3 Security and privacy
+- API keys and OAuth tokens only in `.env` / local storage; never logged, never committed.
+- User scripts are sent to OpenRouter and its routed model provider; the README states this.
+- Uploaded reference images: type and size validated.
+
+### 9.4 Accessibility
+- Keyboard-operable flow, visible focus, labeled controls, sufficient contrast; video players have accessible controls.
+
+### 9.5 UI quality
+- UI follows `impeccable`; `/impeccable critique` passes before any screen is called done; must not look AI-generated.
+- Each screen verified in a real browser via the Playwright MCP.
+
+### 9.6 Engineering
+- Backend: FastAPI + SQLModel, layers API → services → domain → providers/persistence; fully typed; tested; TDD.
+- Frontend: React.
+- One command starts backend + frontend; servers bind `0.0.0.0`; ports configurable.
+
+## 10. Out of scope for v1 (Later)
+
+- Longer videos
+- Long-form editing / timeline
+- Teams (multiple users, shared runs, roles)
+- Public multi-user YouTube upload (needs Google app verification)
+- TikTok upload
+- More recipes beyond Shorts/UGC
+- MCP server
+- Ad / hook variations (re-running the plan with different hooks)
+- Full UGC variation factory (8–12 batch)
+- Public model comparison tool
+- Learned retry optimizer (trained on logged runs)
+- Second real video provider integration (non-Magic Hour)
+- Auth, deployment, hosting
+
+## 11. Open items
+
+| Item | Owner | Notes |
+|---|---|---|
+| ⚠️ Savings baseline definition | Product | Proposed: all shots at full quality, same re-roll assumption |
+| ⚠️ Re-roll assumption default | Product | Proposed: 50% on drafts |
+| ⚠️ Drift / frozen thresholds, CLIP model | Engineering | Tune on real drafts |
+| ⚠️ Preset list (3–5) | Product | Candidates in F11 |
+| ⚠️ Plan tier → monthly allowance mapping | Engineering | `/v1/account` returns tier + available credits; allowance may need a static table |
+| ⚠️ Default DeepSeek and fallback model ids | Engineering | Set in `.env.example` comments |
+| ⚠️ Video assembly method (e.g. ffmpeg) and storage location | Engineering | Local disk, ignored by git |
+
+## 12. Success criteria for v1
+
+- A full Shorts run (idea → export) completes on real Magic Hour credits within the approved budget.
+- Spend never exceeds the approved budget in any test or real run.
+- Each run shows credits predicted, spent and saved, plus first-try success rate.
+- Demo mode runs end to end with no keys.
+- Every screen passes `/impeccable critique` and Playwright verification.

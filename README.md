@@ -1,6 +1,6 @@
-# magic-director
+# Imagine Engine
 
-> Name is a placeholder and will be renamed.
+> Repo name `magic-director` is kept for now. Full v1 spec: [`docs/specs/imagine-engine-v1.md`](docs/specs/imagine-engine-v1.md).
 
 A Supercomputer-style AI agent for [Magic Hour](https://magichour.ai). Magic Hour has
 no in-app agent — only an MCP and saved workflows. This one **plans before it spends**.
@@ -22,8 +22,8 @@ no in-app agent — only an MCP and saved workflows. This one **plans before it 
 - **Recipes** — task-specific playbooks on top of the core. Shorts/UGC is the first
   and only recipe in v1.
 - **Output options** — chosen at the end of a run: download the files, or
-  "Open YouTube Studio" with an AI-written title, description and tags
-  (no YouTube API in v1 — it opens Studio and hands over the text).
+  "Open YouTube Studio" with an AI-written title, description and tags, or upload
+  directly to your own YouTube channel (private by default).
 - **Providers** — every render backend sits behind one interface. Magic Hour first,
   plus a fake provider for tests.
 
@@ -43,14 +43,17 @@ no in-app agent — only an MCP and saved workflows. This one **plans before it 
 - Draft renders with automatic drift and frozen-subject checks; full-quality renders
   only on approved shots.
 - Per-run credits-saved log.
-- Output: download, or open YouTube Studio with generated title / description / tags.
+- Output: download, open YouTube Studio with generated title / description / tags, or
+  direct upload to the owner's own channel (private by default).
 
 ## Later
 
-- Longer videos (beyond short-form).
+- Longer videos; long-form editing / timeline.
 - Teams: multiple users, shared runs, roles.
-- Auto-posting via the YouTube API (and other platforms).
+- Public multi-user YouTube upload (needs Google app verification); TikTok upload.
 - More recipes beyond Shorts/UGC.
+- MCP server.
+- Ad / hook variations; full UGC variation batch (8–12); public model comparison tool.
 
 ## Setup
 
