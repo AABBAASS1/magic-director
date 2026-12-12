@@ -8,6 +8,7 @@ the gate decides whether a render fits, and this module only reacts (pausing the
 when the gate says no). The LLM (the Planner) only plans; it never touches spend.
 """
 
+import logging
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -23,7 +24,7 @@ from app.config import Settings
 from app.forecast.forecast import Forecast, forecast, reroll_rate_source
 from app.planning.planner import Planner
 from app.planning.schema import Plan
-from app.providers.base import JobSpec
+from app.providers.base import JobSpec, ProviderRejected
 from app.runs.models import (
     BudgetChange,
     Job,
@@ -38,16 +39,21 @@ from app.runs.models import (
 from app.runs.tally import tally
 from app.spend.gate import SpendGate, UnvalidatedPlan
 
+logger = logging.getLogger(__name__)
+
 # How long to keep polling one render before giving up on it. A render we gave up on
 # keeps its credits held (its job stays SUBMITTED): the provider may still charge.
 MAX_WAIT_SECONDS = 600.0
 # Spec F9: a failed final is retried once, so two tries in total.
 FINAL_TRIES = 2
 
-# Shots render_drafts picks up: never rendered, rejected by the user, or failed.
-_NEEDS_REVIEW_RENDER = (ShotStatus.PENDING, ShotStatus.REJECTED, ShotStatus.FAILED)
-# A run's drafts are "ready" only when every shot has a render the user can approve.
-_REVIEWABLE = (ShotStatus.DRAFT_READY, ShotStatus.APPROVED)
+# Shots render_drafts picks up: never rendered, or rejected by the user. A FAILED shot
+# waits for the user's Regenerate (reject_shot), so a resume never re-buys it silently.
+_NEEDS_REVIEW_RENDER = (ShotStatus.PENDING, ShotStatus.REJECTED)
+# While any shot is in one of these, review renders are still owed, so the run stays
+# DRAFTING. FAILED is not here: it needs the user, and the UI only offers Regenerate
+# once the run is DRAFTS_READY.
+_STILL_RENDERING = (ShotStatus.PENDING, ShotStatus.DRAFTING, ShotStatus.REJECTED)
 # States in which the budget can be raised mid-run (PLANNED uses update_plan_settings).
 _IN_PROGRESS = (
     RunStatus.DRAFTING,
@@ -78,6 +84,23 @@ class ConfirmationRequired(Exception):
 
 class InvalidSettings(ValueError):
     """A budget or final resolution the ledger or catalog refuses. Maps to 422."""
+
+
+@dataclass(frozen=True)
+class RenderAttempt:
+    """How one render try ended.
+
+    job is None when submit itself failed. outcome_unknown is True when the provider
+    may still charge for it (an ambiguous submit error, a timeout, a poll error): its
+    credits stay held, and retrying would risk paying twice.
+    """
+
+    job: Job | None
+    outcome_unknown: bool
+
+    @property
+    def succeeded(self) -> bool:
+        return self.job is not None and self.job.state == JobState.SUCCEEDED
 
 
 @dataclass(frozen=True)
@@ -240,13 +263,14 @@ class RunService:
             else:
                 kind, resolution = JobKind.FINAL, run.final_resolution
             try:
-                job = self._render(run, shot, kind, resolution)
+                attempt = self._render(run, shot, kind, resolution)
             except (BudgetExceeded, BudgetFrozen) as error:
                 shot.status = previous_status  # untouched, so it renders after a resume
                 self._pause(run, error, RunStatus.DRAFTING)
                 return
 
-            if job is None or job.state != JobState.SUCCEEDED:
+            job = attempt.job
+            if job is None or not attempt.succeeded:
                 shot.status = ShotStatus.FAILED
                 if job is not None:
                     shot.draft_job_id = job.id
@@ -281,7 +305,7 @@ class RunService:
     def reject_shot(self, run_id: str, shot_id: str) -> Run:
         """DRAFT_READY or FAILED -> REJECTED; the run goes back to DRAFTING.
 
-        The caller schedules render_drafts, which re-renders only rejected/failed shots.
+        The caller schedules render_drafts, which re-renders only pending/rejected shots.
         A second reject of the same shot is refused, so two clicks cannot buy two renders.
         """
         run = self._get_run(run_id)
@@ -298,17 +322,29 @@ class RunService:
         return run
 
     def raise_budget(self, run_id: str, new_budget: int, confirm: bool) -> Run:
-        """Change the budget mid-run (confirmed and logged, spec F6); resume a paused run."""
+        """Raise the budget mid-run (confirmed and logged, spec F6); resume a paused run."""
         if not confirm:
             raise ConfirmationRequired()
         run = self._get_run(run_id)
+        # ledger_for refreshes the run, so every check below sees the latest budget,
+        # status and overrun, not values from when this object was loaded.
+        ledger = self.gate.ledger_for(self.session, run)
         self._require(run, _IN_PROGRESS, "raise the budget")
         if run.overrun > 0:
             raise InvalidState(
                 "Spending is frozen because the provider charged more than it quoted; "
                 "the budget cannot be raised for this run."
             )
-        self._check_budget(run, new_budget)
+        # Only upward. This check runs outside SpendGate's lock, and a raise can never
+        # push spent + reserved over the new budget, whatever reservation lands meanwhile.
+        if new_budget <= run.budget:
+            raise InvalidSettings(
+                f"A raise must be higher than the current budget of {run.budget:,} credits."
+            )
+        try:
+            ledger.set_budget(new_budget)
+        except ValueError as error:
+            raise InvalidSettings(str(error)) from error
         self.session.add(BudgetChange(run_id=run.id, old_budget=run.budget,
                                       new_budget=new_budget, reason="Raised mid-run, confirmed"))
         run.budget = new_budget
@@ -339,8 +375,10 @@ class RunService:
     def render_finals(self, run_id: str) -> None:
         """Render finals for drafted shots, reuse direct shots' renders, then assemble.
 
-        A failed final is retried once for that shot only (spec F9); failing twice
-        fails the shot and the run. Does nothing unless the run is FINALIZING.
+        A final that surely failed is retried once for that shot only (spec F9); failing
+        twice fails the shot and the run. A final whose outcome is unknown (timeout,
+        ambiguous submit error) is never retried, since the provider may still charge
+        for it: the shot and run fail at once. Does nothing unless the run is FINALIZING.
         """
         run = self._get_run(run_id)
         if run.status != RunStatus.FINALIZING:
@@ -356,23 +394,32 @@ class RunService:
 
             shot.status = ShotStatus.FINALIZING
             self.session.commit()
-            job: Job | None = None
+            attempt = RenderAttempt(job=None, outcome_unknown=False)
             for _ in range(FINAL_TRIES):
                 try:
-                    job = self._render(run, shot, JobKind.FINAL, run.final_resolution)
+                    attempt = self._render(run, shot, JobKind.FINAL, run.final_resolution)
                 except (BudgetExceeded, BudgetFrozen) as error:
                     shot.status = ShotStatus.APPROVED
                     self._pause(run, error, RunStatus.FINALIZING)
                     return
-                if job is not None and job.state == JobState.SUCCEEDED:
+                # Retry only a try that surely failed; an unknown one may still charge.
+                if attempt.succeeded or attempt.outcome_unknown:
                     break
 
-            if job is None or job.state != JobState.SUCCEEDED:
+            job = attempt.job
+            if job is None or not attempt.succeeded:
                 shot.status = ShotStatus.FAILED
                 run.status = RunStatus.FAILED
-                run.pause_reason = (
-                    f"Shot {shot.index + 1}'s final render failed twice, so the run stopped."
-                )
+                if attempt.outcome_unknown:
+                    run.pause_reason = (
+                        f"Shot {shot.index + 1}'s final render did not finish and its outcome "
+                        "is unknown, so the run stopped. Its credits stay held until the "
+                        "provider settles it."
+                    )
+                else:
+                    run.pause_reason = (
+                        f"Shot {shot.index + 1}'s final render failed twice, so the run stopped."
+                    )
                 self.session.commit()
                 return
             shot.final_job_id = job.id
@@ -383,14 +430,14 @@ class RunService:
 
     # ---- helpers -----------------------------------------------------------------
 
-    def _render(self, run: Run, shot: ShotRow, kind: JobKind, resolution: str) -> Job | None:
+    def _render(self, run: Run, shot: ShotRow, kind: JobKind, resolution: str) -> RenderAttempt:
         """Submit one render through the gate and wait for it to finish.
 
-        Returns the job (SUCCEEDED, FAILED, or still SUBMITTED if we gave up waiting),
-        or None when submit itself failed. On ProviderRejected the gate has released
-        the credits; on any other submit error it keeps them held. Either way this
-        shot failed and the caller moves on. BudgetExceeded / BudgetFrozen propagate
-        so the caller can pause the run, and UnvalidatedPlan propagates as the bug it is.
+        On ProviderRejected the gate has marked the job FAILED and released its credits,
+        so the outcome is known. On any other submit error it keeps them held: outcome
+        unknown. A submitted job that is still not SUCCEEDED/FAILED after waiting is
+        unknown too. BudgetExceeded / BudgetFrozen propagate so the caller can pause
+        the run, and UnvalidatedPlan propagates as the bug it is.
         """
         spec = JobSpec(shot_id=shot.id, kind=kind, model=shot.model, resolution=resolution,
                        seconds=shot.seconds, prompt=shot.prompt)
@@ -398,9 +445,18 @@ class RunService:
             job = self.gate.submit(self.session, run, spec)
         except (BudgetExceeded, BudgetFrozen, UnvalidatedPlan):
             raise
-        except Exception:  # noqa: BLE001 - any other submit error fails only this shot
-            return None
-        return self._wait_for(job)
+        except ProviderRejected as error:
+            logger.warning("Provider rejected %s render for shot %s: %s", kind.value, shot.id, error)
+            return RenderAttempt(job=None, outcome_unknown=False)
+        except Exception as error:  # noqa: BLE001 - any other submit error fails only this shot
+            logger.warning("Submit outcome unknown for %s render of shot %s (credits held): %r",
+                           kind.value, shot.id, error)
+            return RenderAttempt(job=None, outcome_unknown=True)
+        job = self._wait_for(job)
+        finished = job.state in (JobState.SUCCEEDED, JobState.FAILED)
+        if job.state == JobState.FAILED:
+            logger.warning("Render job %s for shot %s failed: %s", job.id, shot.id, job.error)
+        return RenderAttempt(job=job, outcome_unknown=not finished)
 
     def _wait_for(self, job: Job) -> Job:
         """Poll via the gate until the job ends or MAX_WAIT_SECONDS pass.
@@ -412,12 +468,16 @@ class RunService:
         while True:
             try:
                 job = self.gate.complete(self.session, job, self.settings.media_dir)
-            except Exception:  # noqa: BLE001 - outcome unknown; credits stay held
+            except Exception as error:  # noqa: BLE001 - outcome unknown; credits stay held
                 self.session.rollback()
+                logger.warning("Polling job %s for shot %s failed (credits held): %r",
+                               job.id, job.shot_id, error)
                 return job
             if job.state in (JobState.SUCCEEDED, JobState.FAILED):
                 return job
             if time.monotonic() >= deadline:
+                logger.warning("Gave up waiting for job %s for shot %s after %.0f s (credits held)",
+                               job.id, job.shot_id, MAX_WAIT_SECONDS)
                 return job
             time.sleep(self.poll_interval)
 
@@ -446,9 +506,14 @@ class RunService:
             draft_check.check(shot, Path(job.video_path))
 
     def _mark_drafts_ready_if_done(self, run: Run) -> None:
+        """DRAFTING -> DRAFTS_READY once no shot still owes a review render.
+
+        A FAILED shot doesn't block this: the user then sees it and can Regenerate it
+        (reject_shot), while finalize still refuses until every shot is APPROVED.
+        """
         if run.status != RunStatus.DRAFTING:
             return
-        if all(shot.status in _REVIEWABLE for shot in self._shots(run.id)):
+        if not any(shot.status in _STILL_RENDERING for shot in self._shots(run.id)):
             run.status = RunStatus.DRAFTS_READY
             self.session.commit()
 
@@ -474,8 +539,10 @@ class RunService:
             return
         run.video_path = str(dest)
         run.status = RunStatus.FINAL_READY
-        self.session.commit()
-        # After the status change, so the saved tally uses actual (not estimated) savings.
+        # Flushed, not committed: tally() refreshes the run, and must see FINAL_READY to
+        # report actual savings. One commit then saves status and tally together, so no
+        # reader ever sees a FINAL_READY run without its tally.
+        self.session.flush()
         run.tally_json = tally(self.session, run, self.gate).model_dump_json()
         self.session.commit()
 

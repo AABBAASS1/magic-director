@@ -12,7 +12,7 @@ from sqlmodel import Session, select
 from app.catalog.catalog import Catalog
 from app.config import Settings
 from app.planning.fake import FakePlanner
-from app.providers.base import JobStatus
+from app.providers.base import JobSpec, JobStatus
 from app.providers.fake import FakeVideoProvider
 from app.runs import service as service_module
 from app.runs.models import (
@@ -25,7 +25,12 @@ from app.runs.models import (
     ShotRow,
     ShotStatus,
 )
-from app.runs.service import ConfirmationRequired, InvalidState, RunService
+from app.runs.service import (
+    ConfirmationRequired,
+    InvalidSettings,
+    InvalidState,
+    RunService,
+)
 from app.runs.tally import tally
 from app.spend.gate import SpendGate
 
@@ -257,12 +262,102 @@ def test_failed_review_render_marks_only_that_shot(
     assert [shot.status for shot in shots] == [
         ShotStatus.FAILED, ShotStatus.DRAFT_READY, ShotStatus.DRAFT_READY]
     assert [shot.draft_attempts for shot in shots] == [0, 1, 1]
+    # No shot still owes a render, so the run is reviewable (the UI offers Regenerate).
+    session.refresh(run)
+    assert run.status == RunStatus.DRAFTS_READY
 
-    # A failed shot can be retried by rejecting it.
-    service.reject_shot(run.id, shots[0].id)
+    # Finalizing is refused while a shot is FAILED, even with the others approved.
+    service.approve_shot(run.id, shots[1].id)
+    service.approve_shot(run.id, shots[2].id)
+    with pytest.raises(InvalidState):
+        service.finalize(run.id)
+
+    # A failed shot is retried by rejecting it (Regenerate).
+    rejected = service.reject_shot(run.id, shots[0].id)
+    assert rejected.status == RunStatus.DRAFTING
     service.render_drafts(run.id)
     session.refresh(shots[0])
     assert shots[0].status == ShotStatus.DRAFT_READY
+    session.refresh(run)
+    assert run.status == RunStatus.DRAFTS_READY
+
+
+def test_resume_after_raise_does_not_rerender_failed_shot(
+    service: RunService, session: Session, provider: FakeVideoProvider
+) -> None:
+    run = service.create_run(IDEA, None)
+    service.update_plan_settings(run.id, budget=300, final_resolution=None)
+    service.approve(run.id)
+    provider.fail_next = 1  # shot 0 fails (no charge); shot 1 (192) fits; shot 2 (288) doesn't
+
+    service.render_drafts(run.id)
+    session.refresh(run)
+    assert run.status == RunStatus.PAUSED_BUDGET
+    assert run.pause_needed == 288
+    shots = shots_of(session, run.id)
+    assert shots[0].status == ShotStatus.FAILED
+
+    service.raise_budget(run.id, 2500, confirm=True)
+    service.render_drafts(run.id)
+
+    shot0_jobs = [job for job in jobs_of(session, run.id) if job.shot_id == shots[0].id]
+    assert len(shot0_jobs) == 1  # the FAILED shot waits for the user's Regenerate
+    assert [shot.status for shot in shots_of(session, run.id)] == [
+        ShotStatus.FAILED, ShotStatus.DRAFT_READY, ShotStatus.DRAFT_READY]
+    session.refresh(run)
+    assert run.status == RunStatus.DRAFTS_READY
+
+
+@pytest.mark.parametrize("new_budget", [2000, 2500])
+def test_raise_budget_must_go_up(service: RunService, session: Session, new_budget: int) -> None:
+    run = service.create_run(IDEA, None)
+    service.approve(run.id)
+
+    with pytest.raises(InvalidSettings) as refused:
+        service.raise_budget(run.id, new_budget, confirm=True)
+
+    assert str(refused.value) == "A raise must be higher than the current budget of 2,500 credits."
+    session.refresh(run)
+    assert run.budget == 2500
+    assert session.exec(select(BudgetChange)).all() == []
+
+
+@pytest.mark.parametrize("failure", ["timeout", "ambiguous_submit"])
+def test_final_with_unknown_outcome_is_not_retried(
+    service: RunService,
+    session: Session,
+    provider: FakeVideoProvider,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    failure: str,
+) -> None:
+    run = run_to_drafts_ready(service)
+    shots = shots_of(session, run.id)
+    before = {job.id for job in jobs_of(session, run.id)}
+    if failure == "timeout":
+        monkeypatch.setattr(service_module, "MAX_WAIT_SECONDS", 0.0)
+        monkeypatch.setattr(provider, "poll", lambda provider_job_id: JobStatus(
+            state="running", credits_charged=None, error=None))
+        held_state = JobState.SUBMITTED
+    else:
+        def submit_times_out(spec: JobSpec) -> str:
+            raise TimeoutError("connection reset mid-submit")
+        monkeypatch.setattr(provider, "submit", submit_times_out)
+        held_state = JobState.SUBMITTING
+
+    finish(service, session, run.id)
+
+    new_jobs = [job for job in jobs_of(session, run.id) if job.id not in before]
+    assert len(new_jobs) == 1  # no second paid final while the first may still charge
+    assert (new_jobs[0].shot_id, new_jobs[0].state) == (shots[1].id, held_state)
+    session.refresh(run)
+    session.refresh(shots[1])
+    assert run.status == RunStatus.FAILED
+    assert shots[1].status == ShotStatus.FAILED
+    assert run.pause_reason is not None and "outcome is unknown" in run.pause_reason
+    assert tally(session, run, service.gate).reserved == 720
+    assert any(shots[1].id in record.getMessage() for record in caplog.records
+               if record.levelname == "WARNING")
 
 
 def test_overcharge_freezes_run(
@@ -305,6 +400,8 @@ def test_render_that_never_finishes_keeps_credits_held(
     assert all(shot.status == ShotStatus.FAILED for shot in shots_of(session, run.id))
     assert all(job.state == JobState.SUBMITTED for job in jobs_of(session, run.id))
     assert tally(session, run, gate).reserved == 288 + 192 + 288
+    session.refresh(run)
+    assert run.status == RunStatus.DRAFTS_READY  # not stranded in DRAFTING
 
 
 def test_wrong_state_is_rejected(service: RunService, session: Session) -> None:
