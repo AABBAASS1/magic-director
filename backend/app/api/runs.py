@@ -2,9 +2,14 @@
 
 Long renders run as background tasks. A task never reuses the request's session
 (it is closed when the response is sent); it opens its own from the app's engine.
+A route schedules a render only when its call actually changed the run's state
+(Transition.changed), and every render goes through the app's RenderScheduler, so a
+double click never starts two renders of one run.
 """
 
+import logging
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -25,7 +30,12 @@ from app.runs.service import (
 )
 from app.runs.tally import tally
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api")
+
+RenderKind = Literal["drafts", "finals"]
+UNEXPECTED_ERROR = "Unexpected error during rendering; see server log."
 
 
 def install_error_handlers(app: FastAPI) -> None:
@@ -60,25 +70,56 @@ def get_service(request: Request, session: Session = Depends(get_session)) -> Ru
     return build_service(request.app, session)
 
 
-def _background(app: FastAPI, run_id: str, action: str) -> None:
-    """Run render_drafts / render_finals in a fresh session (the request's is closed)."""
+def _schedule_render(app: FastAPI, run_id: str, kind: RenderKind) -> None:
+    """The background task: hand the render to the scheduler (one task per run)."""
+    app.state.scheduler.request(run_id, kind, lambda: _render_pass(app, run_id, kind))
+
+
+def _render_pass(app: FastAPI, run_id: str, kind: RenderKind) -> None:
+    """One render_drafts / render_finals pass in a fresh session (the request's is closed).
+
+    Nobody is waiting on a background task to report an error, so an unexpected one is
+    logged in full and the run is marked FAILED; otherwise the UI would poll forever.
+    """
+    try:
+        with Session(app.state.engine) as session:
+            service = build_service(app, session)
+            if kind == "drafts":
+                service.render_drafts(run_id)
+            else:
+                service.render_finals(run_id)
+    except Exception:
+        logger.exception("Unexpected error during %s rendering for run %s", kind, run_id)
+        _mark_failed(app, run_id)
+
+
+def _mark_failed(app: FastAPI, run_id: str) -> None:
+    """Fresh session: the failed pass's session may be mid-transaction or broken."""
     with Session(app.state.engine) as session:
-        service = build_service(app, session)
-        if action == "drafts":
-            service.render_drafts(run_id)
-        else:
-            service.render_finals(run_id)
+        run = session.get(Run, run_id)
+        if run is None:
+            return
+        run.status = RunStatus.FAILED
+        run.pause_reason = UNEXPECTED_ERROR
+        session.commit()
 
 
 # ---- response building ----------------------------------------------------------
 
 
 def _media_url(settings: Settings, video_path: str | None) -> str | None:
-    """media_dir/<run>/<job>.mp4 -> /api/media/<run>/<job>.mp4 (the static mount)."""
+    """media_dir/<run>/<job>.mp4 -> /api/media/<run>/<job>.mp4 (the static mount).
+
+    A file outside media_dir can't be served by the mount, so it gets no URL (None)
+    rather than failing the whole response.
+    """
     if video_path is None:
         return None
-    relative = Path(video_path).relative_to(settings.media_dir)
-    return f"/api/media/{relative.as_posix()}"
+    path = Path(video_path)
+    if not path.is_relative_to(settings.media_dir):
+        logger.warning("Video %s is outside media_dir; not linking it", video_path)
+        return None
+    return f"/api/media/{path.relative_to(settings.media_dir).as_posix()}"
 
 
 def _job_url(session: Session, settings: Settings, job_id: str | None) -> str | None:
@@ -155,14 +196,11 @@ def approve(
     background: BackgroundTasks,
     service: RunService = Depends(get_service),
 ) -> RunOut:
-    before = service.get_run(run_id).status
-    if before == RunStatus.COMING_SOON:
-        raise InvalidState("Only a PLANNED run can be approved; this one is COMING_SOON")
-    run = service.approve(run_id)
-    # Only the click that moved PLANNED -> DRAFTING starts renders; a double click does not.
-    if before == RunStatus.PLANNED:
-        background.add_task(_background, request.app, run_id, "drafts")
-    return to_run_out(service, run)
+    result = service.approve(run_id)
+    # Only the call that moved PLANNED -> DRAFTING starts renders; a double click does not.
+    if result.changed:
+        background.add_task(_schedule_render, request.app, run_id, "drafts")
+    return to_run_out(service, result.run)
 
 
 @router.post("/runs/{run_id}/shots/{shot_id}/approve")
@@ -181,7 +219,9 @@ def reject_shot(
     service: RunService = Depends(get_service),
 ) -> RunOut:
     run = service.reject_shot(run_id, shot_id)
-    background.add_task(_background, request.app, run_id, "drafts")
+    # A second reject of the same shot is refused (409) by the service. Each accepted
+    # reject asks for a pass; the scheduler folds requests made mid-pass into one rerun.
+    background.add_task(_schedule_render, request.app, run_id, "drafts")
     return to_run_out(service, run)
 
 
@@ -193,13 +233,13 @@ def raise_budget(
     background: BackgroundTasks,
     service: RunService = Depends(get_service),
 ) -> RunOut:
-    was_paused = service.get_run(run_id).status == RunStatus.PAUSED_BUDGET
-    run = service.raise_budget(run_id, body.budget, body.confirm)
-    # Only a paused run has an interrupted render to resume.
-    if was_paused and run.status == RunStatus.DRAFTING:
-        background.add_task(_background, request.app, run_id, "drafts")
-    elif was_paused and run.status == RunStatus.FINALIZING:
-        background.add_task(_background, request.app, run_id, "finals")
+    result = service.raise_budget(run_id, body.budget, body.confirm)
+    run = result.run
+    # Only the call that resumed a paused run restarts its interrupted render.
+    if result.changed and run.status == RunStatus.DRAFTING:
+        background.add_task(_schedule_render, request.app, run_id, "drafts")
+    elif result.changed and run.status == RunStatus.FINALIZING:
+        background.add_task(_schedule_render, request.app, run_id, "finals")
     return to_run_out(service, run)
 
 
@@ -210,11 +250,10 @@ def finalize(
     background: BackgroundTasks,
     service: RunService = Depends(get_service),
 ) -> RunOut:
-    was_finalizing = service.get_run(run_id).status == RunStatus.FINALIZING
-    run = service.finalize(run_id)
-    if not was_finalizing:
-        background.add_task(_background, request.app, run_id, "finals")
-    return to_run_out(service, run)
+    result = service.finalize(run_id)
+    if result.changed:
+        background.add_task(_schedule_render, request.app, run_id, "finals")
+    return to_run_out(service, result.run)
 
 
 @router.get("/runs/{run_id}/video")
@@ -222,6 +261,8 @@ def download_video(run_id: str, service: RunService = Depends(get_service)) -> F
     run = service.get_run(run_id)
     if run.status != RunStatus.FINAL_READY or run.video_path is None:
         raise InvalidState(f"The video is ready only when the run is FINAL_READY; it is {run.status.value}")
+    if not Path(run.video_path).is_file():
+        raise InvalidState("The final video is missing on the server; it may have been deleted.")
     return FileResponse(
         run.video_path,
         media_type="video/mp4",

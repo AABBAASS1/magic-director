@@ -12,6 +12,7 @@ from app.config import Settings
 from app.db import init_db, make_engine
 from app.planning.fake import FakePlanner
 from app.providers.fake import FakeVideoProvider
+from app.runs.scheduler import RenderScheduler
 from app.spend.gate import SpendGate
 
 
@@ -47,6 +48,8 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.catalog = catalog
     app.state.planner = FakePlanner()
     app.state.gate = SpendGate(FakeVideoProvider(catalog))
+    # Also one per app: it keeps each run down to one render task at a time.
+    app.state.scheduler = RenderScheduler()
 
     @app.get("/api/health")
     def health() -> dict[str, str | bool]:

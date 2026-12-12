@@ -97,11 +97,12 @@ def test_approve_is_idempotent(service: RunService, session: Session) -> None:
     run = service.create_run(IDEA, None)
 
     first = service.approve(run.id)
-    approved_at = first.approved_at
+    approved_at = first.run.approved_at
     second = service.approve(run.id)
     service.render_drafts(run.id)
 
-    assert second.approved_at == approved_at
+    assert (first.changed, second.changed) == (True, False)
+    assert second.run.approved_at == approved_at
     jobs = jobs_of(session, run.id)
     assert len(jobs) == 3
     assert sorted(job.kind for job in jobs) == [JobKind.DRAFT, JobKind.FINAL, JobKind.FINAL]
@@ -189,8 +190,10 @@ def test_budget_too_small_pauses_and_resume_after_raise(
         ShotStatus.DRAFT_READY, ShotStatus.PENDING, ShotStatus.PENDING]
 
     resumed = service.raise_budget(run.id, 2500, confirm=True)
-    assert resumed.status == RunStatus.DRAFTING
-    assert (resumed.pause_needed, resumed.pause_reason, resumed.paused_from) == (None, None, None)
+    assert resumed.changed is True
+    assert resumed.run.status == RunStatus.DRAFTING
+    assert (resumed.run.pause_needed, resumed.run.pause_reason, resumed.run.paused_from) == (
+        None, None, None)
     service.render_drafts(run.id)
 
     session.refresh(run)
@@ -424,3 +427,80 @@ def test_update_plan_settings_recomputes_policy(service: RunService, session: Se
     # At 720p every shot is at most 3x its draft, so nothing drafts.
     assert [shot.policy for shot in shots_of(session, run.id)] == ["direct", "direct", "direct"]
     assert session.exec(select(BudgetChange)).all() == []
+
+
+# ---- transitions decided by a conditional UPDATE (double clicks across sessions) -------
+
+
+def second_service(service: RunService) -> RunService:
+    """A RunService on its own session, like a second overlapping HTTP request."""
+    other = Session(service.session.get_bind())
+    return RunService(other, service.planner, service.catalog, service.gate, service.settings)
+
+
+def test_approve_from_a_stale_session_does_not_claim_the_transition(
+    service: RunService, session: Session
+) -> None:
+    run = service.create_run(IDEA, None)
+    other = second_service(service)
+    other.get_run(run.id)  # loaded while still PLANNED, as an overlapping request would
+
+    mine = service.approve(run.id)
+    theirs = other.approve(run.id)
+
+    assert (mine.changed, theirs.changed) == (True, False)
+    assert theirs.run.status == RunStatus.DRAFTING
+    other.session.close()
+
+
+def test_approve_coming_soon_is_invalid_state(service: RunService) -> None:
+    run = service.create_run("A feature film about a lighthouse keeper", None)
+
+    with pytest.raises(InvalidState, match="PLANNED"):
+        service.approve(run.id)
+
+
+def test_finalize_reports_whether_it_made_the_transition(
+    service: RunService, session: Session
+) -> None:
+    run = run_to_drafts_ready(service)
+    for shot in shots_of(session, run.id):
+        service.approve_shot(run.id, shot.id)
+    other = second_service(service)
+    other.get_run(run.id)  # stale DRAFTS_READY copy
+
+    mine = service.finalize(run.id)
+    theirs = other.finalize(run.id)
+
+    assert (mine.changed, theirs.changed) == (True, False)
+    assert theirs.run.status == RunStatus.FINALIZING
+    other.session.close()
+
+
+def test_raise_budget_resumes_only_once(service: RunService, session: Session) -> None:
+    run = service.create_run(IDEA, None)
+    service.update_plan_settings(run.id, budget=300, final_resolution=None)
+    service.approve(run.id)
+    service.render_drafts(run.id)
+    other = second_service(service)
+    other.get_run(run.id)  # stale PAUSED_BUDGET copy
+
+    mine = service.raise_budget(run.id, 2500, confirm=True)
+    theirs = other.raise_budget(run.id, 3000, confirm=True)
+
+    assert (mine.changed, theirs.changed) == (True, False)
+    assert theirs.run.status == RunStatus.DRAFTING
+    assert theirs.run.budget == 3000
+    other.session.close()
+
+
+def test_raise_budget_without_a_pause_changes_no_status(
+    service: RunService, session: Session
+) -> None:
+    run = run_to_drafts_ready(service)
+
+    raised = service.raise_budget(run.id, 3000, confirm=True)
+
+    assert raised.changed is False
+    assert raised.run.status == RunStatus.DRAFTS_READY
+    assert raised.run.budget == 3000

@@ -6,7 +6,7 @@ service code runs: no planner call, no Run row, no spend.
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StrictBool, StringConstraints
 
 from app.forecast.forecast import Forecast
 from app.runs.tally import Tally
@@ -19,7 +19,7 @@ Budget = Annotated[int, Field(strict=True, ge=1)]
 
 class CreateRun(BaseModel):
     idea: Idea
-    preset: str | None = None
+    preset: str | None = Field(default=None, max_length=100)
 
 
 class PlanSettings(BaseModel):
@@ -29,7 +29,8 @@ class PlanSettings(BaseModel):
 
 class RaiseBudget(BaseModel):
     budget: Budget
-    confirm: bool
+    # Strict: only JSON true/false. "true", 1 or "yes" must not count as consent to spend more.
+    confirm: StrictBool
 
 
 class ShotOut(BaseModel):

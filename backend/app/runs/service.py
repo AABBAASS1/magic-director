@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from sqlalchemy import CursorResult, update
 from sqlmodel import Session, select
 
 from app.assembly.assemble import assemble
@@ -114,6 +115,18 @@ class DraftCheck(Protocol):
     """An automatic check on a review render (drift, frozen subject: Phase 2)."""
 
     def check(self, shot: ShotRow, video: Path) -> CheckResult: ...
+
+
+@dataclass(frozen=True)
+class Transition:
+    """A run after a state-changing call, and whether THIS call made the change.
+
+    The API starts a background render only when changed is True, so a double click
+    (or two overlapping requests) starts one render, not two.
+    """
+
+    run: Run
+    changed: bool
 
 
 class RunService:
@@ -230,16 +243,18 @@ class RunService:
         self.session.refresh(run)
         return run
 
-    def approve(self, run_id: str) -> Run:
-        """PLANNED -> DRAFTING. A second call (double click) changes nothing."""
+    def approve(self, run_id: str) -> Transition:
+        """PLANNED -> DRAFTING. A second call (double click) changes nothing.
+
+        A COMING_SOON run has no plan, so approving it is refused.
+        """
         run = self._get_run(run_id)
-        if run.status != RunStatus.PLANNED:
-            return run
-        run.status = RunStatus.DRAFTING
-        run.approved_at = utc_now()
-        self.session.commit()
+        changed = self._transition(run_id, RunStatus.PLANNED, status=RunStatus.DRAFTING,
+                                   approved_at=utc_now())
         self.session.refresh(run)
-        return run
+        if not changed and run.status == RunStatus.COMING_SOON:
+            raise InvalidState("Only a PLANNED run can be approved; this one is COMING_SOON")
+        return Transition(run, changed)
 
     # ---- Drafts screen -----------------------------------------------------------
 
@@ -325,8 +340,12 @@ class RunService:
         self.session.refresh(run)
         return run
 
-    def raise_budget(self, run_id: str, new_budget: int, confirm: bool) -> Run:
-        """Raise the budget mid-run (confirmed and logged, spec F6); resume a paused run."""
+    def raise_budget(self, run_id: str, new_budget: int, confirm: bool) -> Transition:
+        """Raise the budget mid-run (confirmed and logged, spec F6); resume a paused run.
+
+        changed is True only for the call that resumed the run (PAUSED_BUDGET -> the
+        state it paused from): that call, and only that one, restarts the render.
+        """
         if not confirm:
             raise ConfirmationRequired()
         run = self._get_run(run_id)
@@ -352,29 +371,35 @@ class RunService:
         self.session.add(BudgetChange(run_id=run.id, old_budget=run.budget,
                                       new_budget=new_budget, reason="Raised mid-run, confirmed"))
         run.budget = new_budget
+        resumed = False
         if run.status == RunStatus.PAUSED_BUDGET and run.paused_from is not None:
-            run.status = RunStatus(run.paused_from)
-            run.paused_from = None
-            run.pause_needed = None
-            run.pause_reason = None
+            resumed = self._transition(
+                run_id, RunStatus.PAUSED_BUDGET, status=RunStatus(run.paused_from),
+                paused_from=None, pause_needed=None, pause_reason=None,
+            )
         self.session.commit()
         self.session.refresh(run)
-        return run
+        return Transition(run, resumed)
 
     # ---- Final screen ------------------------------------------------------------
 
-    def finalize(self, run_id: str) -> Run:
+    def finalize(self, run_id: str) -> Transition:
         """DRAFTS_READY -> FINALIZING once every shot is approved. Repeating it changes nothing."""
         run = self._get_run(run_id)
-        if run.status == RunStatus.FINALIZING:
-            return run
-        self._require(run, (RunStatus.DRAFTS_READY,), "finalize")
-        if any(shot.status != ShotStatus.APPROVED for shot in self._shots(run.id)):
-            raise InvalidState("Every shot must be APPROVED before finalizing")
-        run.status = RunStatus.FINALIZING
-        self.session.commit()
+        self.session.refresh(run)  # this session may hold an old copy of the run
+        already_finalizing = run.status == RunStatus.FINALIZING
+        if not already_finalizing:
+            self._require(run, (RunStatus.DRAFTS_READY,), "finalize")
+            if any(shot.status != ShotStatus.APPROVED for shot in self._shots(run.id)):
+                raise InvalidState("Every shot must be APPROVED before finalizing")
+        # A repeat click (already FINALIZING) matches no row, so changed is False.
+        changed = self._transition(run_id, RunStatus.DRAFTS_READY, status=RunStatus.FINALIZING)
         self.session.refresh(run)
-        return run
+        lost_race = not changed and not already_finalizing
+        if lost_race and run.status != RunStatus.FINALIZING:
+            # Another request moved the run elsewhere between our read and our write.
+            self._require(run, (RunStatus.DRAFTS_READY,), "finalize")
+        return Transition(run, changed)
 
     def render_finals(self, run_id: str) -> None:
         """Render finals for drafted shots, reuse direct shots' renders, then assemble.
@@ -433,6 +458,25 @@ class RunService:
         self._assemble(run)
 
     # ---- helpers -----------------------------------------------------------------
+
+    def _transition(self, run_id: str, expected: RunStatus, **values: object) -> bool:
+        """Move the run out of `expected` in one conditional UPDATE; True if THIS call did.
+
+        UPDATE run SET ... WHERE id = :id AND status = :expected. The database applies
+        it atomically, so when two requests race only one sees rowcount == 1. Reading
+        the status first and then writing would let both see `expected` and both win.
+        """
+        statement = (
+            update(Run)
+            .where(Run.id == run_id)  # type: ignore[arg-type]
+            .where(Run.status == expected)  # type: ignore[arg-type]
+            .values(**values)
+        )
+        self.session.flush()  # write this call's pending changes first, same transaction
+        result = self.session.connection().execute(statement)
+        assert isinstance(result, CursorResult)
+        self.session.commit()
+        return result.rowcount == 1
 
     def _render(self, run: Run, shot: ShotRow, kind: JobKind, resolution: str) -> RenderAttempt:
         """Submit one render through the gate and wait for it to finish.

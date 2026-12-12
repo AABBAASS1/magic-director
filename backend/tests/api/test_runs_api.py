@@ -1,6 +1,11 @@
 """HTTP API tests: validation, error mapping and the full demo flow."""
 
+import logging
+import threading
 import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -8,9 +13,11 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
+from app.api.runs import _media_url
 from app.config import Settings
 from app.main import create_app
-from app.runs.models import Run
+from app.runs.models import Job, JobKind, Run, RunStatus
+from app.runs.service import RunService, Transition
 from tests.api.conftest import SpyPlanner
 
 Json = dict[str, Any]
@@ -240,3 +247,222 @@ def test_outside_demo_mode_startup_fails(settings: Settings) -> None:
 
     with pytest.raises(RuntimeError, match="Phase 2/3"):
         create_app(real)
+
+
+# ---- double clicks and overlapping requests --------------------------------------
+
+
+class RecordingScheduler:
+    """Stands in for RenderScheduler: records render requests instead of running them.
+
+    Lets a test send a second click while the first click's render has not started yet.
+    """
+
+    def __init__(self) -> None:
+        self.requests: list[tuple[str, str, Callable[[], None]]] = []
+
+    def request(self, run_id: str, kind: str, fn: Callable[[], None]) -> None:
+        self.requests.append((run_id, kind, fn))
+
+    def run_all(self) -> None:
+        pending, self.requests = self.requests, []
+        for _, _, fn in pending:
+            fn()
+
+
+def jobs_by_shot(app: FastAPI, run_id: str, kind: JobKind | None = None) -> dict[str, int]:
+    with Session(app.state.engine) as session:
+        jobs = session.exec(select(Job).where(Job.run_id == run_id)).all()
+    counts: dict[str, int] = {}
+    for job in jobs:
+        if kind is None or job.kind == kind:
+            counts[job.shot_id] = counts.get(job.shot_id, 0) + 1
+    return counts
+
+
+def run_to_drafts_approved(client: TestClient) -> Json:
+    run = make_run(client)
+    client.post(f"/api/runs/{run['id']}/approve")
+    drafts = wait_for_status(client, run["id"], "DRAFTS_READY")
+    for shot in drafts["shots"]:
+        client.post(f"/api/runs/{run['id']}/shots/{shot['id']}/approve")
+    return drafts
+
+
+def test_approve_twice_renders_one_review_job_per_shot(client: TestClient, app: FastAPI) -> None:
+    run = make_run(client)
+
+    first = client.post(f"/api/runs/{run['id']}/approve")
+    second = client.post(f"/api/runs/{run['id']}/approve")
+
+    assert (first.status_code, second.status_code) == (202, 202)
+    wait_for_status(client, run["id"], "DRAFTS_READY")
+    counts = jobs_by_shot(app, run["id"])
+    assert len(counts) == 3
+    assert set(counts.values()) == {1}
+
+
+def test_second_approve_schedules_nothing(client: TestClient, app: FastAPI) -> None:
+    scheduler = RecordingScheduler()
+    app.state.scheduler = scheduler
+    run = make_run(client)
+
+    client.post(f"/api/runs/{run['id']}/approve")
+    client.post(f"/api/runs/{run['id']}/approve")
+
+    assert [(run_id, kind) for run_id, kind, _ in scheduler.requests] == [(run["id"], "drafts")]
+
+
+def test_reject_twice_second_is_409_and_one_render(client: TestClient, app: FastAPI) -> None:
+    run = make_run(client)
+    client.post(f"/api/runs/{run['id']}/approve")
+    drafts = wait_for_status(client, run["id"], "DRAFTS_READY")
+    scheduler = RecordingScheduler()
+    app.state.scheduler = scheduler  # hold the re-render so the second click lands first
+    shot_id = drafts["shots"][1]["id"]
+
+    first = client.post(f"/api/runs/{run['id']}/shots/{shot_id}/reject")
+    second = client.post(f"/api/runs/{run['id']}/shots/{shot_id}/reject")
+    scheduler.run_all()
+
+    assert first.status_code == 202
+    assert second.status_code == 409
+    assert len(scheduler.requests) == 0
+    assert jobs_by_shot(app, run["id"])[shot_id] == 2  # first draft + one re-render
+
+
+def test_finalize_twice_renders_one_final_per_drafted_shot(
+    client: TestClient, app: FastAPI
+) -> None:
+    drafts = run_to_drafts_approved(client)
+    run_id = drafts["id"]
+    scheduler = RecordingScheduler()
+    app.state.scheduler = scheduler
+
+    first = client.post(f"/api/runs/{run_id}/finalize")
+    second = client.post(f"/api/runs/{run_id}/finalize")
+
+    assert (first.status_code, second.status_code) == (202, 202)
+    assert [kind for _, kind, _ in scheduler.requests] == ["finals"]
+    scheduler.run_all()
+    wait_for_status(client, run_id, "FINAL_READY")
+    drafted = drafts["shots"][1]["id"]
+    finals = jobs_by_shot(app, run_id, JobKind.FINAL)
+    assert finals[drafted] == 1  # the drafted shot's one final render
+    assert sum(finals.values()) == 3  # plus the two direct shots' review renders
+
+
+def test_overlapping_approves_start_one_render(
+    client: TestClient, app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two approve requests in flight at once, both past their first read of the run."""
+    run = make_run(client)
+    both_inside = threading.Barrier(2, timeout=5)
+    original_approve = RunService.approve
+    original_render = RunService.render_drafts
+    render_calls: list[str] = []
+
+    def approve_after_both_arrive(self: RunService, run_id: str) -> Transition:
+        both_inside.wait()  # neither request has changed the run yet
+        return original_approve(self, run_id)
+
+    def counting_render(self: RunService, run_id: str) -> None:
+        render_calls.append(run_id)
+        original_render(self, run_id)
+
+    monkeypatch.setattr(RunService, "approve", approve_after_both_arrive)
+    monkeypatch.setattr(RunService, "render_drafts", counting_render)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(
+            lambda _: client.post(f"/api/runs/{run['id']}/approve"), range(2)))
+
+    assert [response.status_code for response in responses] == [202, 202]
+    wait_for_status(client, run["id"], "DRAFTS_READY")
+    assert render_calls == [run["id"]]
+    assert set(jobs_by_shot(app, run["id"]).values()) == {1}
+
+
+def test_unexpected_background_error_fails_the_run(
+    client: TestClient,
+    app: FastAPI,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def explode(self: RunService, run_id: str) -> None:
+        raise RuntimeError("kaboom")
+
+    monkeypatch.setattr(RunService, "render_drafts", explode)
+    run = make_run(client)
+
+    with caplog.at_level(logging.ERROR):
+        client.post(f"/api/runs/{run['id']}/approve")
+
+    body = wait_for_status(client, run["id"], "FAILED")
+    assert body["status"] == "FAILED"
+    with Session(app.state.engine) as session:
+        stored = session.get(Run, run["id"])
+        assert stored is not None
+        assert stored.pause_reason == "Unexpected error during rendering; see server log."
+    assert any(record.exc_info and "kaboom" in str(record.exc_info[1])
+               for record in caplog.records)
+
+
+# ---- static media and small validation gaps ---------------------------------------
+
+
+@pytest.mark.parametrize("path", [
+    "/api/media/../secret.txt",
+    "/api/media/%2e%2e/secret.txt",
+    "/api/media/%2e%2e%2fsecret.txt",
+    "/api/media/..%2fsecret.txt",
+])
+def test_media_refuses_path_traversal(client: TestClient, settings: Settings, path: str) -> None:
+    secret = settings.media_dir.parent / "secret.txt"
+    secret.write_text("top secret")
+
+    response = client.get(path)
+
+    assert response.status_code in (400, 404)
+    assert "top secret" not in response.text
+
+
+def test_raise_budget_confirm_must_be_a_real_boolean(client: TestClient) -> None:
+    run = make_run(client)
+    client.post(f"/api/runs/{run['id']}/approve")
+    wait_for_status(client, run["id"], "DRAFTS_READY")
+
+    for confirm in ["true", 1, "yes"]:
+        response = client.post(
+            f"/api/runs/{run['id']}/budget", json={"budget": 5000, "confirm": confirm})
+        assert response.status_code == 422, confirm
+    assert client.get(f"/api/runs/{run['id']}").json()["budget"] == 2500
+
+
+def test_preset_longer_than_100_chars_is_422(client: TestClient, planner: SpyPlanner) -> None:
+    response = client.post("/api/runs", json={"idea": "A bottle ad", "preset": "p" * 101})
+
+    assert response.status_code == 422
+    assert planner.route_calls == 0
+
+
+def test_video_missing_on_disk_is_409(client: TestClient, app: FastAPI) -> None:
+    drafts = run_to_drafts_approved(client)
+    client.post(f"/api/runs/{drafts['id']}/finalize")
+    wait_for_status(client, drafts["id"], "FINAL_READY")
+    with Session(app.state.engine) as session:
+        stored = session.get(Run, drafts["id"])
+        assert stored is not None and stored.status == RunStatus.FINAL_READY
+        assert stored.video_path is not None
+        Path(stored.video_path).unlink()
+
+    response = client.get(f"/api/runs/{drafts['id']}/video")
+
+    assert response.status_code == 409
+    assert "missing" in response.json()["detail"].lower()
+
+
+def test_media_url_outside_media_dir_is_none(settings: Settings, tmp_path: Path) -> None:
+    assert _media_url(settings, str(tmp_path / "elsewhere" / "clip.mp4")) is None
+    inside = settings.media_dir / "run" / "job.mp4"
+    assert _media_url(settings, str(inside)) == "/api/media/run/job.mp4"
