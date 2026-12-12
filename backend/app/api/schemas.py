@@ -1,0 +1,70 @@
+"""Request and response models for the /api/runs routes.
+
+Validation lives here, in the types, so a bad request is refused (422) before any
+service code runs: no planner call, no Run row, no spend.
+"""
+
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field, StringConstraints
+
+from app.forecast.forecast import Forecast
+from app.runs.tally import Tally
+
+# Strip first, then length-check, so "   " counts as empty.
+Idea = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+# strict=True: 12.5 and "12" are refused instead of silently coerced to an int.
+Budget = Annotated[int, Field(strict=True, ge=1)]
+
+
+class CreateRun(BaseModel):
+    idea: Idea
+    preset: str | None = None
+
+
+class PlanSettings(BaseModel):
+    budget: Budget | None = None
+    final_resolution: Literal["480p", "720p", "1080p"] | None = None
+
+
+class RaiseBudget(BaseModel):
+    budget: Budget
+    confirm: bool
+
+
+class ShotOut(BaseModel):
+    id: str
+    index: int
+    description: str
+    prompt: str
+    model: str
+    model_reason: str
+    seconds: int
+    status: str
+    policy: str
+    policy_reason: str
+    draft_attempts: int
+    # Latest review render: a draft, or the full render of a shot that skipped drafting.
+    draft_url: str | None
+    final_url: str | None
+
+
+class PauseOut(BaseModel):
+    # None when the pause is a frozen ledger rather than a shortfall.
+    needed: int | None
+    reason: str
+
+
+class RunOut(BaseModel):
+    id: str
+    status: str
+    idea: str
+    coming_soon_suggestion: str | None
+    budget: int
+    final_resolution: str
+    forecast: Forecast | None
+    tally: Tally | None
+    shots: list[ShotOut]
+    pause: PauseOut | None
+    video_url: str | None
+    demo_mode: bool

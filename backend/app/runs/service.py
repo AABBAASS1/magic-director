@@ -136,6 +136,10 @@ class RunService:
         self.checks: list[DraftCheck] = list(checks) if checks is not None else []
         self.poll_interval = poll_interval
 
+    def get_run(self, run_id: str) -> Run:
+        """Public lookup for the API layer. Raises RunNotFound."""
+        return self._get_run(run_id)
+
     # ---- Plan screen -------------------------------------------------------------
 
     def create_run(self, idea: str, preset: str | None) -> Run:

@@ -3,10 +3,15 @@
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session
 
+from app.api.runs import install_error_handlers, router
+from app.catalog.catalog import Catalog
 from app.config import Settings
 from app.db import init_db, make_engine
+from app.planning.fake import FakePlanner
+from app.providers.fake import FakeVideoProvider
 from app.spend.gate import SpendGate
 
 
@@ -19,6 +24,8 @@ def _sqlite_parent_dir(database_url: str) -> Path | None:
 
 def create_app(settings: Settings) -> FastAPI:
     """Build the app from explicit settings so tests can pass their own."""
+    if not settings.demo_mode:
+        raise RuntimeError("Real providers arrive in Phase 2/3; set DEMO_MODE=true")
     settings.media_dir.mkdir(parents=True, exist_ok=True)
     db_dir = _sqlite_parent_dir(settings.database_url)
     if db_dir is not None:
@@ -34,9 +41,19 @@ def create_app(settings: Settings) -> FastAPI:
     app = FastAPI(title="Imagine Engine")
     app.state.settings = settings
     app.state.engine = engine
+    # One of each, shared by every request. The SpendGate in particular must be a single
+    # instance: it holds the per-run locks that keep concurrent renders under budget.
+    catalog = Catalog.load()
+    app.state.catalog = catalog
+    app.state.planner = FakePlanner()
+    app.state.gate = SpendGate(FakeVideoProvider(catalog))
 
     @app.get("/api/health")
     def health() -> dict[str, str | bool]:
         return {"status": "ok", "demo_mode": settings.demo_mode}
 
+    install_error_handlers(app)
+    app.include_router(router)
+    # Rendered clips are served straight from disk, e.g. /api/media/<run_id>/<job_id>.mp4.
+    app.mount("/api/media", StaticFiles(directory=settings.media_dir), name="media")
     return app

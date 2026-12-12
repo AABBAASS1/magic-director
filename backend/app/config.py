@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     database_url: str = f"sqlite:///{DEFAULT_DATA_DIR / 'imagine.db'}"
     media_dir: Path = DEFAULT_DATA_DIR / "media"
 
+    # Seconds between provider polls while a render runs; tests set 0.
+    poll_interval: float = 0.5
+
     default_budget: int = 2500
     reroll_rate: float = 0.5
     reroll_min_runs: int = 10
