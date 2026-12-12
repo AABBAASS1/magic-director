@@ -26,3 +26,7 @@ pythonpath = ["."]
 strict = true
 files = ["app"]
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = "imageio_ffmpeg"
+ignore_missing_imports = true
