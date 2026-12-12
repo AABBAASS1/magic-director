@@ -1,6 +1,6 @@
 # PRD: Imagine Engine v1
 
-- **Version:** V0.1
+- **Version:** V0.2
 - **Date:** 2026-12-12
 - **Status:** Draft, decisions agreed in planning; open items marked ⚠️ TBD
 - **Repo:** `magic-director` (repo name kept for now)
@@ -11,6 +11,7 @@
 | Version | Date | Change |
 |---|---|---|
 | V0.1 | 2026-12-12 | First draft from planning brainstorm |
+| V0.2 | 2026-12-12 | Savings baseline, re-roll assumption and preset list decided |
 
 ## 2. Background
 
@@ -85,7 +86,7 @@ video (YouTube Shorts, UGC-style ads) on Magic Hour credits.
 | 4 | Final | Watches the full-quality result | Renders full quality only for approved shots; assembles the video | Same cap rule |
 | 5 | Export | Picks Download MP4, Open YouTube Studio, or Upload to YouTube | Generates title/description/tags; performs export | Upload not connected → OAuth connect flow |
 
-Every screen shows the run's **credits predicted / spent / saved** and remaining budget.
+Every screen shows the run's **tally panel**: credits predicted / spent / saved and remaining budget.
 
 Data passed between screens is a single persisted **Run** (idea, recipe, preset, plan,
 budget, forecast, shots, drafts, checks, finals, metrics, export result).
@@ -139,8 +140,9 @@ Fixes prompts that usually cause re-rolls before anything is rendered.
 
 - [ ] Before any spend, the Plan screen shows predicted total credits broken down by: drafts, expected re-rolls, final renders, extra pipelines (e.g. lip sync), and any comparison renders.
 - [ ] Costs use Magic Hour's estimate endpoints where available, else the model catalog formula (credits/sec × seconds, resolution and audio multipliers).
-- [ ] Expected re-rolls use a stated, configurable assumption (proposed default: 50% re-roll rate on drafts). The UI shows it as an assumption.
-- [ ] The forecast shows credits **saved** versus a naive baseline (proposed: every shot rendered at full quality with the same re-roll assumption). ⚠️ TBD: confirm baseline definition.
+- [ ] Expected re-rolls use a **50% re-roll rate on drafts**, labeled "assumption" in the UI. Once **10 or more runs** are logged, the rate is replaced by the observed rate from logged data (and the label says so).
+- [ ] Credits **saved** = baseline − actual (or − predicted, before the run). **Baseline** = every shot rendered at full quality, with the same re-roll rate applied at full-quality prices: `Σ shots (full_quality_cost × (1 + reroll_rate))`.
+- [ ] The tally panel shows this formula and its inputs (re-roll rate and its source, per-shot full-quality cost) so the savings can be checked by hand.
 - [ ] If the forecast exceeds the budget, the screen warns and offers concrete cuts with their new totals (lower final resolution, cheaper model, fewer or shorter shots).
 - [ ] Nothing is rendered until the user explicitly approves the forecast and budget.
 
@@ -195,10 +197,12 @@ Fixes prompts that usually cause re-rolls before anything is rendered.
 
 ### F11. Shorts/UGC presets
 
-- [ ] The recipe ships 3–5 presets (each a tested template for shot structure, duration, pacing and default models/pipelines).
+- [ ] The recipe ships **3 presets** (each a tested template for shot structure, duration, pacing and default models/pipelines):
+  1. **Product demo UGC ad**
+  2. **Talking-head explainer** (lip sync)
+  3. **Faceless storytelling Short with captions**
 - [ ] Each preset has tests: produces a schema-valid plan with the Fake planner and a forecast within the default budget at its default settings.
 - [ ] Presets may use Magic Hour pipelines (face swap, lip sync, UGC ads) through the provider interface.
-- [ ] ⚠️ TBD: the preset list (proposed candidates: product UGC ad, talking-head explainer with lip sync, hook + 3 beats + CTA short, before/after reveal).
 
 ### F12. Run metrics and savings log
 
@@ -261,7 +265,7 @@ second real video integration is **not** built in v1 (see §10).
 - Teams (multiple users, shared runs, roles)
 - Public multi-user YouTube upload (needs Google app verification)
 - TikTok upload
-- More recipes beyond Shorts/UGC
+- More recipes beyond Shorts/UGC, and more Shorts/UGC presets
 - MCP server
 - Ad / hook variations (re-running the plan with different hooks)
 - Full UGC variation factory (8–12 batch)
@@ -274,18 +278,15 @@ second real video integration is **not** built in v1 (see §10).
 
 | Item | Owner | Notes |
 |---|---|---|
-| ⚠️ Savings baseline definition | Product | Proposed: all shots at full quality, same re-roll assumption |
-| ⚠️ Re-roll assumption default | Product | Proposed: 50% on drafts |
-| ⚠️ Drift / frozen thresholds, CLIP model | Engineering | Tune on real drafts |
-| ⚠️ Preset list (3–5) | Product | Candidates in F11 |
-| ⚠️ Plan tier → monthly allowance mapping | Engineering | `/v1/account` returns tier + available credits; allowance may need a static table |
-| ⚠️ Default DeepSeek and fallback model ids | Engineering | Set in `.env.example` comments |
+| ⚠️ Drift / frozen thresholds, CLIP model | Engineering | TBD until real drafts exist |
+| ⚠️ Plan tier → monthly allowance mapping | Engineering | TBD until real data; `/v1/account` returns tier + available credits |
+| ⚠️ Default DeepSeek and fallback model ids | Engineering | TBD until real drafts; set in `.env` |
 | ⚠️ Video assembly method (e.g. ffmpeg) and storage location | Engineering | Local disk, ignored by git |
 
 ## 12. Success criteria for v1
 
 - A full Shorts run (idea → export) completes on real Magic Hour credits within the approved budget.
 - Spend never exceeds the approved budget in any test or real run.
-- Each run shows credits predicted, spent and saved, plus first-try success rate.
+- Each run shows credits predicted, spent and saved (with the baseline formula), plus first-try success rate.
 - Demo mode runs end to end with no keys.
 - Every screen passes `/impeccable critique` and Playwright verification.
