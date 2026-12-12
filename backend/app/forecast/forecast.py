@@ -1,0 +1,152 @@
+"""Credit forecast: what a run will cost, what plain full-quality re-rolling would cost,
+and the itemized difference. Every figure is integer maths a person can redo by hand."""
+
+import math
+from fractions import Fraction
+from typing import Literal
+
+from pydantic import BaseModel
+
+from app.catalog.catalog import Catalog
+from app.forecast.draft_policy import decide_draft
+from app.planning.schema import Shot
+
+
+def ceil_times(rate: float, credits: int) -> int:
+    """ceil(rate x credits) without float noise.
+
+    In floats 0.1 * 30 is 3.0000000000000004, which would round up to 4. Fraction(str(rate))
+    uses the decimal as written (0.1), so the product is exact and ceil is exact.
+    """
+    exact = Fraction(str(rate)) * credits
+    return math.ceil(exact)
+
+
+class SavingsLine(BaseModel):
+    source: Literal["drafts_caught", "prompt_check", "model_choice", "dropped_shots"]
+    credits: int
+    basis: Literal["estimate", "actual"]
+    formula: str
+    note: str | None = None
+
+
+def drafts_caught(
+    drafted: list[tuple[int, int, int]],
+    direct_full: list[int],
+    reroll_rate: float | None,
+) -> SavingsLine:
+    """Credits saved because re-rolls hit cheap drafts instead of full-quality renders.
+
+    drafted: (draft_cost, full_cost, attempts) per drafted shot.
+    direct_full: full cost of each shot that skipped the draft.
+    reroll_rate: given -> estimate before the run; None -> actual from real attempts.
+    Never clamped: an actual line is negative when a draft was approved first time.
+    """
+    draft_sum = sum(d for d, _, _ in drafted)
+    full_sum = sum(f for _, f, _ in drafted)
+    direct_sum = sum(direct_full)
+    spent_on_drafts = (
+        draft_sum  # b: the drafts are paid for whether or not they catch anything
+    )
+    if reroll_rate is not None:
+        # Rounded exactly like the forecast's re-rolls and baseline so lines sum to baseline - total.
+        gross = ceil_times(reroll_rate, full_sum + direct_sum) - ceil_times(
+            reroll_rate, draft_sum + direct_sum
+        )
+        net = gross - spent_on_drafts
+        return SavingsLine(
+            source="drafts_caught",
+            credits=net,
+            basis="estimate",
+            formula=(
+                f"drafts caught ≈ {reroll_rate:.2f} × Σ(full − draft) − Σ draft, "
+                f"over drafted shots = {gross:,} − {spent_on_drafts:,} = {net:,}"
+            ),
+        )
+    gross = sum((attempts - 1) * (f - d) for d, f, attempts in drafted)
+    net = gross - spent_on_drafts
+    return SavingsLine(
+        source="drafts_caught",
+        credits=net,
+        basis="actual",
+        formula=(
+            f"drafts caught = Σ re-rolls × (full − draft) − Σ draft, "
+            f"over drafted shots = {gross:,} − {spent_on_drafts:,} = {net:,}"
+        ),
+    )
+
+
+class ShotForecast(BaseModel):
+    index: int
+    draft: int  # 0 for a direct shot
+    final: int
+    policy: Literal["draft", "direct"]
+    reason: str
+
+
+class Forecast(BaseModel):
+    drafts: int
+    rerolls: int
+    finals: int
+    total: int
+    baseline: int
+    savings: list[SavingsLine]
+    saved: int
+    reroll_rate: float
+    reroll_source: str
+    final_resolution: str
+    shots: list[ShotForecast]
+
+
+def forecast(
+    shots: list[Shot],
+    catalog: Catalog,
+    final_resolution: str,
+    reroll_rate: float,
+    reroll_source: str,
+) -> Forecast:
+    """Price a plan. Raises ValueError if a shot's model, resolution or length is unsupported."""
+    shot_forecasts: list[ShotForecast] = []
+    drafted: list[tuple[int, int, int]] = []
+    direct_full: list[int] = []
+    for shot in shots:
+        draft_cost = catalog.cost(
+            shot.model, catalog.lowest_resolution(shot.model), shot.seconds
+        )
+        full_cost = catalog.cost(shot.model, final_resolution, shot.seconds)
+        decision = decide_draft(draft_cost, full_cost, reroll_rate)
+        if decision.policy == "draft":
+            # attempts=1 is a placeholder: the estimate branch of drafts_caught ignores it.
+            drafted.append((draft_cost, full_cost, 1))
+        else:
+            direct_full.append(full_cost)
+        shot_forecasts.append(
+            ShotForecast(
+                index=shot.index,
+                draft=draft_cost if decision.policy == "draft" else 0,
+                final=full_cost,
+                policy=decision.policy,
+                reason=decision.reason,
+            )
+        )
+
+    drafts = sum(d for d, _, _ in drafted)
+    finals = sum(s.final for s in shot_forecasts)
+    # A skipped shot re-rolls at full price, so its full cost joins the re-roll base.
+    rerolls = ceil_times(reroll_rate, drafts + sum(direct_full))
+    total = drafts + rerolls + finals
+    baseline = finals + ceil_times(reroll_rate, finals)
+    savings = [drafts_caught(drafted, direct_full, reroll_rate)]
+    return Forecast(
+        drafts=drafts,
+        rerolls=rerolls,
+        finals=finals,
+        total=total,
+        baseline=baseline,
+        savings=savings,
+        saved=sum(line.credits for line in savings),
+        reroll_rate=reroll_rate,
+        reroll_source=reroll_source,
+        final_resolution=final_resolution,
+        shots=shot_forecasts,
+    )

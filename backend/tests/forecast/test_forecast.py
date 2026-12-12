@@ -1,0 +1,154 @@
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from app.catalog.catalog import Catalog, DurationRange
+from app.forecast.forecast import drafts_caught, forecast
+from app.planning.fake import FakePlanner
+from app.planning.schema import Shot
+
+CATALOG = Catalog.load()
+
+
+def _fake_shots() -> list[Shot]:
+    return FakePlanner().plan("a product ad", None).plan.shots
+
+
+def _shot(index: int, model: str, seconds: int) -> Shot:
+    return Shot(
+        index=index,
+        description="d",
+        prompt="p",
+        model=model,
+        seconds=seconds,
+        model_reason="r",
+    )
+
+
+def test_forecast_fake_plan_1080p() -> None:
+    result = forecast(_fake_shots(), CATALOG, "1080p", 0.5, "assumption")
+    assert [s.policy for s in result.shots] == ["direct", "draft", "direct"]
+    assert result.drafts == 192
+    assert result.rerolls == 384
+    assert result.finals == 1296
+    assert result.total == 1872
+    assert result.baseline == 1944
+    assert result.saved == 72
+    assert result.saved == result.baseline - result.total
+    assert result.reroll_rate == 0.5
+    assert result.reroll_source == "assumption"
+    assert result.final_resolution == "1080p"
+    assert [s.draft for s in result.shots] == [0, 192, 0]
+    assert [s.final for s in result.shots] == [288, 720, 288]
+    (line,) = result.savings
+    assert line.source == "drafts_caught"
+    assert line.basis == "estimate"
+    assert line.credits == 72
+    assert line.formula == (
+        "drafts caught ≈ 0.50 × Σ(full − draft) − Σ draft, over drafted shots = 264 − 192 = 72"
+    )
+
+
+def test_forecast_fake_plan_720p() -> None:
+    result = forecast(_fake_shots(), CATALOG, "720p", 0.5, "assumption")
+    assert [s.policy for s in result.shots] == ["direct", "direct", "direct"]
+    assert result.drafts == 0
+    assert result.rerolls == 384
+    assert result.finals == 768
+    assert result.total == 1152
+    assert result.baseline == 1152
+    assert result.saved == 0
+
+
+def test_drafts_caught_actual() -> None:
+    def credits(attempts: list[int]) -> int:
+        return drafts_caught([(120, 360, a) for a in attempts], [], None).credits
+
+    assert credits([1, 1, 1, 1]) == -480
+    assert credits([1, 2, 1, 1]) == -240
+    assert credits([1, 3, 2, 1]) == 240
+
+
+def test_actual_can_be_negative() -> None:
+    line = drafts_caught([(192, 720, 1)], [288, 288], None)
+    assert line.credits == -192
+    assert line.basis == "actual"
+    assert line.formula == (
+        "drafts caught = Σ re-rolls × (full − draft) − Σ draft, over drafted shots = 0 − 192 = -192"
+    )
+
+
+def test_actual_regenerating_shot_once_is_336() -> None:
+    line = drafts_caught([(192, 720, 2)], [288, 288], None)
+    assert line.credits == 336
+
+
+def test_wide_price_gap_saves() -> None:
+    # wan-3.0 5 s: draft 480p = 240, full 1080p = 900.
+    result = forecast([_shot(0, "wan-3.0", 5)], CATALOG, "1080p", 0.5, "assumption")
+    assert result.shots[0].policy == "draft"
+    assert (result.shots[0].draft, result.shots[0].final) == (240, 900)
+    assert result.saved == 90
+
+
+def test_forecast_rounds_rerolls_up() -> None:
+    shot = [_shot(0, "ltx-2.5", 1)]
+    half = forecast(shot, CATALOG, "1080p", 0.5, "assumption")
+    assert half.shots[0].policy == "direct"
+    assert half.drafts == 0
+    assert half.rerolls == 36
+    third = forecast(shot, CATALOG, "1080p", 0.3, "assumption")
+    assert third.rerolls == 22  # ceil(21.6)
+
+
+def test_rounding_has_no_float_noise() -> None:
+    # 0.1 * 30 is 3.0000000000000004 in floats; the true answer is exactly 3.
+    result = forecast([_shot(0, "ltx-2.5", 1)], CATALOG, "480p", 0.1, "assumption")
+    assert result.finals == 24
+    assert (
+        forecast([_shot(0, "wan-3.0", 30)], CATALOG, "480p", 0.1, "assumption").rerolls
+        == 144
+    )
+    assert drafts_caught([], [300], 0.1).credits == 0
+
+
+def test_unsupported_final_resolution_raises() -> None:
+    with pytest.raises(ValueError, match="does not support 480p"):
+        forecast([_shot(0, "kling-2.6", 5)], CATALOG, "480p", 0.5, "assumption")
+
+
+@st.composite
+def _shot_lists(draw: st.DrawFn) -> tuple[list[Shot], str]:
+    model_ids = [m.id for m in CATALOG.models]
+    models = [
+        CATALOG.get(draw(st.sampled_from(model_ids)))
+        for _ in range(draw(st.integers(1, 12)))
+    ]
+    # One final resolution for the whole run, supported by every chosen model.
+    common = set.intersection(*(set(m.rates) for m in models))
+    if not common:
+        models = [models[0]]
+        common = set(models[0].rates)
+    resolution = draw(st.sampled_from(sorted(common)))
+    shots: list[Shot] = []
+    for index, spec in enumerate(models):
+        if isinstance(spec.durations, DurationRange):
+            seconds = draw(st.integers(spec.durations.min, min(spec.durations.max, 60)))
+        else:
+            seconds = draw(st.sampled_from([s for s in spec.durations if s <= 60]))
+        shots.append(_shot(index, spec.id, seconds))
+    return shots, resolution
+
+
+@settings(max_examples=500, deadline=None)
+@given(
+    data=_shot_lists(),
+    rate=st.floats(min_value=0.01, max_value=1.0, allow_nan=False),
+)
+def test_estimated_savings_never_negative(
+    data: tuple[list[Shot], str], rate: float
+) -> None:
+    shots, resolution = data
+    result = forecast(shots, CATALOG, resolution, rate, "assumption")
+    assert all(line.credits >= 0 for line in result.savings)
+    assert result.saved == result.baseline - result.total
