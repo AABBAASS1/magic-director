@@ -10,11 +10,10 @@ from uuid import uuid4
 import imageio_ffmpeg
 
 from app.catalog.catalog import Catalog
+from app.media import VERTICAL_SIZES
 from app.providers.base import JobSpec, JobStatus
 
 PATTERNS = ("testsrc2", "smptebars", "rgbtestsrc", "mandelbrot")
-# Vertical (Shorts) frame sizes as WxH.
-SIZES = {"480p": (480, 854), "720p": (720, 1280), "1080p": (1080, 1920)}
 FPS = 24
 
 
@@ -51,7 +50,7 @@ class FakeVideoProvider:
 
     def fetch(self, provider_job_id: str, dest: Path) -> Path:
         spec = self._jobs[provider_job_id]  # KeyError for unknown ids
-        width, height = SIZES[spec.resolution]
+        width, height = VERTICAL_SIZES[spec.resolution]
         dest.parent.mkdir(parents=True, exist_ok=True)
         # Render to a temp file beside dest, then rename, so dest is never half-written.
         fd, tmp_name = tempfile.mkstemp(dir=dest.parent, suffix=".mp4")
