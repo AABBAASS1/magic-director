@@ -3,9 +3,11 @@
 from pathlib import Path
 
 from fastapi import FastAPI
+from sqlmodel import Session
 
 from app.config import Settings
 from app.db import init_db, make_engine
+from app.spend.gate import SpendGate
 
 
 def _sqlite_parent_dir(database_url: str) -> Path | None:
@@ -24,6 +26,10 @@ def create_app(settings: Settings) -> FastAPI:
 
     engine = make_engine(settings.database_url)
     init_db(engine)
+    # Free credits held by jobs that a crash stopped before they reached the
+    # provider. Runs before the app serves any request, so nothing can race it.
+    with Session(engine) as session:
+        SpendGate.reconcile(session)
 
     app = FastAPI(title="Imagine Engine")
     app.state.settings = settings
