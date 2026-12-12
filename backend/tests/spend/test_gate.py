@@ -12,7 +12,7 @@ from app.catalog.catalog import Catalog
 from app.config import Settings
 from app.db import init_db, make_engine
 from app.main import create_app
-from app.providers.base import JobSpec
+from app.providers.base import JobSpec, JobStatus, ProviderRejected
 from app.providers.fake import FakeVideoProvider
 from app.runs.models import Job, JobKind, JobState, Run, RunStatus, ShotRow, ShotStatus
 from app.spend.gate import BudgetExceeded, BudgetFrozen, SpendGate, UnvalidatedPlan
@@ -24,15 +24,15 @@ JOB_COST = 120
 class SpyProvider(FakeVideoProvider):
     """Fake provider that counts submit calls and can be told to raise on submit."""
 
-    def __init__(self, catalog: Catalog, *, raise_on_submit: bool = False) -> None:
+    def __init__(self, catalog: Catalog, *, submit_error: Exception | None = None) -> None:
         super().__init__(catalog)
         self.submit_calls = 0
-        self.raise_on_submit = raise_on_submit
+        self.submit_error = submit_error
 
     def submit(self, spec: JobSpec) -> str:
         self.submit_calls += 1
-        if self.raise_on_submit:
-            raise RuntimeError("provider is down")
+        if self.submit_error is not None:
+            raise self.submit_error
         return super().submit(spec)
 
 
@@ -110,17 +110,38 @@ def test_submit_over_budget_raises_and_provider_untouched(
 
 
 def test_provider_error_releases_reservation(session: Session, catalog: Catalog) -> None:
-    gate = SpendGate(SpyProvider(catalog, raise_on_submit=True))
+    gate = SpendGate(SpyProvider(catalog, submit_error=ProviderRejected("invalid prompt")))
     run, shot = make_run(session, budget=500)
 
-    with pytest.raises(RuntimeError, match="provider is down"):
+    with pytest.raises(ProviderRejected, match="invalid prompt"):
         gate.submit(session, run, make_spec(shot.id))
 
     job = session.exec(select(Job)).one()
     assert job.state == JobState.FAILED
     assert job.provider_job_id is None
-    assert job.error == "provider is down"
+    assert job.error == "invalid prompt"
     assert gate.ledger_for(session, run).reserved_total == 0
+
+
+def test_ambiguous_provider_error_holds_reservation(session: Session, catalog: Catalog) -> None:
+    # A timeout does not tell us whether the provider accepted (and will charge) the job.
+    provider = SpyProvider(catalog, submit_error=TimeoutError("read timed out"))
+    gate = SpendGate(provider)
+    run, shot = make_run(session, budget=JOB_COST + 100)
+
+    with pytest.raises(TimeoutError):
+        gate.submit(session, run, make_spec(shot.id))
+
+    job = session.exec(select(Job)).one()
+    assert job.state == JobState.SUBMITTING
+    assert job.provider_job_id is None
+    assert job.error == "submit outcome unknown: read timed out"
+    assert gate.ledger_for(session, run).reserved_total == JOB_COST
+    # A second job only fits if the first one's credits were released: it must not.
+    provider.submit_error = None
+    with pytest.raises(BudgetExceeded):
+        gate.submit(session, run, make_spec(shot.id))
+    assert provider.submit_calls == 1
 
 
 def test_complete_settles_charge(session: Session, catalog: Catalog, tmp_path: Path) -> None:
@@ -237,6 +258,78 @@ def test_reconcile_releases_unsubmitted_reservations(session: Session, catalog: 
     assert gate.ledger_for(session, run).reserved_total == JOB_COST
     # The run can continue: the released credits are available again.
     gate.submit(session, run, make_spec(shot.id))
+
+
+def test_reconcile_holds_jobs_whose_submit_outcome_is_unknown(
+    session: Session, catalog: Catalog
+) -> None:
+    gate = SpendGate(FakeVideoProvider(catalog))
+    run, shot = make_run(session, budget=500)
+    # A crash after "mark SUBMITTING" but before "mark SUBMITTED": the provider may have the job.
+    in_flight = Job(run_id=run.id, shot_id=shot.id, kind=JobKind.DRAFT, model="ltx-2.5",
+                    resolution="480p", seconds=5, prompt="a cat", quote=JOB_COST,
+                    state=JobState.SUBMITTING)
+    session.add(in_flight)
+    session.commit()
+
+    released = SpendGate.reconcile(session)
+
+    assert released == 0
+    session.refresh(in_flight)
+    assert in_flight.state == JobState.SUBMITTING
+    assert in_flight.error == "submit outcome unknown after restart"
+    assert gate.ledger_for(session, run).reserved_total == JOB_COST
+
+
+def test_overrun_from_two_sessions_accumulates(tmp_path: Path, catalog: Catalog) -> None:
+    """Session A holds a stale Run while B records an overrun; A's overrun must add to it."""
+    engine: Engine = make_engine(f"sqlite:///{tmp_path / 'overrun.db'}")
+    init_db(engine)
+    provider = FakeVideoProvider(catalog)
+    gate = SpendGate(provider)
+    with Session(engine) as setup:
+        run, shot = make_run(setup, budget=2500)
+        job_a_id = gate.submit(setup, run, make_spec(shot.id)).id
+        job_b_id = gate.submit(setup, run, make_spec(shot.id)).id
+        run_id = run.id
+
+    with Session(engine) as session_a, Session(engine) as session_b:
+        job_a = session_a.get(Job, job_a_id)
+        stale_run = session_a.get(Run, run_id)  # loaded with overrun 0, stays in A's identity map
+        assert job_a is not None and stale_run is not None and stale_run.overrun == 0
+        job_b = session_b.get(Job, job_b_id)
+        assert job_b is not None
+
+        provider.overcharge_next = 30
+        gate.complete(session_b, job_b, tmp_path / "media")
+        provider.overcharge_next = 10
+        gate.complete(session_a, job_a, tmp_path / "media")
+
+    with Session(engine) as check:
+        check_run = check.get(Run, run_id)
+        assert check_run is not None
+        assert check_run.overrun == 40
+
+
+class OddPollProvider(FakeVideoProvider):
+    """Returns a poll state the gate does not know, to prove it is not treated as success."""
+
+    def poll(self, provider_job_id: str) -> JobStatus:
+        return JobStatus(state="cancelled", credits_charged=None, error=None)  # type: ignore[arg-type]
+
+
+def test_complete_rejects_unknown_poll_state(
+    session: Session, catalog: Catalog, tmp_path: Path
+) -> None:
+    gate = SpendGate(OddPollProvider(catalog))
+    run, shot = make_run(session, budget=500)
+    job = gate.submit(session, run, make_spec(shot.id))
+
+    with pytest.raises(ValueError, match="cancelled"):
+        gate.complete(session, job, tmp_path / "media")
+
+    session.refresh(job)
+    assert job.state == JobState.SUBMITTED
 
 
 def test_create_app_startup_releases_orphan_reservations(settings: Settings) -> None:

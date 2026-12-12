@@ -30,13 +30,25 @@ class JobStatus:
     error: str | None
 
 
+class ProviderRejected(Exception):
+    """Raise only when the provider definitely did not accept the job (no charge possible).
+
+    SpendGate releases the job's credits on this error. Any other exception from
+    ``submit`` (a timeout, a dropped connection) is treated as "maybe accepted",
+    so the credits stay reserved until someone resolves the job.
+    """
+
+
 class VideoProvider(Protocol):
     def quote(self, spec: JobSpec) -> int:
         """Credits this job will cost, before submitting."""
         ...
 
     def submit(self, spec: JobSpec) -> str:
-        """Start the job and return the provider's job id."""
+        """Start the job and return the provider's job id.
+
+        Raise ProviderRejected only when the job was certainly not accepted.
+        """
         ...
 
     def poll(self, provider_job_id: str) -> JobStatus: ...

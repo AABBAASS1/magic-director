@@ -40,6 +40,8 @@ class JobKind(str, Enum):
 
 class JobState(str, Enum):
     RESERVED = "RESERVED"
+    # Being sent to the provider right now; if we crash here, the provider may have it.
+    SUBMITTING = "SUBMITTING"
     SUBMITTED = "SUBMITTED"
     SUCCEEDED = "SUCCEEDED"
     FAILED = "FAILED"

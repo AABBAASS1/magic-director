@@ -272,6 +272,7 @@ second real video integration is **not** built in v1 (see §10).
 
 ### 9.1 Reliability and failure handling
 - Provider calls have timeouts and bounded retries; failed generations release budget reservations.
+- A paid job whose submit outcome is unknown (crash or ambiguous provider error) keeps its credits reserved until resolved; only jobs never sent to the provider are released on restart.
 - Runs persist after every state change and resume after a server restart.
 - Planner or provider outage → clear error; no partial charge beyond completed jobs.
 

@@ -13,16 +13,17 @@ rows on every check, so a restart cannot forget a reservation.
 import threading
 from pathlib import Path
 
-from sqlmodel import Session, col, select
+from sqlmodel import Session, col, select, update
 
 from app.budget.ledger import BudgetExceeded, BudgetFrozen, BudgetLedger
-from app.providers.base import JobSpec, VideoProvider
+from app.providers.base import JobSpec, ProviderRejected, VideoProvider
 from app.runs.models import Job, JobState, Run
 
 __all__ = ["BudgetExceeded", "BudgetFrozen", "SpendGate", "UnvalidatedPlan"]
 
-# Jobs whose credits are held but not yet charged.
-HOLDING_STATES = (JobState.RESERVED, JobState.SUBMITTED)
+# Jobs whose credits are held but not yet charged. SUBMITTING counts too: the
+# provider may have accepted the job, so its credits must stay out of reach.
+HOLDING_STATES = (JobState.RESERVED, JobState.SUBMITTING, JobState.SUBMITTED)
 
 
 class UnvalidatedPlan(Exception):
@@ -75,11 +76,14 @@ class SpendGate:
     def submit(self, session: Session, run: Run, spec: JobSpec) -> Job:
         """Reserve the quote, then submit to the provider.
 
-        The Job row is committed as RESERVED before the provider is called, so a
-        crash mid-submit leaves a visible reservation that ``reconcile`` frees.
+        The Job row is committed as RESERVED, then as SUBMITTING, before the
+        provider is called, so a crash at any point leaves a visible record of
+        how far it got (see ``reconcile``).
         Raises UnvalidatedPlan, BudgetExceeded or BudgetFrozen without touching
-        the provider. A provider error marks the job FAILED (releasing its
-        credits) and is re-raised.
+        the provider. ProviderRejected (the provider surely did not take the
+        job) marks it FAILED, releasing its credits. Any other provider error
+        (a timeout, say) leaves it SUBMITTING with its credits still reserved,
+        because the provider may charge for it. Both are re-raised.
         """
         with self._lock_for(run.id):
             ledger = self.ledger_for(session, run)
@@ -102,11 +106,19 @@ class SpendGate:
             session.add(job)
             session.commit()
 
+            # Recorded before the call: from here on the provider might charge us.
+            job.state = JobState.SUBMITTING
+            session.commit()
             try:
                 provider_job_id = self._provider.submit(spec)
-            except Exception as error:
+            except ProviderRejected as error:
                 job.state = JobState.FAILED
                 job.error = str(error)
+                session.commit()
+                raise
+            except Exception as error:
+                # Outcome unknown: keep the credits reserved (the safe direction).
+                job.error = f"submit outcome unknown: {error}"
                 session.commit()
                 raise
 
@@ -142,6 +154,10 @@ class SpendGate:
                 session.refresh(job)
                 return job
 
+            if status.state != "succeeded":
+                # Never settle a charge on a state we do not understand.
+                raise ValueError(f"Job {job.id}: unexpected provider state {status.state!r}")
+
             dest = media_dir / job.run_id / f"{job.id}.mp4"
             self._provider.fetch(job.provider_job_id, dest)
             # Some providers may not report a charge; then we assume the quote.
@@ -150,27 +166,42 @@ class SpendGate:
             job.video_path = str(dest)
             job.state = JobState.SUCCEEDED
             if charged > job.quote:
-                run = session.get(Run, job.run_id)
-                if run is None:
-                    raise ValueError(f"Job {job.id} belongs to missing run {job.run_id}")
-                run.overrun += charged - job.quote
+                # Add in SQL, not in Python: a Run object this session loaded
+                # earlier may be stale, and writing it back would erase an
+                # overrun another session recorded in the meantime.
+                session.exec(
+                    update(Run)
+                    .where(col(Run.id) == job.run_id)
+                    .values(overrun=col(Run.overrun) + (charged - job.quote))
+                )
             session.commit()
             session.refresh(job)
             return job
 
     @staticmethod
     def reconcile(session: Session) -> int:
-        """Free reservations left behind by a crash; return how many.
+        """Clean up jobs a crash left mid-submit; return how many were released.
 
-        A RESERVED job without a provider id was never sent to the provider,
-        so it cost nothing and its credits can safely be released. Called once
-        at app startup, before any request can submit.
+        Called once at app startup, before any request can submit. Three cases:
+
+        - RESERVED: the provider was never called, so the job cannot cost
+          anything. Its credits are released (marked FAILED).
+        - SUBMITTING: the provider was called but we never learned the answer.
+          It may have accepted the job and will charge for it, so the credits
+          stay reserved and the job is flagged for someone to resolve.
+        - SUBMITTED: the provider has it and we know its id. Left alone; it is
+          settled by ``complete`` as usual.
         """
-        orphans = session.exec(
+        never_sent = session.exec(
             select(Job).where(Job.state == JobState.RESERVED, col(Job.provider_job_id).is_(None))
         ).all()
-        for job in orphans:
+        for job in never_sent:
             job.state = JobState.FAILED
             job.error = "released on startup"
+
+        outcome_unknown = session.exec(select(Job).where(Job.state == JobState.SUBMITTING)).all()
+        for job in outcome_unknown:
+            if not job.error:
+                job.error = "submit outcome unknown after restart"
         session.commit()
-        return len(orphans)
+        return len(never_sent)
