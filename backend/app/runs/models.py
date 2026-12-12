@@ -72,8 +72,13 @@ class Run(SQLModel, table=True):
     overrun: int = 0
     pause_needed: int | None = None
     pause_reason: str | None = None
+    # The status a budget pause interrupted (DRAFTING or FINALIZING), so raising the
+    # budget can send the run back to where it was.
+    paused_from: str | None = None
     video_path: str | None = None
     approved_at: datetime | None = None
+    # The final Tally as JSON, saved when the run reaches FINAL_READY (spec F12).
+    tally_json: str | None = None
 
 
 class ShotRow(SQLModel, table=True):

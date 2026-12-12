@@ -1,0 +1,329 @@
+"""RunService: idea -> plan -> review renders -> finals -> video, every paid call via SpendGate.
+
+Numbers come from the fake 3-shot plan (global constraints): shots 0 and 2 render directly
+at 1080p (288 each), shot 1 drafts at 480p (192) and finals at 1080p (720).
+"""
+
+from pathlib import Path
+
+import pytest
+from sqlmodel import Session, select
+
+from app.catalog.catalog import Catalog
+from app.config import Settings
+from app.planning.fake import FakePlanner
+from app.providers.base import JobStatus
+from app.providers.fake import FakeVideoProvider
+from app.runs import service as service_module
+from app.runs.models import (
+    BudgetChange,
+    Job,
+    JobKind,
+    JobState,
+    Run,
+    RunStatus,
+    ShotRow,
+    ShotStatus,
+)
+from app.runs.service import ConfirmationRequired, InvalidState, RunService
+from app.runs.tally import tally
+from app.spend.gate import SpendGate
+
+IDEA = "A 30-second ad for a reusable water bottle"
+
+
+def shots_of(session: Session, run_id: str) -> list[ShotRow]:
+    rows = session.exec(select(ShotRow).where(ShotRow.run_id == run_id)).all()
+    return sorted(rows, key=lambda shot: shot.index)
+
+
+def jobs_of(session: Session, run_id: str) -> list[Job]:
+    rows = session.exec(select(Job).where(Job.run_id == run_id)).all()
+    return sorted(rows, key=lambda job: job.created_at)
+
+
+def spent(session: Session, run_id: str) -> int:
+    return sum(job.charged or 0 for job in jobs_of(session, run_id)
+               if job.state == JobState.SUCCEEDED)
+
+
+def run_to_drafts_ready(service: RunService) -> Run:
+    run = service.create_run(IDEA, None)
+    service.approve(run.id)
+    service.render_drafts(run.id)
+    return run
+
+
+def finish(service: RunService, session: Session, run_id: str) -> None:
+    for shot in shots_of(session, run_id):
+        if shot.status == ShotStatus.DRAFT_READY:
+            service.approve_shot(run_id, shot.id)
+    service.finalize(run_id)
+    service.render_finals(run_id)
+
+
+def test_create_run_plans_and_forecasts(service: RunService, session: Session) -> None:
+    run = service.create_run(IDEA, None)
+
+    assert run.status == RunStatus.PLANNED
+    assert run.plan_validated_at is not None
+    assert run.budget == 2500
+    assert run.final_resolution == "1080p"
+    assert (run.reroll_rate, run.reroll_source) == (0.5, "assumption")
+    shots = shots_of(session, run.id)
+    assert [shot.policy for shot in shots] == ["direct", "draft", "direct"]
+    assert all(shot.status == ShotStatus.PENDING for shot in shots)
+    assert shots[1].policy_reason.startswith("Draft first")
+    assert run.forecast_json is not None
+    assert tally(session, run, service.gate).predicted == 1872
+
+
+def test_create_run_coming_soon(service: RunService, session: Session) -> None:
+    run = service.create_run("A feature film about whales", None)
+
+    assert run.status == RunStatus.COMING_SOON
+    assert run.coming_soon_suggestion
+    assert run.plan_validated_at is None
+    assert run.plan_json is None
+    assert shots_of(session, run.id) == []
+
+
+def test_approve_is_idempotent(service: RunService, session: Session) -> None:
+    run = service.create_run(IDEA, None)
+
+    first = service.approve(run.id)
+    approved_at = first.approved_at
+    second = service.approve(run.id)
+    service.render_drafts(run.id)
+
+    assert second.approved_at == approved_at
+    jobs = jobs_of(session, run.id)
+    assert len(jobs) == 3
+    assert sorted(job.kind for job in jobs) == [JobKind.DRAFT, JobKind.FINAL, JobKind.FINAL]
+    session.refresh(run)
+    assert run.status == RunStatus.DRAFTS_READY
+
+
+def test_full_demo_flow(
+    session: Session, catalog: Catalog, settings: Settings, media_dir: Path
+) -> None:
+    # Real FakeVideoProvider (full 4 s clips), so assembly runs end to end on real renders.
+    service = RunService(session, FakePlanner(), catalog,
+                         SpendGate(FakeVideoProvider(catalog)), settings)
+    run = run_to_drafts_ready(service)
+    shots = shots_of(session, run.id)
+    assert [shot.status for shot in shots] == [ShotStatus.DRAFT_READY] * 3
+    # Direct shots store their full render as both the review and the final render.
+    assert shots[0].final_job_id == shots[0].draft_job_id is not None
+    assert shots[1].final_job_id is None
+    review_job_ids = {job.id for job in jobs_of(session, run.id)}
+
+    finish(service, session, run.id)
+
+    session.refresh(run)
+    assert run.status == RunStatus.FINAL_READY
+    assert run.video_path == str(media_dir / run.id / "final.mp4")
+    assert Path(run.video_path).stat().st_size > 0
+    new_jobs = [job for job in jobs_of(session, run.id) if job.id not in review_job_ids]
+    assert len(new_jobs) == 1
+    assert (new_jobs[0].kind, new_jobs[0].shot_id) == (JobKind.FINAL, shots[1].id)
+    assert spent(session, run.id) == 1488
+    result = tally(session, run, service.gate)
+    assert (result.spent, result.saved, result.basis) == (1488, -192, "actual")
+    assert run.tally_json is not None
+    assert '"basis":"actual"' in run.tally_json
+
+
+def test_reject_regenerates_only_that_shot(service: RunService, session: Session) -> None:
+    run = run_to_drafts_ready(service)
+    shots = shots_of(session, run.id)
+    before = {job.id for job in jobs_of(session, run.id)}
+
+    rejected = service.reject_shot(run.id, shots[1].id)
+    assert rejected.status == RunStatus.DRAFTING
+    service.render_drafts(run.id)
+
+    new_jobs = [job for job in jobs_of(session, run.id) if job.id not in before]
+    assert len(new_jobs) == 1
+    assert (new_jobs[0].kind, new_jobs[0].resolution, new_jobs[0].shot_id) == (
+        JobKind.DRAFT, "480p", shots[1].id)
+    for shot in shots:
+        session.refresh(shot)
+    assert [shot.draft_attempts for shot in shots] == [1, 2, 1]
+    assert shots[1].draft_job_id == new_jobs[0].id
+    session.refresh(run)
+    assert run.status == RunStatus.DRAFTS_READY
+
+    # A direct shot regenerates at full quality.
+    before = {job.id for job in jobs_of(session, run.id)}
+    service.reject_shot(run.id, shots[0].id)
+    service.render_drafts(run.id)
+    new_jobs = [job for job in jobs_of(session, run.id) if job.id not in before]
+    assert len(new_jobs) == 1
+    assert (new_jobs[0].kind, new_jobs[0].resolution, new_jobs[0].shot_id) == (
+        JobKind.FINAL, "1080p", shots[0].id)
+    session.refresh(shots[0])
+    assert shots[0].final_job_id == shots[0].draft_job_id == new_jobs[0].id
+
+
+def test_budget_too_small_pauses_and_resume_after_raise(
+    service: RunService, session: Session
+) -> None:
+    run = service.create_run(IDEA, None)
+    service.update_plan_settings(run.id, budget=300, final_resolution=None)
+    service.approve(run.id)
+
+    service.render_drafts(run.id)
+
+    session.refresh(run)
+    assert run.status == RunStatus.PAUSED_BUDGET
+    assert run.pause_needed == 192
+    assert run.pause_reason == "Next render needs 192 credits but only 12 remain in the budget."
+    assert len(jobs_of(session, run.id)) == 1
+    assert [shot.status for shot in shots_of(session, run.id)] == [
+        ShotStatus.DRAFT_READY, ShotStatus.PENDING, ShotStatus.PENDING]
+
+    resumed = service.raise_budget(run.id, 2500, confirm=True)
+    assert resumed.status == RunStatus.DRAFTING
+    assert (resumed.pause_needed, resumed.pause_reason, resumed.paused_from) == (None, None, None)
+    service.render_drafts(run.id)
+
+    session.refresh(run)
+    assert run.status == RunStatus.DRAFTS_READY
+    assert len(jobs_of(session, run.id)) == 3
+    changes = session.exec(select(BudgetChange).where(BudgetChange.run_id == run.id)).all()
+    assert [(c.old_budget, c.new_budget) for c in changes] == [(2500, 300), (300, 2500)]
+
+
+def test_final_failure_retries_only_that_shot(
+    service: RunService, session: Session, provider: FakeVideoProvider
+) -> None:
+    run = run_to_drafts_ready(service)
+    shots = shots_of(session, run.id)
+    before = {job.id for job in jobs_of(session, run.id)}
+
+    provider.fail_next = 1
+    finish(service, session, run.id)
+
+    session.refresh(run)
+    assert run.status == RunStatus.FINAL_READY
+    new_jobs = [job for job in jobs_of(session, run.id) if job.id not in before]
+    assert {job.shot_id for job in new_jobs} == {shots[1].id}
+    assert [job.kind for job in new_jobs] == [JobKind.FINAL, JobKind.FINAL]
+    assert [job.state for job in new_jobs] == [JobState.FAILED, JobState.SUCCEEDED]
+    assert new_jobs[0].charged is None
+    assert spent(session, run.id) == 1488
+
+
+def test_final_failing_twice_fails_shot_and_run(
+    service: RunService, session: Session, provider: FakeVideoProvider
+) -> None:
+    run = run_to_drafts_ready(service)
+    shots = shots_of(session, run.id)
+
+    provider.fail_next = 2
+    finish(service, session, run.id)
+
+    session.refresh(run)
+    session.refresh(shots[1])
+    assert run.status == RunStatus.FAILED
+    assert run.pause_reason == "Shot 2's final render failed twice, so the run stopped."
+    assert shots[1].status == ShotStatus.FAILED
+    assert run.video_path is None
+
+
+def test_raise_budget_requires_confirm(service: RunService, session: Session) -> None:
+    run = service.create_run(IDEA, None)
+    service.approve(run.id)
+
+    with pytest.raises(ConfirmationRequired):
+        service.raise_budget(run.id, 3000, confirm=False)
+
+    session.refresh(run)
+    assert run.budget == 2500
+    assert session.exec(select(BudgetChange)).all() == []
+
+
+def test_failed_review_render_marks_only_that_shot(
+    service: RunService, session: Session, provider: FakeVideoProvider
+) -> None:
+    run = service.create_run(IDEA, None)
+    service.approve(run.id)
+    provider.fail_next = 1  # the first review render (shot 0) fails
+
+    service.render_drafts(run.id)
+
+    shots = shots_of(session, run.id)
+    assert [shot.status for shot in shots] == [
+        ShotStatus.FAILED, ShotStatus.DRAFT_READY, ShotStatus.DRAFT_READY]
+    assert [shot.draft_attempts for shot in shots] == [0, 1, 1]
+
+    # A failed shot can be retried by rejecting it.
+    service.reject_shot(run.id, shots[0].id)
+    service.render_drafts(run.id)
+    session.refresh(shots[0])
+    assert shots[0].status == ShotStatus.DRAFT_READY
+
+
+def test_overcharge_freezes_run(
+    service: RunService, session: Session, provider: FakeVideoProvider
+) -> None:
+    run = service.create_run(IDEA, None)
+    service.approve(run.id)
+    provider.overcharge_next = 10  # shot 0 costs 298 instead of 288
+
+    service.render_drafts(run.id)
+
+    session.refresh(run)
+    assert run.status == RunStatus.PAUSED_BUDGET
+    assert run.pause_needed is None
+    assert run.pause_reason == (
+        "The provider charged more than it quoted, so spending is frozen for this run.")
+    assert tally(session, run, service.gate).overrun == 10
+    with pytest.raises(InvalidState):
+        service.raise_budget(run.id, 5000, confirm=True)
+
+
+class StuckProvider(FakeVideoProvider):
+    """A provider whose jobs never finish."""
+
+    def poll(self, provider_job_id: str) -> JobStatus:
+        return JobStatus(state="running", credits_charged=None, error=None)
+
+
+def test_render_that_never_finishes_keeps_credits_held(
+    session: Session, catalog: Catalog, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(service_module, "MAX_WAIT_SECONDS", 0.0)
+    gate = SpendGate(StuckProvider(catalog))
+    service = RunService(session, FakePlanner(), catalog, gate, settings)
+    run = service.create_run(IDEA, None)
+    service.approve(run.id)
+
+    service.render_drafts(run.id)
+
+    assert all(shot.status == ShotStatus.FAILED for shot in shots_of(session, run.id))
+    assert all(job.state == JobState.SUBMITTED for job in jobs_of(session, run.id))
+    assert tally(session, run, gate).reserved == 288 + 192 + 288
+
+
+def test_wrong_state_is_rejected(service: RunService, session: Session) -> None:
+    run = service.create_run(IDEA, None)
+
+    with pytest.raises(InvalidState):
+        service.finalize(run.id)
+    service.approve(run.id)
+    with pytest.raises(InvalidState):
+        service.update_plan_settings(run.id, budget=3000, final_resolution=None)
+
+
+def test_update_plan_settings_recomputes_policy(service: RunService, session: Session) -> None:
+    run = service.create_run(IDEA, None)
+
+    updated = service.update_plan_settings(run.id, budget=None, final_resolution="720p")
+
+    assert updated.final_resolution == "720p"
+    assert updated.budget == 2500
+    # At 720p every shot is at most 3x its draft, so nothing drafts.
+    assert [shot.policy for shot in shots_of(session, run.id)] == ["direct", "direct", "direct"]
+    assert session.exec(select(BudgetChange)).all() == []

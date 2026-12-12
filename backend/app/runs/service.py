@@ -1,0 +1,516 @@
+"""RunService: turns an idea into a finished video, one persisted Run at a time.
+
+idea -> route -> plan (validated) -> forecast -> approve -> review renders -> per-shot
+approve/reject -> finalize -> final renders -> assembled MP4 -> tally.
+
+Every paid call goes through SpendGate. This module never does budget maths itself:
+the gate decides whether a render fits, and this module only reacts (pausing the run
+when the gate says no). The LLM (the Planner) only plans; it never touches spend.
+"""
+
+import time
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
+
+from sqlmodel import Session, select
+
+from app.assembly.assemble import assemble
+from app.budget.ledger import BudgetExceeded, BudgetFrozen
+from app.catalog.catalog import Catalog
+from app.config import Settings
+from app.forecast.forecast import Forecast, forecast, reroll_rate_source
+from app.planning.planner import Planner
+from app.planning.schema import Plan
+from app.providers.base import JobSpec
+from app.runs.models import (
+    BudgetChange,
+    Job,
+    JobKind,
+    JobState,
+    Run,
+    RunStatus,
+    ShotRow,
+    ShotStatus,
+    utc_now,
+)
+from app.runs.tally import tally
+from app.spend.gate import SpendGate, UnvalidatedPlan
+
+# How long to keep polling one render before giving up on it. A render we gave up on
+# keeps its credits held (its job stays SUBMITTED): the provider may still charge.
+MAX_WAIT_SECONDS = 600.0
+# Spec F9: a failed final is retried once, so two tries in total.
+FINAL_TRIES = 2
+
+# Shots render_drafts picks up: never rendered, rejected by the user, or failed.
+_NEEDS_REVIEW_RENDER = (ShotStatus.PENDING, ShotStatus.REJECTED, ShotStatus.FAILED)
+# A run's drafts are "ready" only when every shot has a render the user can approve.
+_REVIEWABLE = (ShotStatus.DRAFT_READY, ShotStatus.APPROVED)
+# States in which the budget can be raised mid-run (PLANNED uses update_plan_settings).
+_IN_PROGRESS = (
+    RunStatus.DRAFTING,
+    RunStatus.DRAFTS_READY,
+    RunStatus.FINALIZING,
+    RunStatus.PAUSED_BUDGET,
+)
+
+
+class RunNotFound(Exception):
+    """No run (or no shot in that run) has this id. Maps to 404."""
+
+
+class InvalidState(Exception):
+    """The run or shot is not in the state this action needs. Maps to 409."""
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(detail)
+        self.detail = detail
+
+
+class ConfirmationRequired(Exception):
+    """Raising the budget mid-run needs explicit confirmation (spec F6). Maps to 422."""
+
+    def __init__(self) -> None:
+        super().__init__("Raising the budget needs confirm=true")
+
+
+class InvalidSettings(ValueError):
+    """A budget or final resolution the ledger or catalog refuses. Maps to 422."""
+
+
+@dataclass(frozen=True)
+class CheckResult:
+    flagged: bool
+    label: str
+    score: float | None
+
+
+class DraftCheck(Protocol):
+    """An automatic check on a review render (drift, frozen subject: Phase 2)."""
+
+    def check(self, shot: ShotRow, video: Path) -> CheckResult: ...
+
+
+class RunService:
+    def __init__(
+        self,
+        session: Session,
+        planner: Planner,
+        catalog: Catalog,
+        gate: SpendGate,
+        settings: Settings,
+        checks: Sequence[DraftCheck] | None = None,
+        poll_interval: float = 0.0,
+    ) -> None:
+        self.session = session
+        self.planner = planner
+        self.catalog = catalog
+        self.gate = gate
+        self.settings = settings
+        # None instead of a [] default: a mutable default is shared by every instance.
+        self.checks: list[DraftCheck] = list(checks) if checks is not None else []
+        self.poll_interval = poll_interval
+
+    # ---- Plan screen -------------------------------------------------------------
+
+    def create_run(self, idea: str, preset: str | None) -> Run:
+        """Route the idea; plan, validate and forecast it if it is a Short."""
+        rate, source = reroll_rate_source(
+            self.session, self.settings.reroll_rate, self.settings.reroll_min_runs
+        )
+        run = Run(
+            idea=idea,
+            preset=preset,
+            status=RunStatus.PLANNED,
+            budget=self.settings.default_budget,
+            final_resolution=self.settings.default_final_resolution,
+            reroll_rate=rate,
+            reroll_source=source,
+        )
+        route = self.planner.route(idea)
+        if route.recipe is None:
+            run.status = RunStatus.COMING_SOON
+            run.coming_soon_suggestion = route.suggestion
+            self.session.add(run)
+            self.session.commit()
+            self.session.refresh(run)
+            return run
+
+        # Validate again here, whatever the planner claims: an LLM's output is untrusted.
+        plan = Plan.model_validate(self.planner.plan(idea, preset).plan.model_dump())
+        # Forecast before saving anything, so an unsupported model fails without a half-made run.
+        run_forecast = forecast(plan.shots, self.catalog, run.final_resolution, rate, source)
+        run.plan_json = plan.model_dump_json()
+        run.plan_validated_at = utc_now()
+        run.forecast_json = run_forecast.model_dump_json()
+        self.session.add(run)
+        for shot, shot_forecast in zip(plan.shots, run_forecast.shots, strict=True):
+            self.session.add(
+                ShotRow(
+                    run_id=run.id,
+                    index=shot.index,
+                    description=shot.description,
+                    prompt=shot.prompt,
+                    model=shot.model,
+                    seconds=shot.seconds,
+                    status=ShotStatus.PENDING,
+                    policy=shot_forecast.policy,
+                    policy_reason=shot_forecast.reason,
+                )
+            )
+        self.session.commit()
+        self.session.refresh(run)
+        return run
+
+    def update_plan_settings(
+        self, run_id: str, budget: int | None, final_resolution: str | None
+    ) -> Run:
+        """Edit budget and/or final resolution before approval; re-forecast and re-decide policies.
+
+        Everything is validated before anything is written, so a refused edit changes nothing.
+        """
+        run = self._get_run(run_id)
+        if run.status != RunStatus.PLANNED:
+            raise InvalidState("Plan settings can only be changed while the run is PLANNED")
+        if run.plan_json is None:
+            raise InvalidState("This run has no plan to re-forecast")
+
+        resolution = final_resolution if final_resolution is not None else run.final_resolution
+        rate, source = reroll_rate_source(
+            self.session, self.settings.reroll_rate, self.settings.reroll_min_runs
+        )
+        plan = Plan.model_validate_json(run.plan_json)
+        try:
+            new_forecast = forecast(plan.shots, self.catalog, resolution, rate, source)
+        except ValueError as error:
+            raise InvalidSettings(str(error)) from error
+
+        budget_changed = budget is not None and budget != run.budget
+        if budget is not None and budget_changed:
+            self._check_budget(run, budget)
+            self.session.add(BudgetChange(run_id=run.id, old_budget=run.budget,
+                                          new_budget=budget, reason="Edited on the Plan screen"))
+            run.budget = budget
+
+        run.final_resolution = resolution
+        run.reroll_rate = rate
+        run.reroll_source = source
+        run.forecast_json = new_forecast.model_dump_json()
+        self._copy_policies(run.id, new_forecast)
+        self.session.commit()
+        self.session.refresh(run)
+        return run
+
+    def approve(self, run_id: str) -> Run:
+        """PLANNED -> DRAFTING. A second call (double click) changes nothing."""
+        run = self._get_run(run_id)
+        if run.status != RunStatus.PLANNED:
+            return run
+        run.status = RunStatus.DRAFTING
+        run.approved_at = utc_now()
+        self.session.commit()
+        self.session.refresh(run)
+        return run
+
+    # ---- Drafts screen -----------------------------------------------------------
+
+    def render_drafts(self, run_id: str) -> None:
+        """Render a review render for every shot that needs one.
+
+        A drafted shot gets a cheap DRAFT at its model's lowest resolution; a direct shot
+        gets its FINAL at the run's resolution, which is reused if approved. One shot
+        failing never stops the others; only a budget pause stops the loop.
+        Does nothing unless the run is DRAFTING (e.g. a duplicate background call).
+        """
+        run = self._get_run(run_id)
+        if run.status != RunStatus.DRAFTING:
+            return
+        for shot in self._shots(run.id):
+            if shot.status not in _NEEDS_REVIEW_RENDER:
+                continue
+            previous_status = shot.status
+            # Committed before submitting so a concurrent call skips this shot.
+            shot.status = ShotStatus.DRAFTING
+            self.session.commit()
+
+            if shot.policy == "draft":
+                kind, resolution = JobKind.DRAFT, self.catalog.lowest_resolution(shot.model)
+            else:
+                kind, resolution = JobKind.FINAL, run.final_resolution
+            try:
+                job = self._render(run, shot, kind, resolution)
+            except (BudgetExceeded, BudgetFrozen) as error:
+                shot.status = previous_status  # untouched, so it renders after a resume
+                self._pause(run, error, RunStatus.DRAFTING)
+                return
+
+            if job is None or job.state != JobState.SUCCEEDED:
+                shot.status = ShotStatus.FAILED
+                if job is not None:
+                    shot.draft_job_id = job.id
+                self.session.commit()
+                continue
+
+            shot.draft_job_id = job.id
+            if shot.policy == "direct":
+                shot.final_job_id = job.id
+            shot.draft_attempts += 1
+            shot.status = ShotStatus.DRAFT_READY
+            self.session.commit()
+            self._run_checks(shot, job)
+
+        self._mark_drafts_ready_if_done(run)
+
+    def approve_shot(self, run_id: str, shot_id: str) -> Run:
+        """DRAFT_READY -> APPROVED. Approving an approved shot again changes nothing."""
+        run = self._get_run(run_id)
+        self._require(run, (RunStatus.DRAFTING, RunStatus.DRAFTS_READY), "approve a shot")
+        shot = self._get_shot(run, shot_id)
+        if shot.status == ShotStatus.APPROVED:
+            return run
+        if shot.status != ShotStatus.DRAFT_READY:
+            raise InvalidState(f"Only a DRAFT_READY shot can be approved; this one is {shot.status.value}")
+        shot.status = ShotStatus.APPROVED
+        self.session.commit()
+        self._mark_drafts_ready_if_done(run)
+        self.session.refresh(run)
+        return run
+
+    def reject_shot(self, run_id: str, shot_id: str) -> Run:
+        """DRAFT_READY or FAILED -> REJECTED; the run goes back to DRAFTING.
+
+        The caller schedules render_drafts, which re-renders only rejected/failed shots.
+        A second reject of the same shot is refused, so two clicks cannot buy two renders.
+        """
+        run = self._get_run(run_id)
+        self._require(run, (RunStatus.DRAFTING, RunStatus.DRAFTS_READY), "reject a shot")
+        shot = self._get_shot(run, shot_id)
+        if shot.status not in (ShotStatus.DRAFT_READY, ShotStatus.FAILED):
+            raise InvalidState(
+                f"Only a DRAFT_READY or FAILED shot can be rejected; this one is {shot.status.value}"
+            )
+        shot.status = ShotStatus.REJECTED
+        run.status = RunStatus.DRAFTING
+        self.session.commit()
+        self.session.refresh(run)
+        return run
+
+    def raise_budget(self, run_id: str, new_budget: int, confirm: bool) -> Run:
+        """Change the budget mid-run (confirmed and logged, spec F6); resume a paused run."""
+        if not confirm:
+            raise ConfirmationRequired()
+        run = self._get_run(run_id)
+        self._require(run, _IN_PROGRESS, "raise the budget")
+        if run.overrun > 0:
+            raise InvalidState(
+                "Spending is frozen because the provider charged more than it quoted; "
+                "the budget cannot be raised for this run."
+            )
+        self._check_budget(run, new_budget)
+        self.session.add(BudgetChange(run_id=run.id, old_budget=run.budget,
+                                      new_budget=new_budget, reason="Raised mid-run, confirmed"))
+        run.budget = new_budget
+        if run.status == RunStatus.PAUSED_BUDGET and run.paused_from is not None:
+            run.status = RunStatus(run.paused_from)
+            run.paused_from = None
+            run.pause_needed = None
+            run.pause_reason = None
+        self.session.commit()
+        self.session.refresh(run)
+        return run
+
+    # ---- Final screen ------------------------------------------------------------
+
+    def finalize(self, run_id: str) -> Run:
+        """DRAFTS_READY -> FINALIZING once every shot is approved. Repeating it changes nothing."""
+        run = self._get_run(run_id)
+        if run.status == RunStatus.FINALIZING:
+            return run
+        self._require(run, (RunStatus.DRAFTS_READY,), "finalize")
+        if any(shot.status != ShotStatus.APPROVED for shot in self._shots(run.id)):
+            raise InvalidState("Every shot must be APPROVED before finalizing")
+        run.status = RunStatus.FINALIZING
+        self.session.commit()
+        self.session.refresh(run)
+        return run
+
+    def render_finals(self, run_id: str) -> None:
+        """Render finals for drafted shots, reuse direct shots' renders, then assemble.
+
+        A failed final is retried once for that shot only (spec F9); failing twice
+        fails the shot and the run. Does nothing unless the run is FINALIZING.
+        """
+        run = self._get_run(run_id)
+        if run.status != RunStatus.FINALIZING:
+            return
+        for shot in self._shots(run.id):
+            if shot.status == ShotStatus.FINAL_READY:
+                continue  # done before a budget pause
+            if shot.policy == "direct":
+                # Its approved review render already is the full-quality final.
+                shot.status = ShotStatus.FINAL_READY
+                self.session.commit()
+                continue
+
+            shot.status = ShotStatus.FINALIZING
+            self.session.commit()
+            job: Job | None = None
+            for _ in range(FINAL_TRIES):
+                try:
+                    job = self._render(run, shot, JobKind.FINAL, run.final_resolution)
+                except (BudgetExceeded, BudgetFrozen) as error:
+                    shot.status = ShotStatus.APPROVED
+                    self._pause(run, error, RunStatus.FINALIZING)
+                    return
+                if job is not None and job.state == JobState.SUCCEEDED:
+                    break
+
+            if job is None or job.state != JobState.SUCCEEDED:
+                shot.status = ShotStatus.FAILED
+                run.status = RunStatus.FAILED
+                run.pause_reason = (
+                    f"Shot {shot.index + 1}'s final render failed twice, so the run stopped."
+                )
+                self.session.commit()
+                return
+            shot.final_job_id = job.id
+            shot.status = ShotStatus.FINAL_READY
+            self.session.commit()
+
+        self._assemble(run)
+
+    # ---- helpers -----------------------------------------------------------------
+
+    def _render(self, run: Run, shot: ShotRow, kind: JobKind, resolution: str) -> Job | None:
+        """Submit one render through the gate and wait for it to finish.
+
+        Returns the job (SUCCEEDED, FAILED, or still SUBMITTED if we gave up waiting),
+        or None when submit itself failed. On ProviderRejected the gate has released
+        the credits; on any other submit error it keeps them held. Either way this
+        shot failed and the caller moves on. BudgetExceeded / BudgetFrozen propagate
+        so the caller can pause the run, and UnvalidatedPlan propagates as the bug it is.
+        """
+        spec = JobSpec(shot_id=shot.id, kind=kind, model=shot.model, resolution=resolution,
+                       seconds=shot.seconds, prompt=shot.prompt)
+        try:
+            job = self.gate.submit(self.session, run, spec)
+        except (BudgetExceeded, BudgetFrozen, UnvalidatedPlan):
+            raise
+        except Exception:  # noqa: BLE001 - any other submit error fails only this shot
+            return None
+        return self._wait_for(job)
+
+    def _wait_for(self, job: Job) -> Job:
+        """Poll via the gate until the job ends or MAX_WAIT_SECONDS pass.
+
+        A poll or download error is treated like a timeout: outcome unknown, so the job
+        stays SUBMITTED and its credits stay held until someone resolves it.
+        """
+        deadline = time.monotonic() + MAX_WAIT_SECONDS
+        while True:
+            try:
+                job = self.gate.complete(self.session, job, self.settings.media_dir)
+            except Exception:  # noqa: BLE001 - outcome unknown; credits stay held
+                self.session.rollback()
+                return job
+            if job.state in (JobState.SUCCEEDED, JobState.FAILED):
+                return job
+            if time.monotonic() >= deadline:
+                return job
+            time.sleep(self.poll_interval)
+
+    def _pause(self, run: Run, error: BudgetExceeded | BudgetFrozen, interrupted: RunStatus) -> None:
+        """Stop and ask the user (spec F6): never overspend, never fail silently."""
+        run.status = RunStatus.PAUSED_BUDGET
+        run.paused_from = interrupted.value
+        if isinstance(error, BudgetExceeded):
+            run.pause_needed = error.needed
+            run.pause_reason = (
+                f"Next render needs {error.needed:,} credits but only "
+                f"{error.available:,} remain in the budget."
+            )
+        else:
+            run.pause_needed = None
+            run.pause_reason = (
+                "The provider charged more than it quoted, so spending is frozen for this run."
+            )
+        self.session.commit()
+
+    def _run_checks(self, shot: ShotRow, job: Job) -> None:
+        """Run the automatic draft checks. Phase 1 has none; storing results comes with them."""
+        if job.video_path is None:
+            return
+        for draft_check in self.checks:
+            draft_check.check(shot, Path(job.video_path))
+
+    def _mark_drafts_ready_if_done(self, run: Run) -> None:
+        if run.status != RunStatus.DRAFTING:
+            return
+        if all(shot.status in _REVIEWABLE for shot in self._shots(run.id)):
+            run.status = RunStatus.DRAFTS_READY
+            self.session.commit()
+
+    def _assemble(self, run: Run) -> None:
+        """Join every shot's final clip in index order, then save the final tally."""
+        clips: list[Path] = []
+        for shot in self._shots(run.id):
+            job = self.session.get(Job, shot.final_job_id) if shot.final_job_id else None
+            if job is None or job.video_path is None:
+                run.status = RunStatus.FAILED
+                run.pause_reason = f"Shot {shot.index + 1} has no final video to assemble."
+                self.session.commit()
+                return
+            clips.append(Path(job.video_path))
+
+        dest = self.settings.media_dir / run.id / "final.mp4"
+        try:
+            assemble(clips, dest, run.final_resolution)
+        except (RuntimeError, ValueError) as error:
+            run.status = RunStatus.FAILED
+            run.pause_reason = f"Joining the clips into one video failed: {error}"
+            self.session.commit()
+            return
+        run.video_path = str(dest)
+        run.status = RunStatus.FINAL_READY
+        self.session.commit()
+        # After the status change, so the saved tally uses actual (not estimated) savings.
+        run.tally_json = tally(self.session, run, self.gate).model_dump_json()
+        self.session.commit()
+
+    def _check_budget(self, run: Run, new_budget: int) -> None:
+        """Apply the ledger's set_budget rules (>= 1, not below spent + reserved)."""
+        ledger = self.gate.ledger_for(self.session, run)
+        try:
+            ledger.set_budget(new_budget)
+        except ValueError as error:
+            raise InvalidSettings(str(error)) from error
+
+    def _copy_policies(self, run_id: str, run_forecast: Forecast) -> None:
+        by_index = {shot_forecast.index: shot_forecast for shot_forecast in run_forecast.shots}
+        for shot in self._shots(run_id):
+            shot.policy = by_index[shot.index].policy
+            shot.policy_reason = by_index[shot.index].reason
+
+    def _get_run(self, run_id: str) -> Run:
+        run = self.session.get(Run, run_id)
+        if run is None:
+            raise RunNotFound(f"No run with id {run_id}")
+        return run
+
+    def _get_shot(self, run: Run, shot_id: str) -> ShotRow:
+        shot = self.session.get(ShotRow, shot_id)
+        if shot is None or shot.run_id != run.id:
+            raise RunNotFound(f"No shot with id {shot_id} in run {run.id}")
+        return shot
+
+    def _shots(self, run_id: str) -> list[ShotRow]:
+        rows = self.session.exec(select(ShotRow).where(ShotRow.run_id == run_id)).all()
+        return sorted(rows, key=lambda shot: shot.index)
+
+    @staticmethod
+    def _require(run: Run, allowed: Sequence[RunStatus], action: str) -> None:
+        if run.status not in allowed:
+            names = " or ".join(status.value for status in allowed)
+            raise InvalidState(f"To {action} the run must be {names}; it is {run.status.value}")
