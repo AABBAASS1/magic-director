@@ -1,6 +1,6 @@
 # PRD: Imagine Engine v1
 
-- **Version:** V0.3
+- **Version:** V0.4
 - **Date:** 2026-12-12
 - **Status:** Draft, decisions agreed in planning; open items marked ⚠️ TBD
 - **Repo:** `magic-director` (repo name kept for now)
@@ -13,6 +13,7 @@
 | V0.1 | 2026-12-12 | First draft from planning brainstorm |
 | V0.2 | 2026-12-12 | Savings baseline, re-roll assumption and preset list decided |
 | V0.3 | 2026-12-12 | Savings itemized by source; near-zero default case documented; premium preset defaults allowed with disclosure |
+| V0.4 | 2026-12-12 | Per-shot draft policy (skip drafts that can't pay off); premium presets use 3 shots with their own stated budget |
 
 ## 2. Background
 
@@ -155,7 +156,7 @@ Total saved = sum of the lines. Lines can be negative and are never clamped.
 
 | Source | Estimate (before run) | Actual (after run) | Ships in |
 |---|---|---|---|
-| **Drafts caught**: bad takes caught at draft price instead of full price, minus the cost of drafting | `r × Σ(f_s − d_s) − Σ d_s` | `Σ (a_s − 1) × (f_s − d_s) − Σ d_s` | Phase 1 |
+| **Drafts caught**: bad takes caught at draft price instead of full price, minus the cost of drafting | `r × Σ(f_s − d_s) − Σ d_s` over drafted shots (skipped shots add 0; see draft policy) | `Σ (a_s − 1) × (f_s − d_s) − Σ d_s` over drafted shots | Phase 1 |
 | **Prompt check**: re-rolls avoided by better prompts | `(r_without − r_with) × Σ f_s` from logged runs; **not estimated until 10+ runs** (shows count of prompt fixes, 0 credits) | same, from logged data | Phase 5 |
 | **Model choice**: chosen model vs the recipe's reference model for that shot (reference named in the formula) | `Σ (f_ref,s − f_chosen,s) × (1 + r)` | same with the models actually rendered | Phase 5 |
 | **Dropped shots**: shots cut from the plan after the first forecast | `Σ_dropped f_s × (1 + r)` | same | Phase 5 |
@@ -163,13 +164,22 @@ Total saved = sum of the lines. Lines can be negative and are never clamped.
 Before the run, the lines sum exactly to `baseline − predicted`. After the run, "Drafts caught" uses the
 re-rolls that actually happened on this run, because a "caught" draft must be a real one.
 
-#### Known property: near-zero savings in the default case
+#### Per-shot draft policy
 
-"Drafts caught" is positive only when a shot's full/draft price ratio is greater than `(1 + r) / r`, which is
-**3** at `r = 0.5`. Magic Hour's cheapest models (e.g. `ltx-2.5`: 24 credits/s at 480p, 72 at 1080p) sit exactly at
-3, so the default plan's estimate is **0**. After a run with no re-rolls it is **negative** (the drafts cost money
-and caught nothing). Savings show up when re-rolls happen, on models with a wider draft/final price gap, or
-through the Phase 5 sources. This is an honest property of the formula, not a bug, and the UI must not hide it.
+"Drafts caught" for a shot is positive only when its full/draft price ratio is greater than `k = (1 + r) / r`,
+which is **3** at `r = 0.5`. Magic Hour's cheapest models (e.g. `ltx-2.5`: 24 credits/s at 480p, 72 at 1080p) sit
+exactly at 3, so drafting them can never pay off.
+
+So the code decides per shot, in one tested function, before the forecast:
+
+- **Draft first** when `f_s > k × d_s`.
+- **Skip the draft** (render directly at full quality, reviewed the same way) when `f_s ≤ k × d_s`, or when `r = 0`.
+
+- [ ] Each shot shows its decision and a one-line reason with the numbers (e.g. "Skip draft: full quality (288) costs at most 3× the draft (96), so a draft can't pay off").
+- [ ] The decision is re-made when the final resolution or the shot's model changes, and frozen when the user approves.
+- [ ] A skipped shot's re-rolls are counted at full price in the forecast; it adds 0 to "Drafts caught".
+- [ ] A property test proves the **estimated** savings never go below zero, for any shots, models, resolutions and `r` in (0, 1].
+- [ ] **Actual** savings can still be negative (a drafted shot whose first draft was approved cost its draft and caught nothing). The UI must not hide that.
 
 ### F6. Budget and hard cap
 
@@ -184,7 +194,7 @@ through the Phase 5 sources. This is an honest property of the formula, not a bu
 
 ### F7. Drafts, drift check, frozen-subject check
 
-- [ ] Drafts render at the cheapest viable setting (e.g. 480p on the suggested model).
+- [ ] Shots the draft policy (F5) marks "draft first" render a draft at the cheapest viable setting (e.g. 480p on the suggested model). Shots marked "skip draft" render once at full quality; that render is reviewed on the Drafts screen and reused as the final if approved.
 - [ ] Each draft is checked automatically:
   - **Drift:** CLIP embedding similarity between sampled frames and the shot prompt (and reference image, if any) below a configured threshold → flagged.
   - **Frozen subject:** motion between sampled frames below a configured threshold → flagged.
@@ -226,10 +236,11 @@ through the Phase 5 sources. This is an honest property of the formula, not a bu
   1. **Product demo UGC ad**
   2. **Talking-head explainer** (lip sync)
   3. **Faceless storytelling Short with captions**
-- [ ] Each preset has tests: produces a schema-valid plan with the Fake planner and a forecast within the default budget at its default settings.
+- [ ] Each preset has tests: produces a schema-valid plan with the Fake planner and a forecast within its stated default budget at its default settings.
 - [ ] Presets may use Magic Hour pipelines (face swap, lip sync, UGC ads) through the provider interface.
 - [ ] A preset may default to a **premium final model**. When it does, the Idea and Plan screens say so plainly (model name, that it is premium, and its effect on the forecast) before approval, and the user can switch to a cheaper model.
 - [ ] Each preset's acceptance test checks its forecast against its **stated default budget**. A preset that needs more than 2,500 credits says so before approval.
+- [ ] A preset on a premium final model uses **3 shots** and carries its **own default budget**, shown upfront on the Idea screen. The global default (2,500) does not change.
 
 ### F12. Run metrics and savings log
 
