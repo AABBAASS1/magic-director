@@ -55,10 +55,58 @@ no in-app agent — only an MCP and saved workflows. This one **plans before it 
 - MCP server.
 - Ad / hook variations; full UGC variation batch (8–12); public model comparison tool.
 
+## Prerequisites
+
+- [uv](https://docs.astral.sh/uv/) (installs Python 3.12+ for you)
+- Node.js 20 or newer (includes npm)
+- ffmpeg is bundled through `imageio-ffmpeg`, so you don't install it yourself.
+
 ## Setup
 
 ```bash
-cp .env.example .env   # then fill in MAGIC_HOUR_API_KEY
+cp .env.example .env     # Windows cmd: copy .env.example .env
+npm install              # installs the root dev runner (concurrently)
+npm run setup            # installs backend and frontend dependencies
 ```
 
-No application code yet — scaffolding only.
+Demo mode (`DEMO_MODE=true`, the default) uses a fake provider and needs no API keys.
+Nothing is charged. Fill in `MAGIC_HOUR_API_KEY` and `OPENROUTER_API_KEY` only when you
+turn demo mode off.
+
+## Run
+
+```bash
+npm run dev
+```
+
+This starts the backend (port `BACKEND_PORT`, default 8000) and the frontend (port
+`FRONTEND_PORT`, default 5173) together. Open `http://localhost:5173`. Check the
+backend alone with `curl http://localhost:8000/api/health`.
+
+## Test
+
+```bash
+npm test
+```
+
+Runs the backend tests, then the frontend tests. Tests never call a paid API.
+
+## Running on another computer
+
+Both servers listen on `0.0.0.0`, so you can run the app on a powerful machine and use
+it from your laptop over the same network.
+
+1. On the machine running the app, find its LAN IP:
+   - Windows: `ipconfig` (look for "IPv4 Address")
+   - macOS: `ipconfig getifaddr en0`
+   - Linux: `hostname -I`
+2. On your laptop, open `http://<that-ip>:5173`.
+3. If the page doesn't load, allow incoming connections on ports 5173 and 8000 in
+   that machine's firewall. Change the ports with `FRONTEND_PORT` / `BACKEND_PORT` in `.env`.
+
+There is no login, so only do this on a network you trust.
+
+## Privacy note
+
+Once Phase 2 lands, the scripts you enter will be sent to OpenRouter to be planned.
+Don't paste anything you wouldn't send to a third-party LLM provider.
