@@ -45,33 +45,31 @@ def drafts_caught(
     draft_sum = sum(d for d, _, _ in drafted)
     full_sum = sum(f for _, f, _ in drafted)
     direct_sum = sum(direct_full)
-    spent_on_drafts = (
-        draft_sum  # b: the drafts are paid for whether or not they catch anything
-    )
+    # draft_sum is also subtracted below: drafts are paid for whether or not they catch anything
     if reroll_rate is not None:
         # Rounded exactly like the forecast's re-rolls and baseline so lines sum to baseline - total.
         gross = ceil_times(reroll_rate, full_sum + direct_sum) - ceil_times(
             reroll_rate, draft_sum + direct_sum
         )
-        net = gross - spent_on_drafts
+        net = gross - draft_sum
         return SavingsLine(
             source="drafts_caught",
             credits=net,
             basis="estimate",
             formula=(
                 f"drafts caught ≈ {reroll_rate:.2f} × Σ(full − draft) − Σ draft, "
-                f"over drafted shots = {gross:,} − {spent_on_drafts:,} = {net:,}"
+                f"over drafted shots = {gross:,} − {draft_sum:,} = {net:,}"
             ),
         )
     gross = sum((attempts - 1) * (f - d) for d, f, attempts in drafted)
-    net = gross - spent_on_drafts
+    net = gross - draft_sum
     return SavingsLine(
         source="drafts_caught",
         credits=net,
         basis="actual",
         formula=(
             f"drafts caught = Σ re-rolls × (full − draft) − Σ draft, "
-            f"over drafted shots = {gross:,} − {spent_on_drafts:,} = {net:,}"
+            f"over drafted shots = {gross:,} − {draft_sum:,} = {net:,}"
         ),
     )
 

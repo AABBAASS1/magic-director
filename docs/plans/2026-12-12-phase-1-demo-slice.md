@@ -174,7 +174,7 @@ PRODUCT.md, DESIGN.md             from impeccable (Task 13)
 
 **Interfaces:**
 - Consumes: `Catalog.cost`, `Catalog.lowest_resolution`, `Shot`.
-- Produces: `DraftDecision(policy: Literal["draft","direct"], reason: str)` and `decide_draft(draft_cost: int, full_cost: int, reroll_rate: float) -> DraftDecision` in `draft_policy.py`. This is the **only** place the draft/skip decision is made. With `k = round((1 + r) / r, 2)`:
+- Produces: `DraftDecision(policy: Literal["draft","direct"], reason: str)` and `decide_draft(draft_cost: int, full_cost: int, reroll_rate: float) -> DraftDecision` in `draft_policy.py`. This is the **only** place the draft/skip decision is made. With `k = (1 + r) / r` rounded **up** to 2 decimals (exact Fractions; rounding down would let a slightly unprofitable shot draft):
   - `r <= 0` → `direct`, reason `"Skip draft: no re-rolls expected, so a draft can't pay off"`
   - `full_cost > k × draft_cost` → `draft`, reason `f"Draft first: full quality ({full:,}) costs more than {k:g}× the draft ({draft:,})"`
   - otherwise → `direct`, reason `f"Skip draft: full quality ({full:,}) costs at most {k:g}× the draft ({draft:,}), so a draft can't pay off"`
@@ -188,7 +188,7 @@ PRODUCT.md, DESIGN.md             from impeccable (Task 13)
 - [ ] **Step 1: Write the failing tests** (FakePlanner plan: `ltx-2.5` 4 s, `wan-3.0` 4 s, `ltx-2.5` 4 s, final 1080p, r = 0.5):
   - `test_ratio_exactly_k_skips_draft` (`decide_draft(96, 288, 0.5)` → direct, reason `"Skip draft: full quality (288) costs at most 3× the draft (96), so a draft can't pay off"`)
   - `test_wide_ratio_drafts` (`decide_draft(192, 720, 0.5)` → draft, reason `"Draft first: full quality (720) costs more than 3× the draft (192)"`)
-  - `test_higher_reroll_rate_lowers_threshold` (`decide_draft(120, 360, 1.0)` → draft, k = 2; `decide_draft(120, 360, 0.3)` → direct, reason contains `"4.33×"`)
+  - `test_higher_reroll_rate_lowers_threshold` (`decide_draft(120, 360, 1.0)` → draft, k = 2; `decide_draft(120, 360, 0.3)` → direct, reason contains `"4.34×"`)
   - `test_zero_reroll_rate_skips` (`decide_draft(1, 1000, 0.0)` → direct)
   - `test_forecast_fake_plan_1080p` → policies `["direct","draft","direct"]`, drafts 192, rerolls 384, finals 1296, total 1872, baseline 1944, saved 72; savings line formula `"drafts caught ≈ 0.50 × Σ(full − draft) − Σ draft, over drafted shots = 264 − 192 = 72"`, basis "estimate"
   - `test_forecast_fake_plan_720p` → all direct, drafts 0, rerolls 384, finals 768, total 1152, baseline 1152, saved 0
