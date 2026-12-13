@@ -98,7 +98,12 @@ describe("TallyPanel", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
     rerender(<TallyPanel tally={makeTally({ overrun: 40 })} budget={2500} />);
-    expect(screen.getByRole("alert")).toHaveTextContent("40");
+    // The backend refuses a budget raise once the ledger is frozen, so the copy must
+    // not offer one: it says what happened and that a new run is the way on.
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The provider charged 40 credits more than quoted. Spending on this run is frozen " +
+        "to protect your budget. Start a new run to keep going.",
+    );
   });
 
   it("describes the budget meter in text", () => {
@@ -110,5 +115,22 @@ describe("TallyPanel", () => {
     expect(meter).toHaveAccessibleName(
       "Budget meter: 480 spent, 192 reserved, 1,200 forecast still to spend, 628 headroom, cap 2,500",
     );
+  });
+
+  it("splits a forecast over the cap into the part that fits and the part over, never both", () => {
+    render(
+      <TallyPanel tally={makeTally({ spent: 768, reserved: 0, remaining: 732 })} budget={1500} />,
+    );
+
+    expect(screen.getByRole("img", { name: /budget meter/i })).toHaveAccessibleName(
+      "Budget meter: 768 spent, 0 reserved, 732 forecast under the cap, 0 headroom, " +
+        "cap 1,500, 372 over the cap",
+    );
+    // The legend is visual only (aria-hidden); the accessible name above carries the same.
+    const legend = screen.getByText(/Over cap/).closest("ul");
+    expect(legend).toHaveTextContent("Spent 768");
+    expect(legend).toHaveTextContent("Forecast under cap 732");
+    expect(legend).toHaveTextContent("Over cap 372");
+    expect(legend).not.toHaveTextContent("1,104");
   });
 });

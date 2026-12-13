@@ -13,6 +13,8 @@
   --color-ink-muted: #55554f;
   --color-on-ink: #ffffff;
   --color-on-ink-muted: #b9b9b3;
+  /* Steps not reachable yet, on the black bar: 5.05:1 on #121212. */
+  --color-on-ink-unavailable: #85857f;
 
   /* Colour-bar hues, one meaning each */
   --color-reserved: #e3c800;

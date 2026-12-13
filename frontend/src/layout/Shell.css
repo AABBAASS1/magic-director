@@ -89,9 +89,8 @@ a.steps__item:hover {
   border-bottom-color: var(--color-on-ink);
 }
 
-.steps__item[aria-disabled="true"] {
-  color: #85857f;
-  cursor: not-allowed;
+.steps__item--unavailable {
+  color: var(--color-on-ink-unavailable);
 }
 
 @media (max-width: 720px) {

@@ -159,9 +159,11 @@
   gap: var(--space-8);
 }
 
-/* Room to the right of the cap so a forecast over budget can spill past the edge. */
+/* Room to the right of the cap so a forecast over budget can spill past the edge.
+   overflow: hidden is the safety net: nothing the strip draws can leave this frame. */
 .meter__frame {
   padding: 4px 24px 4px 0;
+  overflow: hidden;
 }
 
 .meter__track {

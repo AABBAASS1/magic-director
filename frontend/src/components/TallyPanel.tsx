@@ -40,8 +40,8 @@ export function TallyPanel({ tally, budget, monthlyCredits }: TallyPanelProps) {
 
       {tally.overrun > 0 && (
         <p className="tally__overrun" role="alert">
-          The provider charged {formatCredits(tally.overrun)} credits more than it quoted.
-          Spending on this run is stopped until you raise the budget.
+          The provider charged {formatCredits(tally.overrun)} credits more than quoted.
+          Spending on this run is frozen to protect your budget. Start a new run to keep going.
         </p>
       )}
 
@@ -130,8 +130,9 @@ function FigureRow({ label, credits }: { label: string; credits: number }) {
  */
 function BudgetMeter({ tally, budget }: { tally: Tally; budget: number }) {
   const segments = meterSegments(tally, budget);
+  // With no budget at all, everything is over the cap: draw the full spill.
   const overflowStyle = {
-    "--over-share": `${(segments.overCap / Math.max(budget, 1)) * 100}%`,
+    "--over-share": budget > 0 ? `${(segments.overCap / budget) * 100}%` : "100%",
   } as CSSProperties;
 
   return (
@@ -158,7 +159,11 @@ function BudgetMeter({ tally, budget }: { tally: Tally; budget: number }) {
         <ul className="meter__legend">
           <LegendItem kind="spent" label="Spent" credits={segments.spent} />
           <LegendItem kind="reserved" label="Reserved" credits={segments.reserved} />
-          <LegendItem kind="forecast" label="Forecast" credits={segments.forecastLeft} />
+          <LegendItem
+            kind="forecast"
+            label={segments.overCap > 0 ? "Forecast under cap" : "Forecast"}
+            credits={segments.forecastLeft}
+          />
           {segments.overCap > 0 ? (
             <LegendItem kind="over" label="Over cap" credits={segments.overCap} />
           ) : (

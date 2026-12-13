@@ -30,8 +30,11 @@ function detailMessage(status: number, detail: unknown): string {
   return `The server answered ${status}. Try again; if it keeps failing, check the backend log.`;
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers = init.body ? { "content-type": "application/json" } : undefined;
+/** Exported for tests; screens use the named calls below. */
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  // Start from the caller's headers so none are lost; every body we send is JSON.
+  const headers = new Headers(init.headers);
+  if (init.body && !headers.has("content-type")) headers.set("content-type", "application/json");
   const response = await fetch(path, { ...init, headers });
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {

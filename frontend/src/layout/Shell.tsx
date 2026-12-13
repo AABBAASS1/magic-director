@@ -47,7 +47,8 @@ export function Shell() {
 
 /**
  * Plain tabs for the run's steps. Before a run exists only Idea leads anywhere; the
- * others are shown, but disabled, so the whole journey is visible from the start.
+ * others are plain text, dimmed, so the whole journey is visible from the start. They
+ * are not controls, so they carry no disabled state for assistive tech to announce.
  */
 function StepNav() {
   const runMatch = useMatch("/runs/:id/*");
@@ -70,9 +71,7 @@ function StepNav() {
           if (!runId) {
             return (
               <li key={step.slug}>
-                <span className="steps__item" aria-disabled="true">
-                  {step.label}
-                </span>
+                <span className="steps__item steps__item--unavailable">{step.label}</span>
               </li>
             );
           }

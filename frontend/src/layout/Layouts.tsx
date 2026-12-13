@@ -85,9 +85,14 @@ export function RunLayout() {
         {STATUS_LABELS[run.status]}
       </p>
       {error && (
-        <p className="screen__error" role="alert">
-          Lost contact with the server: {error.message}
-        </p>
+        <div className="lost-contact">
+          <p className="screen__error" role="alert">
+            Lost contact with the server: {error.message}
+          </p>
+          <button type="button" className="lost-contact__retry" onClick={() => void refresh()}>
+            Try again
+          </button>
+        </div>
       )}
       <Outlet context={{ run, refresh } satisfies RunContext} />
     </Workspace>

@@ -4,28 +4,46 @@ import { formatCredits } from "../lib/format";
 /**
  * How the budget meter splits the budget. Pure arithmetic, kept apart from the JSX so
  * the numbers the strip draws and the numbers its text alternative reads are the same.
+ *
+ * Every part under the cap is clamped in draw order (spent, reserved, forecast,
+ * headroom): each gets min(its value, what the earlier parts left of the budget). So the
+ * drawn parts always add up to the budget, and whatever did not fit is counted once, in
+ * overCap, and drawn in red past the cap edge.
  */
 export interface MeterSegments {
+  /** Spent credits drawn under the cap. */
   spent: number;
+  /** Reserved credits drawn under the cap. */
   reserved: number;
-  /** Forecast credits not yet spent or reserved: max(0, predicted − spent − reserved). */
+  /** Forecast not yet spent or reserved, drawn under the cap. */
   forecastLeft: number;
   /** Budget nobody has claimed yet, not even the forecast. */
   headroom: number;
-  /** How far the forecast (or real spend) runs past the cap. 0 when it fits. */
+  /** Everything (forecast or real spend) that runs past the cap. 0 when it all fits. */
   overCap: number;
 }
 
 export function meterSegments(tally: Tally, budget: number): MeterSegments {
-  const committed = tally.spent + tally.reserved;
-  const forecastLeft = Math.max(0, tally.predicted - committed);
-  const claimed = committed + forecastLeft;
+  const forecastTotal = Math.max(0, tally.predicted - tally.spent - tally.reserved);
+  const claimed = tally.spent + tally.reserved + forecastTotal;
+
+  let room = Math.max(0, budget);
+  const fit = (credits: number): number => {
+    const drawn = Math.min(credits, room);
+    room -= drawn;
+    return drawn;
+  };
+  const spent = fit(tally.spent);
+  const reserved = fit(tally.reserved);
+  const forecastLeft = fit(forecastTotal);
+  const headroom = room;
+
   return {
-    spent: tally.spent,
-    reserved: tally.reserved,
+    spent,
+    reserved,
     forecastLeft,
-    headroom: Math.max(0, budget - claimed),
-    overCap: Math.max(0, claimed - budget),
+    headroom,
+    overCap: claimed - (spent + reserved + forecastLeft),
   };
 }
 
@@ -33,7 +51,9 @@ export function meterDescription(segments: MeterSegments, budget: number): strin
   const parts = [
     `${formatCredits(segments.spent)} spent`,
     `${formatCredits(segments.reserved)} reserved`,
-    `${formatCredits(segments.forecastLeft)} forecast still to spend`,
+    segments.overCap > 0
+      ? `${formatCredits(segments.forecastLeft)} forecast under the cap`
+      : `${formatCredits(segments.forecastLeft)} forecast still to spend`,
     `${formatCredits(segments.headroom)} headroom`,
     `cap ${formatCredits(budget)}`,
   ];
