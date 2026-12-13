@@ -67,7 +67,16 @@ def test_shot_descriptions_are_short_and_distinct() -> None:
 def test_short_topic_is_kept_whole() -> None:
     shots = FakePlanner().plan("A dog surfing", None).plan.shots
     assert [s.description for s in shots] == [
-        "Hook: A dog surfing",
+        "Hook: a close-up that stops the scroll",
         "Product moment: A dog surfing",
-        "Payoff: A dog surfing",
+        "Payoff: the result, then a call to action",
     ]
+
+
+def test_three_beats_read_differently() -> None:
+    """Critique F20: hook, product moment and payoff are three different beats, not one
+    topic repeated, so a reviewer can tell the cards apart at a glance."""
+    shots = FakePlanner().plan("A dog surfing", None).plan.shots
+    beats = [shot.description.split(":", 1)[1] for shot in shots]
+    assert len(set(beats)) == 3
+    assert sum("A dog surfing" in beat for beat in beats) <= 1

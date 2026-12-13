@@ -152,3 +152,11 @@ def test_estimated_savings_never_negative(
     result = forecast(shots, CATALOG, resolution, rate, "assumption")
     assert all(line.credits >= 0 for line in result.savings)
     assert result.saved == result.baseline - result.total
+
+
+def test_finalize_cost_is_the_full_price_of_drafted_shots() -> None:
+    """Render full quality re-renders drafted shots only; skipped shots reuse their render."""
+    result = forecast(_fake_shots(), CATALOG, "1080p", 0.5, "assumption")
+    assert result.finalize_cost == 720
+    # Survives the JSON round trip the run table stores it through.
+    assert type(result).model_validate_json(result.model_dump_json()).finalize_cost == 720

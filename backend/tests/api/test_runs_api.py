@@ -503,3 +503,51 @@ def test_list_runs_limit_bounds(client: TestClient, limit: object) -> None:
 
 def test_list_runs_limit_50_is_allowed(client: TestClient) -> None:
     assert client.get("/api/runs?limit=50").status_code == 200
+
+
+# ---- fix round 1 (critique F2, F4, F12, F18) --------------------------------------
+
+
+def test_pause_offers_cover_next_and_cover_rest(client: TestClient) -> None:
+    """Budget 300: shot 1 (288) renders, then shot 2's draft (192) does not fit in 12."""
+    run = make_run(client)
+    client.patch(f"/api/runs/{run['id']}/plan", json={"budget": 300})
+    client.post(f"/api/runs/{run['id']}/approve")
+    paused = wait_for_status(client, run["id"], "PAUSED_BUDGET")
+
+    pause = paused["pause"]
+    assert (pause["needed"], pause["stage"]) == (192, "drafts")
+    # Forecast 1,872 minus 288 committed = 1,584 still to finish the plan.
+    assert pause["to_finish"] == 1584
+    assert pause["cover_next_budget"] == 288 + 192
+    assert pause["cover_rest_budget"] == 1872
+
+    raised = client.post(
+        f"/api/runs/{run['id']}/budget",
+        json={"budget": pause["cover_rest_budget"], "confirm": True},
+    )
+    assert raised.status_code == 200
+    drafts = wait_for_status(client, run["id"], "DRAFTS_READY")
+    for shot in drafts["shots"]:
+        client.post(f"/api/runs/{run['id']}/shots/{shot['id']}/approve")
+    client.post(f"/api/runs/{run['id']}/finalize")
+    final = wait_for_status(client, run["id"], "FINAL_READY")
+    assert final["tally"]["spent"] == 1488
+
+
+def test_forecast_and_shots_carry_finalize_cost_and_per_shot_spend(client: TestClient) -> None:
+    run = make_run(client)
+    assert run["forecast"]["finalize_cost"] == 720
+    assert [shot["spent"] for shot in run["shots"]] == [0, 0, 0]
+
+    client.post(f"/api/runs/{run['id']}/approve")
+    drafts = wait_for_status(client, run["id"], "DRAFTS_READY")
+    for shot in drafts["shots"]:
+        client.post(f"/api/runs/{run['id']}/shots/{shot['id']}/approve")
+    client.post(f"/api/runs/{run['id']}/finalize")
+    final = wait_for_status(client, run["id"], "FINAL_READY")
+
+    assert [shot["spent"] for shot in final["shots"]] == [288, 192 + 720, 288]
+    assert sum(shot["spent"] for shot in final["shots"]) == final["tally"]["spent"]
+    assert final["tally"]["baseline_actual"] == 1296
+    assert (final["tally"]["forecast_left"], final["tally"]["closed"]) == (0, True)

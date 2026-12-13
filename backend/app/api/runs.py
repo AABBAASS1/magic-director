@@ -28,7 +28,7 @@ from app.config import Settings
 from app.db import get_session
 from app.forecast.forecast import Forecast
 from app.planning.schema import Plan
-from app.runs.models import Job, Run, RunStatus, ShotRow
+from app.runs.models import Job, JobState, Run, RunStatus, ShotRow
 from app.runs.service import (
     ConfirmationRequired,
     InvalidSettings,
@@ -36,7 +36,7 @@ from app.runs.service import (
     RunNotFound,
     RunService,
 )
-from app.runs.tally import tally
+from app.runs.tally import Tally, raise_options, tally
 
 logger = logging.getLogger(__name__)
 
@@ -135,6 +135,39 @@ def _job_url(session: Session, settings: Settings, job_id: str | None) -> str | 
     return _media_url(settings, job.video_path) if job else None
 
 
+def _charged_by_shot(session: Session, run_id: str) -> dict[str, int]:
+    """Real charges per shot, counted the way the ledger counts spent (succeeded jobs)."""
+    jobs = session.exec(
+        select(Job).where(Job.run_id == run_id, Job.state == JobState.SUCCEEDED)
+    ).all()
+    charged: dict[str, int] = {}
+    for job in jobs:
+        charged[job.shot_id] = charged.get(job.shot_id, 0) + (job.charged or 0)
+    return charged
+
+
+def _pause_out(run: Run, run_tally: Tally | None) -> PauseOut | None:
+    """Why the run paused and, for a shortfall, the two budgets it can be raised to."""
+    if run.status != RunStatus.PAUSED_BUDGET:
+        return None
+    stage: Literal["drafts", "full_quality"] = (
+        "full_quality" if run.paused_from == RunStatus.FINALIZING.value else "drafts"
+    )
+    options = (
+        raise_options(run_tally, run.pause_needed)
+        if run.pause_needed is not None and run_tally is not None and run.overrun == 0
+        else None
+    )
+    return PauseOut(
+        needed=run.pause_needed,
+        reason=run.pause_reason or "",
+        stage=stage,
+        to_finish=options.to_finish if options else None,
+        cover_next_budget=options.cover_next_budget if options else None,
+        cover_rest_budget=options.cover_rest_budget if options else None,
+    )
+
+
 def to_run_out(service: RunService, run: Run) -> RunOut:
     session, settings = service.session, service.settings
     session.refresh(run)
@@ -144,6 +177,7 @@ def to_run_out(service: RunService, run: Run) -> RunOut:
         if run.plan_json
         else {}
     )
+    charged = _charged_by_shot(session, run.id)
     shots = [
         ShotOut(
             id=row.id, index=row.index, description=row.description, prompt=row.prompt,
@@ -152,10 +186,11 @@ def to_run_out(service: RunService, run: Run) -> RunOut:
             draft_attempts=row.draft_attempts,
             draft_url=_job_url(session, settings, row.draft_job_id),
             final_url=_job_url(session, settings, row.final_job_id),
+            spent=charged.get(row.id, 0),
         )
         for row in sorted(rows, key=lambda row: row.index)
     ]
-    has_forecast = run.forecast_json is not None
+    run_tally = tally(session, run, service.gate) if run.forecast_json is not None else None
     return RunOut(
         id=run.id,
         status=run.status.value,
@@ -164,13 +199,9 @@ def to_run_out(service: RunService, run: Run) -> RunOut:
         budget=run.budget,
         final_resolution=run.final_resolution,
         forecast=Forecast.model_validate_json(run.forecast_json) if run.forecast_json else None,
-        tally=tally(session, run, service.gate) if has_forecast else None,
+        tally=run_tally,
         shots=shots,
-        pause=(
-            PauseOut(needed=run.pause_needed, reason=run.pause_reason or "")
-            if run.status == RunStatus.PAUSED_BUDGET
-            else None
-        ),
+        pause=_pause_out(run, run_tally),
         video_url=f"/api/runs/{run.id}/video" if run.status == RunStatus.FINAL_READY else None,
         demo_mode=settings.demo_mode,
     )

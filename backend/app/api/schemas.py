@@ -49,12 +49,20 @@ class ShotOut(BaseModel):
     # Latest review render: a draft, or the full render of a shot that skipped drafting.
     draft_url: str | None
     final_url: str | None
+    # Credits really charged for this shot (drafts, re-rolls and its final): the receipt.
+    spent: int
 
 
 class PauseOut(BaseModel):
     # None when the pause is a frozen ledger rather than a shortfall.
     needed: int | None
     reason: str
+    # Which step was interrupted, so each screen can name it.
+    stage: Literal["drafts", "full_quality"]
+    # The two raise choices (see app.runs.tally.RaiseOptions); None when frozen.
+    to_finish: int | None
+    cover_next_budget: int | None
+    cover_rest_budget: int | None
 
 
 class RunOut(BaseModel):

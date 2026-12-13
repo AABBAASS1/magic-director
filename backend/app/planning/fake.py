@@ -14,7 +14,8 @@ _LONG_FORM_PATTERN = re.compile(
 _TITLE_CHARS = 60
 # Ideas can be 4,000 chars but prompts max out at 1,000, so quote only a slice.
 _IDEA_IN_PROMPT_CHARS = 300
-# Shot descriptions are table labels, so they quote only a short topic, not the idea.
+# Shot descriptions are table labels. Only the middle beat quotes a short topic, so the
+# three cards read as three different moments rather than the idea three times.
 _TOPIC_CHARS = 40
 
 
@@ -43,7 +44,7 @@ class FakePlanner:
         shots = [
             Shot(
                 index=0,
-                description=f"Hook: {topic}",
+                description="Hook: a close-up that stops the scroll",
                 prompt=f"Attention-grabbing opening shot for: {quoted}",
                 model="ltx-2.5",
                 seconds=4,
@@ -59,7 +60,7 @@ class FakePlanner:
             ),
             Shot(
                 index=2,
-                description=f"Payoff: {topic}",
+                description="Payoff: the result, then a call to action",
                 prompt=f"Closing shot with a clear call to action for: {quoted}",
                 model="ltx-2.5",
                 seconds=4,

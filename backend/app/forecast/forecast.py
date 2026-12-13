@@ -5,7 +5,7 @@ import math
 from fractions import Fraction
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
 from sqlmodel import Session, col, func, select
 
 from app.catalog.catalog import Catalog
@@ -96,6 +96,17 @@ class Forecast(BaseModel):
     reroll_source: str
     final_resolution: str
     shots: list[ShotForecast]
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def finalize_cost(self) -> int:
+        """What "Render full quality" costs: the full price of every drafted shot.
+
+        A shot that skipped its draft was already rendered at full quality, and that
+        render is reused, so it adds nothing here. Computed rather than stored, so
+        forecasts saved before this field existed still report it.
+        """
+        return sum(shot.final for shot in self.shots if shot.policy == "draft")
 
 
 def forecast(

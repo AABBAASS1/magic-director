@@ -55,6 +55,7 @@ no in-app agent — only an MCP and saved workflows. This one **plans before it 
 - MCP server.
 - Ad / hook variations; full UGC variation batch (8–12); public model comparison tool.
 - Per-shot plan edits before approval (drop a shot, change its model or length).
+- Unapprove a shot before full quality (take back an approval on the Drafts step).
 
 ## Prerequisites
 

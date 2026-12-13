@@ -1,7 +1,7 @@
 # PRD: Imagine Engine v1
 
-- **Version:** V0.4
-- **Date:** 2026-12-12
+- **Version:** V0.5
+- **Date:** 2026-12-13
 - **Status:** Draft, decisions agreed in planning; open items marked ⚠️ TBD
 - **Repo:** `magic-director` (repo name kept for now)
 - **Next step:** `superpowers:writing-plans`, then TDD build (see `CLAUDE.md`)
@@ -14,6 +14,7 @@
 | V0.2 | 2026-12-12 | Savings baseline, re-roll assumption and preset list decided |
 | V0.3 | 2026-12-12 | Savings itemized by source; near-zero default case documented; premium preset defaults allowed with disclosure |
 | V0.4 | 2026-12-12 | Per-shot draft policy (skip drafts that can't pay off); premium presets use 3 shots with their own stated budget |
+| V0.5 | 2026-12-13 | After the run the tally adds an actual baseline, so `baseline (actual) − spent = saved` checks by hand; a budget pause offers "cover the next render" and "cover the rest" |
 
 ## 2. Background
 
@@ -164,6 +165,14 @@ Total saved = sum of the lines. Lines can be negative and are never clamped.
 Before the run, the lines sum exactly to `baseline − predicted`. After the run, "Drafts caught" uses the
 re-rolls that actually happened on this run, because a "caught" draft must be a real one.
 
+After the run the tally also shows an **actual baseline**: the same outcome priced without drafts,
+`Σ shots f_s × a_s` (every review render at full quality; a skipped shot's renders already were). For a
+drafted shot `a_s·f_s − (a_s·d_s + f_s) = (a_s − 1)(f_s − d_s) − d_s`, its "Drafts caught" actual, so
+`baseline (actual) − spent = saved` holds for Phase 1's drafts-only savings and is shown as one subtraction
+(fake plan: no re-roll `1,296 − 1,488 = −192`; shot 2 regenerated once `2,016 − 1,680 = 336`). The estimate
+baseline stays beside it, labelled as the forecast at approval. Once a run is finished or failed, the meter
+shows no forecast still to spend.
+
 #### Per-shot draft policy
 
 "Drafts caught" for a shot is positive only when its full/draft price ratio is greater than `k = (1 + r) / r`,
@@ -189,6 +198,7 @@ So the code decides per shot, in one tested function, before the forecast:
 - [ ] Every paid call (drafts, re-rolls, comparison renders, final renders, extra pipelines) counts against the cap.
 - [ ] A job is submitted only if `spent + reserved + quote(job) ≤ budget`. Reservations are released on failure (failed generations are not charged) and reconciled with actual charges.
 - [ ] When the next job would exceed the cap, the run pauses and asks the user to raise the budget, cut scope, or stop. It never silently overspends.
+  - [ ] The raise offers two budgets worked out by the backend: **cover the next render** (`spent + reserved + needed`, may pause again) and **cover the rest** (`spent + reserved + max(needed, predicted − spent − reserved)`).
 - [ ] Property-based or exhaustive tests prove spend can never exceed the approved budget, including concurrent submissions and retries.
 - [ ] Raising the budget mid-run requires explicit user confirmation and is logged.
 
