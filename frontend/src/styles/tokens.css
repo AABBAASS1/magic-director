@@ -1,0 +1,55 @@
+/*
+ * Design tokens for the "broadcast test card" direction
+ * (.impeccable/surfaces/frontend-src-app-tsx.md). Each colour-bar hue owns exactly
+ * one meaning and is used only where that meaning is shown.
+ */
+:root {
+  /* Ground and surfaces */
+  --color-ground: #f1f1ee;
+  --color-panel: #ffffff;
+  --color-rule: #d5d5d0;
+  --color-ink: #121212;
+  /* Secondary text: 7:1 on white, 6.3:1 on the ground. */
+  --color-ink-muted: #55554f;
+  --color-on-ink: #ffffff;
+  --color-on-ink-muted: #b9b9b3;
+
+  /* Colour-bar hues, one meaning each */
+  --color-reserved: #e3c800;
+  --color-drafts: #00a9ba;
+  --color-saved: #2e9e4c;
+  --color-reroll: #b8168f;
+  --color-full-quality: #1f4fd1; /* also the primary action and the focus ring */
+  --color-cap: #d62828; /* cap, overrun and errors */
+  --color-forecast: #bfbfbf; /* forecast not yet spent (75% grey) */
+
+  /* Tints for messages that sit on a hue */
+  --color-cap-tint: #fbeaea;
+
+  /* Type */
+  --font-sans: "Archivo", system-ui, sans-serif;
+  --text-12: 0.75rem;
+  --text-14: 0.875rem;
+  --text-16: 1rem;
+  --text-20: 1.25rem;
+  --text-28: 1.75rem;
+  --leading-tight: 1.2;
+  --leading-snug: 1.35;
+  --leading-body: 1.5;
+
+  /* Spacing scale */
+  --space-4: 0.25rem;
+  --space-8: 0.5rem;
+  --space-12: 0.75rem;
+  --space-16: 1rem;
+  --space-24: 1.5rem;
+  --space-32: 2rem;
+  --space-48: 3rem;
+
+  --radius: 2px;
+  --rule: 1px solid var(--color-rule);
+
+  /* Layout */
+  --rail-width: 360px;
+  --topbar-height: 56px;
+}

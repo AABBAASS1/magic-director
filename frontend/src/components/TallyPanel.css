@@ -1,0 +1,264 @@
+.tally {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-24);
+  padding: var(--space-24);
+  background: var(--color-panel);
+  border: var(--rule);
+  border-radius: var(--radius);
+}
+
+.tally__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+
+.tally__title {
+  font-size: var(--text-20);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.tally__basis,
+.tally__line-basis,
+.tally__source {
+  font-size: var(--text-12);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+  color: var(--color-ink-muted);
+}
+
+.tally__basis {
+  padding: 2px var(--space-8);
+  border: var(--rule);
+  border-radius: var(--radius);
+}
+
+.tally__number {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- figures ---- */
+
+.tally__figures {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.tally__figures th,
+.tally__figures td {
+  padding: var(--space-8) 0;
+  border-top: var(--rule);
+  vertical-align: baseline;
+}
+
+.tally__figures tr:last-child th,
+.tally__figures tr:last-child td {
+  border-bottom: var(--rule);
+}
+
+.tally__figures th {
+  text-align: left;
+  font-weight: 500;
+}
+
+.tally__figures td {
+  text-align: right;
+  font-size: var(--text-20);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.tally__figures--quiet td {
+  font-size: var(--text-16);
+}
+
+.tally__budget {
+  margin-top: calc(-1 * var(--space-12));
+  font-size: var(--text-14);
+  color: var(--color-ink-muted);
+}
+
+.tally__budget .tally__number {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+/* ---- savings and baseline ---- */
+
+.tally__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.tally__subtitle {
+  font-size: var(--text-14);
+  font-weight: 700;
+}
+
+.tally__lines {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.tally__line {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.tally__line-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+}
+
+.tally__line-name {
+  font-weight: 500;
+}
+
+.tally__line-credits {
+  margin-left: auto;
+  font-weight: 600;
+}
+
+.tally__formula,
+.tally__note,
+.tally__hint,
+.tally__empty {
+  font-size: var(--text-12);
+  line-height: var(--leading-snug);
+  color: var(--color-ink-muted);
+}
+
+.tally__formula {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.tally__overrun {
+  padding: var(--space-12);
+  font-size: var(--text-14);
+  line-height: var(--leading-snug);
+  background: var(--color-cap-tint);
+  border: 1px solid var(--color-cap);
+  border-radius: var(--radius);
+}
+
+/* ---- budget meter: the signature strip ---- */
+
+.meter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+/* Room to the right of the cap so a forecast over budget can spill past the edge. */
+.meter__frame {
+  padding: 4px 24px 4px 0;
+}
+
+.meter__track {
+  position: relative;
+  display: flex;
+  height: 28px;
+  background: var(--color-panel);
+  outline: 1px solid var(--color-ink);
+}
+
+.meter__segment {
+  flex: none;
+  height: 100%;
+}
+
+.meter__segment--spent,
+.meter__swatch--spent {
+  background: var(--color-ink);
+}
+
+.meter__segment--reserved,
+.meter__swatch--reserved {
+  background: var(--color-reserved);
+}
+
+.meter__segment--forecast,
+.meter__swatch--forecast {
+  background: var(--color-forecast);
+}
+
+.meter__swatch--headroom {
+  background: var(--color-panel);
+}
+
+.meter__swatch--over,
+.meter__overflow {
+  background: var(--color-cap);
+}
+
+/* Spill past the cap, clipped to the frame's spare room so the layout never moves. */
+.meter__overflow {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  height: 100%;
+  width: min(var(--over-share), 24px);
+}
+
+/* The hard cap: a 2px red edge standing proud of the strip. */
+.meter__cap {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  right: -1px;
+  width: 2px;
+  background: var(--color-cap);
+}
+
+.meter__caption {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding-right: 24px;
+  font-size: var(--text-12);
+  line-height: var(--leading-snug);
+}
+
+.meter__legend {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-12);
+}
+
+.meter__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--color-ink-muted);
+}
+
+.meter__legend-item .tally__number {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.meter__swatch {
+  width: 10px;
+  height: 10px;
+  outline: 1px solid var(--color-ink);
+  outline-offset: -1px;
+}
+
+.meter__cap-label {
+  flex: none;
+  font-weight: 700;
+  color: var(--color-cap);
+}

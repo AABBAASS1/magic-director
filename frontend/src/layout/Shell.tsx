@@ -1,0 +1,90 @@
+import { useEffect, useState } from "react";
+import { Link, NavLink, Outlet, useMatch } from "react-router-dom";
+import { getHealth } from "../api/client";
+import { STEPS } from "../steps";
+import "./Shell.css";
+
+/**
+ * The frame around every screen: product name, the five-step run nav and the demo-mode
+ * chip. Asks /api/health once so the chip reflects the backend, not a build flag.
+ */
+export function Shell() {
+  const [demoMode, setDemoMode] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    getHealth()
+      .then((health) => {
+        if (active) setDemoMode(health.demo_mode);
+      })
+      .catch(() => {
+        // No chip is the safe default; the screens report a backend that is down.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return (
+    <div className="shell">
+      <header className="topbar">
+        <div className="topbar__inner">
+          <Link to="/" className="topbar__name">
+            Imagine Engine
+          </Link>
+          <StepNav />
+          {demoMode && (
+            <span className="topbar__demo" title="Fake providers: nothing is charged">
+              Demo mode
+            </span>
+          )}
+        </div>
+      </header>
+      <Outlet />
+    </div>
+  );
+}
+
+/**
+ * Plain tabs for the run's steps. Before a run exists only Idea leads anywhere; the
+ * others are shown, but disabled, so the whole journey is visible from the start.
+ */
+function StepNav() {
+  const runMatch = useMatch("/runs/:id/*");
+  const runId = runMatch?.params.id;
+  const onIdea = useMatch("/") !== null;
+
+  return (
+    <nav className="steps" aria-label="Run steps">
+      <ol className="steps__list">
+        {STEPS.map((step) => {
+          if (step.slug === "idea") {
+            return (
+              <li key={step.slug}>
+                <Link to="/" className="steps__item" aria-current={onIdea ? "page" : undefined}>
+                  {step.label}
+                </Link>
+              </li>
+            );
+          }
+          if (!runId) {
+            return (
+              <li key={step.slug}>
+                <span className="steps__item" aria-disabled="true">
+                  {step.label}
+                </span>
+              </li>
+            );
+          }
+          return (
+            <li key={step.slug}>
+              <NavLink to={`/runs/${runId}/${step.slug}`} className="steps__item">
+                {step.label}
+              </NavLink>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
