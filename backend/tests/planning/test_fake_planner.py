@@ -17,7 +17,8 @@ def test_routes_long_form_to_coming_soon_with_suggestion(idea: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "idea", ["A Documentary about bees", "10 MINUTES of calm", "my podcast", "documentary"]
+    "idea",
+    ["A Documentary about bees", "10 MINUTES of calm", "my podcast", "documentary", "a 20-minute documentary"],
 )
 def test_suggestion_routes_to_a_short(idea: str) -> None:
     """Pressing "Make this Short instead" must not land on coming soon again."""
@@ -80,3 +81,8 @@ def test_three_beats_read_differently() -> None:
     beats = [shot.description.split(":", 1)[1] for shot in shots]
     assert len(set(beats)) == 3
     assert sum("A dog surfing" in beat for beat in beats) <= 1
+
+
+def test_suggestion_drops_hyphenated_lengths() -> None:
+    suggestion = FakePlanner().route("a 20-minute documentary about bees").suggestion
+    assert suggestion == "A 30-second Short teaser: about bees"

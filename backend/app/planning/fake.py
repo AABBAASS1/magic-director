@@ -11,6 +11,8 @@ _LONG_FORM_PATTERN = re.compile(
     r"(?:\b(?:an?|the|\d+)\s+)?(?:" + "|".join(re.escape(w) for w in _LONG_FORM_WORDS) + r")",
     re.IGNORECASE,
 )
+# Lengths like "a 20-minute" or "2 hour" also read as long-form once the format word is gone.
+_LENGTH_PATTERN = re.compile(r"(?:\b(?:an?|the)\s+)?\b\d+[\s-]*(?:minute|hour)s?\b", re.IGNORECASE)
 _TITLE_CHARS = 60
 # Ideas can be 4,000 chars but prompts max out at 1,000, so quote only a slice.
 _IDEA_IN_PROMPT_CHARS = 300
@@ -32,7 +34,7 @@ class FakePlanner:
         lowered = idea.lower()
         if any(word in lowered for word in _LONG_FORM_WORDS):
             # Strip the long-form words so the suggestion itself routes to a Short.
-            topic = " ".join(_LONG_FORM_PATTERN.sub(" ", idea).split()) or "your idea"
+            topic = " ".join(_LENGTH_PATTERN.sub(" ", _LONG_FORM_PATTERN.sub(" ", idea)).split()) or "your idea"
             return RouteResult(recipe=None, suggestion=f"A 30-second Short teaser: {topic}")
         return RouteResult(recipe="shorts_ugc")
 
