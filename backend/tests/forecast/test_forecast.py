@@ -44,9 +44,10 @@ def test_forecast_fake_plan_1080p() -> None:
     assert line.source == "drafts_caught"
     assert line.basis == "estimate"
     assert line.credits == 72
+    # Both round-ups are spelled out with their numbers, so the 72 can be redone by hand.
     assert line.formula == (
-        "drafts caught (estimate) = 0.50 × sum of (full − draft) − sum of draft, "
-        "over drafted shots = 264 − 192 = 72"
+        "drafts caught (estimate) = re-rolls if no shot drafted − re-rolls as planned − drafts "
+        "= ceil(0.50 × 1,296) − ceil(0.50 × 768) − 192 = 648 − 384 − 192 = 72"
     )
 
 

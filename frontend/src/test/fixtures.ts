@@ -3,7 +3,7 @@
 import type { Forecast, RunOut, ShotOut, Tally } from "../api/types";
 
 export const DRAFTS_CAUGHT_ESTIMATE_FORMULA =
-  "drafts caught (estimate) = 0.50 × sum of (full − draft) − sum of draft, over drafted shots = 264 − 192 = 72";
+  "drafts caught (estimate) = re-rolls if no shot drafted − re-rolls as planned − drafts = ceil(0.50 × 1,296) − ceil(0.50 × 768) − 192 = 648 − 384 − 192 = 72";
 export const DRAFTS_CAUGHT_ACTUAL_FORMULA =
   "drafts caught = sum of (re-rolls × (full − draft)) − sum of draft, over drafted shots = 0 − 192 = −192";
 export const BASELINE_FORMULA = "baseline = sum of full-quality cost × (1 + 0.50) = 1,944";

@@ -72,8 +72,9 @@ npm run setup            # installs backend and frontend dependencies
 ```
 
 Demo mode (`DEMO_MODE=true`, the default) uses a fake provider and needs no API keys.
-Nothing is charged. Fill in `MAGIC_HOUR_API_KEY` and `OPENROUTER_API_KEY` only when you
-turn demo mode off.
+Nothing is charged. Phase 1 is demo mode only: the real providers (and the
+`MAGIC_HOUR_API_KEY` / `OPENROUTER_API_KEY` they read) arrive in Phase 2/3, and with
+`DEMO_MODE=false` the backend refuses to start.
 
 ## Run
 
@@ -84,6 +85,19 @@ npm run dev
 This starts the backend (port `BACKEND_PORT`, default 8000) and the frontend (port
 `FRONTEND_PORT`, default 5173) together. Open `http://localhost:5173`. Check the
 backend alone with `curl http://localhost:8000/api/health`.
+
+### Demo numbers
+
+Every new demo run plans the same 3 shots and forecasts **1,872** credits against a
+plain full-quality baseline of **1,944**, so drafts are estimated to save **72**. These
+use the assumed re-roll rate of 0.50. They hold until 10 runs have finished
+(`REROLL_MIN_RUNS`); after that, new forecasts use the re-roll rate observed in those
+runs (rounded to 2 decimals, as shown on screen), so the numbers change.
+
+### Upgrading
+
+Phase 1 has no database migrations. After pulling a new version, stop the app and
+delete the `data/` folder (the database and rendered clips), then start again.
 
 ## Test
 

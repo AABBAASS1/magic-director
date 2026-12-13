@@ -1,6 +1,9 @@
 from sqlmodel import Session
 
-from app.forecast.forecast import reroll_rate_source
+from app.catalog.catalog import Catalog
+
+from app.forecast.forecast import forecast, reroll_rate_source
+from app.planning.fake import FakePlanner
 from app.runs.models import Run, RunStatus, ShotRow, ShotStatus
 
 
@@ -39,3 +42,17 @@ def test_unfinished_runs_are_ignored(session: Session) -> None:
 def test_finished_runs_without_shots_fall_back(session: Session) -> None:
     _finished_runs(session, 2, 0, 0)
     assert reroll_rate_source(session, 0.5, 1) == (0.5, "assumption")
+
+
+def test_observed_rate_is_stored_as_shown_two_decimals(session: Session) -> None:
+    """3 re-rolls over 11 shots is 0.2727...; the screen shows 0.27, so 0.27 is stored and
+    every forecast figure can be redone by hand from the rate on screen."""
+    _finished_runs(session, 11, 1, 3)
+
+    rate, source = reroll_rate_source(session, 0.5, 10)
+
+    assert (rate, source) == (0.27, "observed (11 runs)")
+    shots = FakePlanner().plan("an ad", None).plan.shots
+    result = forecast(shots, Catalog.load(), "1080p", rate, source)
+    assert result.rerolls == 350  # ceil(0.27 × 1,296), not ceil(0.2727... × 1,296) = 354
+    assert "0.27 × (0 + 1,296) = 350" in result.rerolls_formula

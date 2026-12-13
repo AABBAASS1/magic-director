@@ -50,17 +50,20 @@ def drafts_caught(
     # draft_sum is also subtracted below: drafts are paid for whether or not they catch anything
     if reroll_rate is not None:
         # Rounded exactly like the forecast's re-rolls and baseline so lines sum to baseline - total.
-        gross = ceil_times(reroll_rate, full_sum + direct_sum) - ceil_times(
-            reroll_rate, draft_sum + direct_sum
-        )
-        net = gross - draft_sum
+        without_drafts = ceil_times(reroll_rate, full_sum + direct_sum)
+        as_planned = ceil_times(reroll_rate, draft_sum + direct_sum)
+        net = without_drafts - as_planned - draft_sum
+        rate = f"{reroll_rate:.2f}"
         return SavingsLine(
             source="drafts_caught",
             credits=net,
             basis="estimate",
+            # Both round-ups spelled out with their numbers, so anyone can redo it by hand.
             formula=(
-                f"drafts caught (estimate) = {reroll_rate:.2f} × sum of (full − draft) − sum of draft, "
-                f"over drafted shots = {gross:,} − {draft_sum:,} = {net:,}"
+                "drafts caught (estimate) = re-rolls if no shot drafted − re-rolls as planned "
+                f"− drafts = ceil({rate} × {full_sum + direct_sum:,}) − "
+                f"ceil({rate} × {draft_sum + direct_sum:,}) − {draft_sum:,} "
+                f"= {without_drafts:,} − {as_planned:,} − {draft_sum:,} = {net:,}"
             ),
         )
     gross = sum((attempts - 1) * (f - d) for d, f, attempts in drafted)
@@ -222,4 +225,7 @@ def reroll_rate_source(session: Session, assumed: float, min_runs: int) -> tuple
     ).one()
     if shot_count == 0:
         return assumed, "assumption"  # nothing to divide by
-    return (attempts - shot_count) / shot_count, f"observed ({run_count} runs)"
+    # Rounded to the 2 decimals the screen shows, so every forecast figure computed from
+    # it can be redone by hand from the rate on screen (3/11 is shown and used as 0.27).
+    observed = round((attempts - shot_count) / shot_count, 2)
+    return observed, f"observed ({run_count} runs)"
