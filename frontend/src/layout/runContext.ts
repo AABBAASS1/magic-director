@@ -5,6 +5,9 @@ import type { RunOut, RunStatus } from "../api/types";
 export interface RunContext {
   run: RunOut;
   refresh: () => Promise<void>;
+  /** The account's monthly credits (remembered in this browser), shown in the tally. */
+  monthlyCredits: number | undefined;
+  setMonthlyCredits: (credits: number | undefined) => void;
 }
 
 export function useRunContext(): RunContext {

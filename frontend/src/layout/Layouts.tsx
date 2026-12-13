@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link, Outlet, useParams } from "react-router-dom";
 import { TallyPanel } from "../components/TallyPanel";
+import { useMonthlyCredits } from "../hooks/useMonthlyCredits";
 import { useRun } from "../hooks/useRun";
 import { type RunContext, STATUS_LABELS } from "./runContext";
 import "./Layouts.css";
@@ -42,6 +43,7 @@ export function IdeaLayout() {
 export function RunLayout() {
   const { id = "" } = useParams();
   const { run, error, refresh } = useRun(id);
+  const [monthlyCredits, setMonthlyCredits] = useMonthlyCredits();
 
   if (error && !run) {
     return (
@@ -70,7 +72,7 @@ export function RunLayout() {
   }
 
   const rail = run.tally ? (
-    <TallyPanel tally={run.tally} budget={run.budget} />
+    <TallyPanel tally={run.tally} budget={run.budget} monthlyCredits={monthlyCredits} />
   ) : (
     <RailMessage>
       <h2 className="rail-message__title">Tally</h2>
@@ -94,7 +96,7 @@ export function RunLayout() {
           </button>
         </div>
       )}
-      <Outlet context={{ run, refresh } satisfies RunContext} />
+      <Outlet context={{ run, refresh, monthlyCredits, setMonthlyCredits } satisfies RunContext} />
     </Workspace>
   );
 }

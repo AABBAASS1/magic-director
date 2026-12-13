@@ -1,0 +1,347 @@
+/* The plan needs the full work area for its table; prose inside keeps its measure. */
+.screen--wide {
+  max-width: none;
+}
+
+.plan {
+  gap: var(--space-32);
+}
+
+.plan__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.plan__idea {
+  max-width: 68ch;
+  overflow-wrap: anywhere;
+}
+
+.plan__locked {
+  max-width: 68ch;
+  font-size: var(--text-14);
+  font-weight: 600;
+}
+
+.plan__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.plan__title {
+  font-size: var(--text-20);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* ---- colour keys: each hue means what it means in the tally ---- */
+
+.swatch {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--space-8);
+  outline: 1px solid var(--color-ink);
+  outline-offset: -1px;
+}
+
+.swatch--drafts {
+  background: var(--color-drafts);
+}
+
+.swatch--full-quality {
+  background: var(--color-full-quality);
+}
+
+.swatch--reroll {
+  background: var(--color-reroll);
+}
+
+/* ---- shots table ---- */
+
+.shots {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-14);
+  line-height: var(--leading-snug);
+}
+
+.shots th,
+.shots td {
+  padding: var(--space-12) var(--space-8);
+  text-align: left;
+  vertical-align: top;
+  border-top: var(--rule);
+}
+
+.shots th:first-child,
+.shots td:first-child {
+  padding-left: 0;
+}
+
+.shots th:last-child,
+.shots td:last-child {
+  padding-right: 0;
+}
+
+.shots thead th {
+  padding-top: 0;
+  padding-bottom: var(--space-8);
+  font-size: var(--text-12);
+  font-weight: 600;
+  color: var(--color-ink-muted);
+  border-top: none;
+  border-bottom: 1px solid var(--color-ink);
+}
+
+.shots tbody tr:first-child > * {
+  border-top: none;
+}
+
+.shots tbody tr:last-child > * {
+  border-bottom: var(--rule);
+}
+
+.shots__index {
+  width: 2.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.shots__figure {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.shots th.shots__figure {
+  text-align: right;
+}
+
+.shots td.shots__figure {
+  text-align: right;
+  font-weight: 600;
+}
+
+.shots__description {
+  font-weight: 600;
+}
+
+.shots__prompt,
+.shots__reason {
+  margin-top: var(--space-4);
+  font-size: var(--text-12);
+  color: var(--color-ink-muted);
+}
+
+.shots__model {
+  white-space: nowrap;
+}
+
+.shots__none {
+  font-weight: 400;
+  color: var(--color-ink-muted);
+}
+
+.decision {
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+}
+
+/* Narrow screens: each shot becomes a short labelled block instead of a wide row. */
+@media (max-width: 720px) {
+  .shots thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .shots,
+  .shots tbody,
+  .shots tr,
+  .shots th,
+  .shots td {
+    display: block;
+  }
+
+  .shots tr {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    padding: var(--space-16) 0;
+    border-top: var(--rule);
+  }
+
+  .shots tbody tr:first-child {
+    border-top: 1px solid var(--color-ink);
+  }
+
+  .shots tbody tr:last-child {
+    border-bottom: var(--rule);
+  }
+
+  .shots th,
+  .shots td,
+  .shots tbody tr:last-child > * {
+    padding: 0;
+    border: none;
+  }
+
+  .shots tr > .shots__index {
+    width: auto;
+    font-size: var(--text-16);
+  }
+
+  .shots tr > .shots__index .visually-hidden {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    clip: auto;
+    overflow: visible;
+  }
+
+  /* Each cell is one labelled line: its column name left, its content right. */
+  .shots td {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    column-gap: var(--space-12);
+    align-items: baseline;
+  }
+
+  .shots td::before {
+    content: attr(data-label);
+    grid-row: 1 / span 3;
+    font-size: var(--text-12);
+    font-weight: 600;
+    color: var(--color-ink-muted);
+  }
+
+  .shots td > * {
+    grid-column: 2;
+  }
+
+  .shots td.shots__figure {
+    text-align: left;
+  }
+}
+
+/* ---- settings fields ---- */
+
+.plan__fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-16) var(--space-24);
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .plan__fields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .plan__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---- forecast breakdown ---- */
+
+.breakdown {
+  width: 100%;
+  max-width: 34rem;
+  border-collapse: collapse;
+}
+
+.breakdown__caption {
+  padding-bottom: var(--space-8);
+  text-align: left;
+  font-size: var(--text-14);
+  font-weight: 700;
+}
+
+.breakdown th,
+.breakdown td {
+  padding: var(--space-8) 0;
+  border-top: var(--rule);
+  vertical-align: baseline;
+}
+
+.breakdown th {
+  text-align: left;
+  font-weight: 500;
+}
+
+.breakdown td {
+  text-align: right;
+  font-size: var(--text-16);
+  font-weight: 600;
+}
+
+.breakdown__source {
+  color: var(--color-ink-muted);
+}
+
+.breakdown__total th,
+.breakdown__total td {
+  border-top: 1px solid var(--color-ink);
+  font-weight: 700;
+}
+
+.breakdown__total td {
+  font-size: var(--text-20);
+}
+
+.breakdown__budget th,
+.breakdown__budget td {
+  border-bottom: var(--rule);
+  color: var(--color-ink-muted);
+}
+
+.breakdown__budget--over td {
+  color: #b01f1f;
+}
+
+.plan__hint {
+  max-width: 68ch;
+  font-size: var(--text-12);
+  line-height: var(--leading-snug);
+  color: var(--color-ink-muted);
+}
+
+/* ---- approval ---- */
+
+.plan__approve {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding-top: var(--space-24);
+  border-top: 1px solid var(--color-ink);
+}
+
+.plan__over {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 68ch;
+  padding: var(--space-12) var(--space-16) var(--space-4);
+  font-size: var(--text-14);
+  line-height: var(--leading-snug);
+  background: var(--color-cap-tint);
+  border: 1px solid var(--color-cap);
+  border-radius: var(--radius);
+}
+
+.plan__approve-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+}

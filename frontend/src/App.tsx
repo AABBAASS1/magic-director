@@ -3,6 +3,7 @@ import { Shell } from "./layout/Shell";
 import { IdeaLayout, RunLayout } from "./layout/Layouts";
 import { IdeaScreen } from "./screens/IdeaScreen";
 import { NotFoundScreen } from "./screens/NotFoundScreen";
+import { PlanScreen } from "./screens/PlanScreen";
 import { StepPlaceholder } from "./screens/StepPlaceholder";
 
 /**
@@ -19,7 +20,7 @@ export default function App() {
           </Route>
           <Route path="runs/:id" element={<RunLayout />}>
             <Route index element={<Navigate to="plan" replace />} />
-            <Route path="plan" element={<StepPlaceholder step="plan" />} />
+            <Route path="plan" element={<PlanScreen />} />
             <Route path="drafts" element={<StepPlaceholder step="drafts" />} />
             <Route path="final" element={<StepPlaceholder step="final" />} />
             <Route path="export" element={<StepPlaceholder step="export" />} />
