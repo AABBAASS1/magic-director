@@ -1,0 +1,57 @@
+/* The run stopped at its hard cap: red is the cap's colour, so the notice wears it. */
+.pause {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding: var(--space-16);
+  background: var(--color-cap-tint);
+  border: 1px solid var(--color-cap);
+  border-radius: var(--radius);
+  font-size: var(--text-14);
+}
+
+.pause__title {
+  font-size: var(--text-20);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--color-cap-text);
+}
+
+.pause__need {
+  font-size: var(--text-16);
+  font-weight: 600;
+}
+
+.pause__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.pause__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-8) var(--space-12);
+}
+
+.pause__field {
+  flex: 0 1 12rem;
+}
+
+.pause .field__hint {
+  max-width: 60ch;
+}
+
+/* On the red tint, muted grey text loses contrast; ink keeps it well above 4.5:1. */
+.pause .field__hint,
+.pause .field__label {
+  color: var(--color-ink);
+}
+
+@media (max-width: 560px) {
+  .pause__field,
+  .pause__row .button {
+    flex: 1 1 100%;
+  }
+}

@@ -1,10 +1,12 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Shell } from "./layout/Shell";
 import { IdeaLayout, RunLayout } from "./layout/Layouts";
+import { DraftsScreen } from "./screens/DraftsScreen";
+import { ExportScreen } from "./screens/ExportScreen";
+import { FinalScreen } from "./screens/FinalScreen";
 import { IdeaScreen } from "./screens/IdeaScreen";
 import { NotFoundScreen } from "./screens/NotFoundScreen";
 import { PlanScreen } from "./screens/PlanScreen";
-import { StepPlaceholder } from "./screens/StepPlaceholder";
 
 /**
  * Routes: "/" is the Idea step (no run yet); every later step lives under one run's id,
@@ -21,9 +23,9 @@ export default function App() {
           <Route path="runs/:id" element={<RunLayout />}>
             <Route index element={<Navigate to="plan" replace />} />
             <Route path="plan" element={<PlanScreen />} />
-            <Route path="drafts" element={<StepPlaceholder step="drafts" />} />
-            <Route path="final" element={<StepPlaceholder step="final" />} />
-            <Route path="export" element={<StepPlaceholder step="export" />} />
+            <Route path="drafts" element={<DraftsScreen />} />
+            <Route path="final" element={<FinalScreen />} />
+            <Route path="export" element={<ExportScreen />} />
           </Route>
           <Route path="*" element={<NotFoundScreen />} />
         </Route>

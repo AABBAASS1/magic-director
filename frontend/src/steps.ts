@@ -30,3 +30,9 @@ const STEP_FOR_STATUS: Record<RunStatus, StepSlug> = {
 export function runStepPath(id: string, status: RunStatus): string {
   return `/runs/${encodeURIComponent(id)}/${STEP_FOR_STATUS[status]}`;
 }
+
+/** The label of the step a run's status belongs on, e.g. "Final" while it finalizes. */
+export function runStepLabel(status: RunStatus): string {
+  const slug = STEP_FOR_STATUS[status];
+  return STEPS.find((step) => step.slug === slug)?.label ?? slug;
+}

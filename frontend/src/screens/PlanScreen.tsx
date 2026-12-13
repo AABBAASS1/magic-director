@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ApiError, approveRun, updatePlan } from "../api/client";
+import { approveRun, updatePlan } from "../api/client";
 import type {
   FinalResolution,
   Forecast,
@@ -10,38 +10,11 @@ import type {
   ShotOut,
 } from "../api/types";
 import { STATUS_LABELS, useRunContext } from "../layout/runContext";
+import { WHOLE_NUMBER, budgetErrorText, errorText, sentence } from "../lib/errors";
 import { formatCredits, formatRate } from "../lib/format";
 import "./PlanScreen.css";
 
 const RESOLUTIONS: FinalResolution[] = ["480p", "720p", "1080p"];
-
-const OFFLINE = "Could not reach the server. Check that the backend is running, then try again.";
-
-function errorText(caught: unknown): string {
-  return caught instanceof ApiError ? caught.message : OFFLINE;
-}
-
-/** "Input should be ..." becomes "Input should be ...." only when it lacks an end stop. */
-function sentence(text: string): string {
-  return /[.!?]$/.test(text) ? text : `${text}.`;
-}
-
-const WHOLE_NUMBER = "Enter the budget as a whole number of credits.";
-
-/**
- * Plain words for the two budget mistakes people make most (a fraction, or 0 and below),
- * matched on the validator's wording. Any other refusal (for example a budget below the
- * credits already committed) is shown as the server said it.
- */
-function budgetErrorText(caught: unknown): string {
-  if (caught instanceof ApiError && caught.status === 422) {
-    if (/valid integer/i.test(caught.message)) return WHOLE_NUMBER;
-    if (/greater than or equal to 1/i.test(caught.message)) {
-      return "The budget must be at least 1 credit.";
-    }
-  }
-  return `Not saved: ${sentence(errorText(caught))}`;
-}
 
 /** "1 shot renders" / "2 shots render": the verb agrees with the count. */
 function shots(count: number, singular: string, plural: string): string {
@@ -442,7 +415,7 @@ function CostSection({
     }
     // Any number goes to the server, which decides what is valid (0, negatives, decimals
     // and budgets below what is already committed are refused with a 422 detail).
-    const failed = await save({ budget }, budgetErrorText);
+    const failed = await save({ budget }, (caught) => budgetErrorText(caught));
     if (failed) {
       setBudgetError(`${failed} ${keeps}`);
       return;

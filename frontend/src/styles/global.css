@@ -250,3 +250,27 @@ table {
   margin: 0;
   accent-color: var(--color-full-quality);
 }
+
+/* ---- colour keys: each hue means what it means in the tally ---- */
+
+.swatch {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--space-8);
+  outline: 1px solid var(--color-ink);
+  outline-offset: -1px;
+}
+
+.swatch--drafts {
+  background: var(--color-drafts);
+}
+
+.swatch--full-quality {
+  background: var(--color-full-quality);
+}
+
+.swatch--reroll {
+  background: var(--color-reroll);
+}

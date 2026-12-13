@@ -1,0 +1,236 @@
+.drafts {
+  gap: var(--space-24);
+}
+
+.drafts__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.drafts__idea {
+  max-width: 68ch;
+  overflow-wrap: anywhere;
+}
+
+.drafts__failed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  max-width: 68ch;
+  padding: var(--space-16);
+  background: var(--color-cap-tint);
+  border: 1px solid var(--color-cap);
+  border-radius: var(--radius);
+  font-size: var(--text-14);
+}
+
+.drafts__failed-title {
+  font-size: var(--text-20);
+  font-weight: 700;
+  color: var(--color-cap-text);
+}
+
+/* ---- the decision: render full quality ---- */
+
+.finalize {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+  padding: var(--space-16) 0;
+  border-top: 1px solid var(--color-ink);
+  border-bottom: var(--rule);
+}
+
+.finalize__progress {
+  flex: 1 1 28ch;
+  max-width: 60ch;
+  font-size: var(--text-14);
+  color: var(--color-ink);
+}
+
+.finalize__error {
+  flex: 1 1 100%;
+}
+
+.finalize__moved {
+  font-weight: 600;
+}
+
+/* ---- the shots: a contact sheet of vertical frames, three across ---- */
+
+.takes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-24);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Below three comfortable columns, each shot gets a full row. */
+@media (max-width: 1080px) {
+  .takes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.takes__item {
+  min-width: 0;
+}
+
+.take {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  height: 100%;
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--color-ink);
+}
+
+.take__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.take__title {
+  font-size: var(--text-16);
+  font-weight: 700;
+}
+
+.take__status {
+  font-size: var(--text-12);
+  font-weight: 600;
+  color: var(--color-ink-muted);
+  text-align: right;
+}
+
+.take__status--approved,
+.take__status--draft_ready {
+  color: var(--color-ink);
+}
+
+.take__status--failed {
+  color: var(--color-cap-text);
+}
+
+.take__kind {
+  display: flex;
+  align-items: center;
+  font-size: var(--text-14);
+  font-weight: 600;
+}
+
+/* A 9:16 monitor: black like a switched-off screen until a render arrives. */
+.take__frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: 11rem;
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  background: var(--color-ink);
+  border-radius: var(--radius);
+}
+
+.take__video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: var(--color-ink);
+}
+
+.take__empty {
+  font-size: var(--text-12);
+  font-weight: 600;
+  color: var(--color-on-ink-muted);
+}
+
+/*
+ * The one moving thing on this screen: while a shot renders, a bar in the hue of what is
+ * being rendered (cyan draft, blue full quality) runs along the frame's foot.
+ */
+.take__frame--rendering::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 40%;
+  height: 4px;
+  background: var(--render-hue);
+  animation: take-render 1.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.take__frame--drafts {
+  --render-hue: var(--color-drafts);
+}
+
+.take__frame--full-quality {
+  --render-hue: var(--color-full-quality);
+}
+
+@keyframes take-render {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .take__frame--rendering::after {
+    width: 100%;
+    animation: none;
+  }
+}
+
+.take__description {
+  font-size: var(--text-14);
+  font-weight: 600;
+  line-height: var(--leading-snug);
+}
+
+.take__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-12);
+  font-size: var(--text-12);
+  color: var(--color-ink-muted);
+}
+
+.take__failed {
+  font-size: var(--text-14);
+  line-height: var(--leading-snug);
+  color: var(--color-cap-text);
+}
+
+/* Actions sit at the card's foot so the three rows of buttons line up. */
+.take__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-top: auto;
+  padding-top: var(--space-4);
+}
+
+.take__actions .button {
+  flex: 1 1 auto;
+  padding: 0 var(--space-12);
+}
+
+.take__price {
+  display: inline-flex;
+  align-items: center;
+  margin-left: var(--space-8);
+  font-weight: 700;
+}
+
+.take__price .swatch {
+  margin-right: var(--space-4);
+}

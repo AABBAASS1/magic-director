@@ -70,12 +70,6 @@
 
 /* ---- step screens ---- */
 
-.screen__status {
-  font-size: var(--text-14);
-  font-weight: 600;
-  color: var(--color-ink-muted);
-}
-
 .screen {
   display: flex;
   flex-direction: column;
@@ -96,11 +90,6 @@
 
 .screen__lead {
   font-size: var(--text-16);
-}
-
-.screen__pending {
-  font-size: var(--text-14);
-  color: var(--color-ink-muted);
 }
 
 .screen__error {
