@@ -1,8 +1,18 @@
 import { Link, useNavigate } from "react-router-dom";
-import type { RunOut } from "../api/types";
+import type { RunOut, ShotStatus } from "../api/types";
+import { MoneyStory } from "../components/MoneyStory";
 import { PauseNotice } from "../components/PauseNotice";
 import { useRunContext } from "../layout/runContext";
+import { formatCredits } from "../lib/format";
 import "./FinalScreen.css";
+
+/** Where each shot is while full quality renders. */
+const FULL_QUALITY_TEXT: Partial<Record<ShotStatus, string>> = {
+  APPROVED: "Waiting for full quality",
+  FINALIZING: "Rendering full quality",
+  FINAL_READY: "Full quality ready",
+  FAILED: "Failed",
+};
 
 /**
  * Step 4: full quality renders, then the finished video.
@@ -42,12 +52,32 @@ export function FinalScreen() {
               <span className="num">{seconds}</span> s video at {run.final_resolution}.
             </p>
             <p className="final__next">
-              <Link className="button button--primary" to={`/runs/${run.id}/export`}>
-                Continue to export
-              </Link>
+              <a className="button button--primary" href={run.video_url} download>
+                Download MP4
+              </a>
+              <Link to={`/runs/${run.id}/export`}>See the receipt</Link>
             </p>
+            {run.tally && <MoneyStory tally={run.tally} shots={run.shots} />}
           </div>
         </div>
+      </div>
+    );
+  }
+
+  if (run.status === "FINAL_READY") {
+    // Finished, but the answer came without the video's address: re-reading fixes it.
+    return (
+      <div className="screen final">
+        <h1 className="screen__title">Final</h1>
+        <p className="screen__error" role="alert">
+          The run finished, but the server did not send the video's link. Try again to
+          re-read the run.
+        </p>
+        <p>
+          <button type="button" className="button" onClick={() => void refresh()}>
+            Try again
+          </button>
+        </p>
       </div>
     );
   }
@@ -55,6 +85,7 @@ export function FinalScreen() {
   if (run.status === "FINALIZING") {
     const total = run.shots.length;
     const done = run.shots.filter((shot) => shot.status === "FINAL_READY").length;
+    const reserved = run.tally?.reserved ?? 0;
     return (
       <div className="screen final">
         <h1 className="screen__title">Final</h1>
@@ -66,10 +97,26 @@ export function FinalScreen() {
             max={total}
             aria-label="Full-quality shots ready"
           />
-          <p className="final__count">
+          <p className="final__count" role="status">
             {done} of {total} shots ready at full quality
           </p>
+          {reserved > 0 && (
+            <p className="final__reserved">
+              <span className="num">{formatCredits(reserved)}</span> credits are held for the
+              renders in progress.
+            </p>
+          )}
         </div>
+        <ul className="final__shots" aria-label="Shots">
+          {run.shots.map((shot) => (
+            <li key={shot.id} className="final__shot">
+              <span className="final__shot-name">Shot {shot.index + 1}</span>
+              <span className="final__shot-state">
+                {FULL_QUALITY_TEXT[shot.status] ?? "Waiting for full quality"}
+              </span>
+            </li>
+          ))}
+        </ul>
       </div>
     );
   }
@@ -79,6 +126,12 @@ export function FinalScreen() {
       <div className="screen final">
         <h1 className="screen__title">Final</h1>
         <PauseNotice run={run} onResumed={resumed} />
+        {run.pause?.stage === "drafts" && (
+          <p>
+            Full quality has not started: the run paused while rendering drafts.{" "}
+            <Link to={draftsPath}>Go to Drafts</Link>
+          </p>
+        )}
       </div>
     );
   }

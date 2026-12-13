@@ -52,6 +52,10 @@ function pausedRun(overrides: Partial<RunOut> = {}): RunOut {
     pause: {
       needed: 192,
       reason: "Next render needs 192 credits but only 12 remain in the budget.",
+      stage: "drafts",
+      to_finish: 1584,
+      cover_next_budget: 480,
+      cover_rest_budget: 1872,
     },
     ...overrides,
   });
@@ -65,7 +69,8 @@ describe("DraftsScreen", () => {
   });
 
   it("render full quality disabled until all approved", async () => {
-    const run = draftsRun(["APPROVED", "DRAFT_READY", "APPROVED"]);
+    // A failed shot can't be approved in one go: it must be regenerated first.
+    const run = draftsRun(["APPROVED", "FAILED", "APPROVED"]);
     finalizeRunMock.mockResolvedValueOnce({ ...run, status: "FINALIZING" });
     const user = userEvent.setup();
     const context = renderStep("drafts", <DraftsScreen />, run);
@@ -83,12 +88,107 @@ describe("DraftsScreen", () => {
     expect(await screen.findByText("final screen")).toBeInTheDocument();
   });
 
-  it("says what full quality costs: only the drafted shots render again", () => {
-    renderStep("drafts", <DraftsScreen />, draftsRun(["APPROVED", "APPROVED", "APPROVED"]));
-    // forecast.shots: shot 2 drafted (full 720); shots 1 and 3 are already full quality.
+  it("says what full quality costs: the backend's finalize_cost", () => {
+    renderStep(
+      "drafts",
+      <DraftsScreen />,
+      draftsRun(["APPROVED", "APPROVED", "APPROVED"], {
+        forecast: makeForecast({ finalize_cost: 700 }),
+      }),
+    );
     expect(
-      screen.getByRole("button", { name: "Render full quality, 720 credits" }),
+      screen.getByRole("button", { name: "Render full quality, 700 credits" }),
     ).toBeInTheDocument();
+  });
+
+  it("each drafted card shows the full-quality price it will render at", () => {
+    renderStep("drafts", <DraftsScreen />, draftsRun(["DRAFT_READY", "DRAFT_READY", "DRAFT_READY"]));
+    const cards = screen.getAllByRole("article");
+    expect(within(cards[1]).getByText(/Full quality next/)).toHaveTextContent("Full quality next 720");
+    // Skipped shots are already full quality; their hint says what Regenerate does.
+    expect(within(cards[0]).queryByText(/Full quality next/)).not.toBeInTheDocument();
+    expect(within(cards[0]).getByText(/renders it again at full quality/)).toBeInTheDocument();
+  });
+
+  it("approves the remaining shots and renders full quality in one explicit step", async () => {
+    const run = draftsRun(["APPROVED", "DRAFT_READY", "DRAFT_READY"]);
+    approveShotMock.mockResolvedValueOnce(run).mockResolvedValueOnce(run);
+    finalizeRunMock.mockResolvedValueOnce({ ...run, status: "FINALIZING" });
+    const user = userEvent.setup();
+    renderStep("drafts", <DraftsScreen />, run);
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Approve the remaining 2 and render full quality, 720 credits",
+      }),
+    );
+    expect(approveShotMock.mock.calls).toEqual([
+      ["run-1", "shot-1"],
+      ["run-1", "shot-2"],
+    ]);
+    expect(finalizeRunMock).toHaveBeenCalledWith("run-1");
+    expect(await screen.findByText("final screen")).toBeInTheDocument();
+  });
+
+  it("after approving a shot, focus moves to the next Approve and the change is announced", async () => {
+    const run = draftsRun(["DRAFT_READY", "DRAFT_READY", "DRAFT_READY"]);
+    approveShotMock.mockResolvedValueOnce(run);
+    const user = userEvent.setup();
+    const context = renderStep("drafts", <DraftsScreen />, run);
+
+    await user.click(screen.getByRole("button", { name: "Approve shot 1" }));
+    context.showRun(draftsRun(["APPROVED", "DRAFT_READY", "DRAFT_READY"]));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Approve shot 2" })).toHaveFocus(),
+    );
+    expect(screen.getByText("Shot 1 approved. 1 of 3 shots approved.")).toBeInTheDocument();
+  });
+
+  it("after the last approval, focus moves to Render full quality", async () => {
+    const run = draftsRun(["APPROVED", "APPROVED", "DRAFT_READY"]);
+    approveShotMock.mockResolvedValueOnce(run);
+    const user = userEvent.setup();
+    const context = renderStep("drafts", <DraftsScreen />, run);
+
+    await user.click(screen.getByRole("button", { name: "Approve shot 3" }));
+    context.showRun(draftsRun(["APPROVED", "APPROVED", "APPROVED"]));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: RENDER_FULL })).toHaveFocus());
+  });
+
+  it("says why a ready shot can't be approved while others still render", () => {
+    renderStep(
+      "drafts",
+      <DraftsScreen />,
+      draftsRun(["DRAFT_READY", "DRAFTING", "PENDING"], { status: "DRAFTING" }),
+    );
+    const card = screen.getAllByRole("article")[0];
+    expect(within(card).getByText(/once every shot has finished rendering/)).toBeInTheDocument();
+  });
+
+  it("a finished run shows no shot actions, only where to go", () => {
+    renderStep(
+      "drafts",
+      <DraftsScreen />,
+      draftsRun(["FINAL_READY", "FINAL_READY", "FINAL_READY"], { status: "FINAL_READY" }),
+    );
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getByText(/Full quality is done/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to Final" })).toHaveAttribute(
+      "href",
+      "/runs/run-1/final",
+    );
+  });
+
+  it("while full quality renders, the bar says so", () => {
+    renderStep(
+      "drafts",
+      <DraftsScreen />,
+      draftsRun(["FINALIZING", "FINAL_READY", "APPROVED"], { status: "FINALIZING" }),
+    );
+    expect(screen.getByText(/full quality is rendering/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Regenerate/ })).not.toBeInTheDocument();
   });
 
   it("shows the full-quality error when finalizing is refused", async () => {
@@ -119,7 +219,11 @@ describe("DraftsScreen", () => {
     expect(video).toHaveAttribute("controls");
     expect(video).toHaveAttribute("playsinline");
     expect((video as HTMLVideoElement).muted).toBe(true);
-    expect(within(cards[1]).getByText(/Attempts/)).toHaveTextContent("Attempts 1");
+    expect(within(cards[1]).getByText(/Drafts rendered/)).toHaveTextContent("Drafts rendered 1");
+    expect(within(cards[0]).getByText(/Full-quality renders/)).toHaveTextContent(
+      "Full-quality renders 1",
+    );
+    expect(within(cards[1]).getByText(/^Model/)).toHaveTextContent("Model wan-3.0");
 
     expect(within(cards[0]).getByText("Ready for review")).toBeInTheDocument();
     expect(within(cards[2]).getByText("Waiting to render")).toBeInTheDocument();
@@ -194,18 +298,54 @@ describe("DraftsScreen", () => {
     );
   });
 
-  it("paused run shows needed credits and raise form", () => {
+  it("paused run shows needed credits and raise form", async () => {
+    const user = userEvent.setup();
     renderStep("drafts", <DraftsScreen />, pausedRun());
-    const notice = screen.getByRole("region", { name: "Paused at the budget cap" });
+    const notice = screen.getByRole("region", { name: "Paused at the budget cap during drafts" });
 
     expect(within(notice).getByText(/needs/)).toHaveTextContent(
       "The next render needs 192 credits; 12 remain in the 300 budget.",
     );
-    // Prefilled with a budget that covers the need: 300 + 192 − 12.
-    expect(within(notice).getByLabelText("New budget")).toHaveValue(480);
+    // Two explicit choices, worked out by the backend; covering the rest is the default.
+    const rest = within(notice).getByRole("radio", { name: /Cover the rest of the plan: 1,872/ });
+    const next = within(notice).getByRole("radio", { name: /Cover the next render: 480/ });
+    expect(rest).toBeChecked();
+    expect(within(notice).getByText(/may pause again/)).toBeInTheDocument();
+    expect(
+      within(notice).getByRole("button", { name: "Raise budget to 1,872 and continue" }),
+    ).toBeEnabled();
+
+    await user.click(next);
     expect(
       within(notice).getByRole("button", { name: "Raise budget to 480 and continue" }),
     ).toBeEnabled();
+  });
+
+  it("recomputes the raise choices when the pause changes", () => {
+    const context = renderStep("drafts", <DraftsScreen />, pausedRun());
+    context.showRun(
+      pausedRun({
+        budget: 1872,
+        pause: {
+          needed: 720,
+          reason: "Next render needs 720 credits but only 0 remain in the budget.",
+          stage: "drafts",
+          to_finish: 720,
+          cover_next_budget: 2592,
+          cover_rest_budget: 2592,
+        },
+      }),
+    );
+    // One choice when both cover the same; the button follows the new pause.
+    expect(screen.getByRole("button", { name: "Raise budget to 2,592 and continue" })).toBeEnabled();
+    expect(screen.queryByRole("radio", { name: /Cover the next render/ })).not.toBeInTheDocument();
+  });
+
+  it("while paused, shot actions wait and say why", () => {
+    renderStep("drafts", <DraftsScreen />, pausedRun());
+    expect(screen.queryByRole("button", { name: /^(Approve|Regenerate)/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: RENDER_FULL })).not.toBeInTheDocument();
+    expect(screen.getAllByText(/once the budget is raised/).length).toBeGreaterThan(0);
   });
 
   it("raise budget calls API with confirm true", async () => {
@@ -214,7 +354,8 @@ describe("DraftsScreen", () => {
     const user = userEvent.setup();
     const context = renderStep("drafts", <DraftsScreen />, run);
 
-    const input = screen.getByLabelText("New budget");
+    await user.click(screen.getByRole("radio", { name: "Another amount" }));
+    const input = screen.getByLabelText("Other budget");
     await user.clear(input);
     await user.type(input, "2500");
     await user.click(screen.getByRole("button", { name: "Raise budget to 2,500 and continue" }));
@@ -230,7 +371,8 @@ describe("DraftsScreen", () => {
     const user = userEvent.setup();
     renderStep("drafts", <DraftsScreen />, pausedRun());
 
-    const input = screen.getByLabelText("New budget");
+    await user.click(screen.getByRole("radio", { name: "Another amount" }));
+    const input = screen.getByLabelText("Other budget");
     await user.clear(input);
     await user.type(input, "200");
     await user.click(screen.getByRole("button", { name: "Raise budget to 200 and continue" }));
@@ -246,8 +388,8 @@ describe("DraftsScreen", () => {
     const user = userEvent.setup();
     renderStep("drafts", <DraftsScreen />, pausedRun());
 
-    const input = screen.getByLabelText("New budget");
-    await user.clear(input);
+    await user.click(screen.getByRole("radio", { name: "Another amount" }));
+    await user.clear(screen.getByLabelText("Other budget"));
     await user.click(screen.getByRole("button", { name: /^Raise budget/ }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -275,13 +417,17 @@ describe("DraftsScreen", () => {
         pause: {
           needed: null,
           reason: "The provider charged more than it quoted, so spending is frozen for this run.",
+          stage: "drafts",
+          to_finish: null,
+          cover_next_budget: null,
+          cover_rest_budget: null,
         },
       }),
     );
     expect(
       screen.getByText("The provider charged more than it quoted, so spending is frozen for this run."),
     ).toBeInTheDocument();
-    expect(screen.queryByLabelText("New budget")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Start a new run" })).toHaveAttribute("href", "/");
   });
 
@@ -292,7 +438,8 @@ describe("DraftsScreen", () => {
       draftsRun(["APPROVED", "APPROVED", "APPROVED"], { status: "FAILED" }),
     );
     expect(screen.getByRole("heading", { name: "This run failed" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: RENDER_FULL })).toBeDisabled();
+    // Nothing more can be spent, so no priced button is left standing.
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("before approval it points back to the plan", async () => {

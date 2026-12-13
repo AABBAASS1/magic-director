@@ -331,3 +331,10 @@
     transition: none;
   }
 }
+
+/* After the run: the saving as one subtraction, right under the figures it uses. */
+.tally__check {
+  font-size: var(--text-14);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

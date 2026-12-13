@@ -37,11 +37,72 @@
 }
 
 .final__next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
   margin-top: var(--space-8);
+  font-size: var(--text-14);
+  font-weight: 600;
 }
 
 .final__next .button {
   text-decoration: none;
+}
+
+/* ---- the money story: one sentence and one subtraction ---- */
+
+.money {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin-top: var(--space-16);
+  padding-top: var(--space-16);
+  border-top: var(--rule);
+  max-width: 60ch;
+}
+
+.money__title {
+  font-size: var(--text-16);
+  font-weight: 700;
+}
+
+.money__sentence {
+  font-size: var(--text-14);
+  line-height: var(--leading-snug);
+}
+
+.money__check {
+  font-size: var(--text-16);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.final__reserved {
+  font-size: var(--text-14);
+  color: var(--color-ink-muted);
+}
+
+.final__shots {
+  display: flex;
+  flex-direction: column;
+  max-width: 34rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-14);
+}
+
+.final__shot {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-16);
+  padding: var(--space-8) 0;
+  border-bottom: var(--rule);
+}
+
+.final__shot-name {
+  font-weight: 700;
 }
 
 /* ---- progress while full quality renders: a blue bar, blue being full quality ---- */

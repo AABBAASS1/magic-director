@@ -9,7 +9,7 @@ export const DRAFTS_CAUGHT_ACTUAL_FORMULA =
 export const BASELINE_FORMULA = "baseline = Σ full-quality cost × (1 + 0.50) = 1,944";
 
 export function makeTally(overrides: Partial<Tally> = {}): Tally {
-  return {
+  const tally: Tally = {
     predicted: 1872,
     spent: 0,
     reserved: 0,
@@ -30,8 +30,19 @@ export function makeTally(overrides: Partial<Tally> = {}): Tally {
     reroll_rate: 0.5,
     reroll_source: "assumption",
     overrun: 0,
+    forecast_left: 0,
+    closed: false,
+    baseline_actual: null,
+    baseline_actual_formula: null,
     ...overrides,
   };
+  // Like the backend: the forecast not yet spent or reserved, none once the run is closed.
+  if (overrides.forecast_left === undefined) {
+    tally.forecast_left = tally.closed
+      ? 0
+      : Math.max(0, tally.predicted - tally.spent - tally.reserved);
+  }
+  return tally;
 }
 
 export const SKIP_DRAFT_REASON =
@@ -52,6 +63,7 @@ export function makeForecast(overrides: Partial<Forecast> = {}): Forecast {
     reroll_rate: 0.5,
     reroll_source: "assumption",
     final_resolution: "1080p",
+    finalize_cost: 720,
     shots: [
       { index: 0, draft: 0, final: 288, policy: "direct", reason: SKIP_DRAFT_REASON },
       { index: 1, draft: 192, final: 720, policy: "draft", reason: DRAFT_FIRST_REASON },
@@ -78,6 +90,7 @@ function makeShot(index: number, overrides: Partial<ShotOut>): ShotOut {
     draft_attempts: 0,
     draft_url: null,
     final_url: null,
+    spent: 0,
     ...overrides,
   };
 }
@@ -86,7 +99,7 @@ function makeShot(index: number, overrides: Partial<ShotOut>): ShotOut {
 export function makeShots(): ShotOut[] {
   return [
     makeShot(0, {
-      description: `Hook: ${IDEA}`,
+      description: "Hook: a close-up that stops the scroll",
       prompt: `Attention-grabbing opening shot for: ${IDEA}`,
       model_reason: "Cheap model is enough for a simple hook",
     }),
@@ -99,7 +112,7 @@ export function makeShots(): ShotOut[] {
       policy_reason: DRAFT_FIRST_REASON,
     }),
     makeShot(2, {
-      description: `Payoff: ${IDEA}`,
+      description: "Payoff: the result, then a call to action",
       prompt: `Closing shot with a clear call to action for: ${IDEA}`,
       model_reason: "Cheap model is enough for a simple closing shot",
     }),

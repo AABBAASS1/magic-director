@@ -23,11 +23,16 @@ export interface MeterSegments {
   overCap: number;
 }
 
-/** The only tally figures the meter draws. The Idea screen passes zeros (no run yet). */
-export type MeterFigures = Pick<Tally, "predicted" | "spent" | "reserved">;
+/**
+ * The only tally figures the meter draws. The Idea screen passes zeros (no run yet).
+ * forecast_left comes from the backend: it is 0 once a run is closed, because what a
+ * finished run did not spend never will be. closed only changes the words.
+ */
+export type MeterFigures = Pick<Tally, "spent" | "reserved" | "forecast_left"> &
+  Partial<Pick<Tally, "closed">>;
 
 export function meterSegments(tally: MeterFigures, budget: number): MeterSegments {
-  const forecastTotal = Math.max(0, tally.predicted - tally.spent - tally.reserved);
+  const forecastTotal = Math.max(0, tally.forecast_left);
   const claimed = tally.spent + tally.reserved + forecastTotal;
 
   let room = Math.max(0, budget);
@@ -58,7 +63,19 @@ export function meterDescription(
   segments: MeterSegments,
   budget: number,
   spentPastCap = false,
+  closed = false,
 ): string {
+  if (closed) {
+    // A finished run has no forecast left: what is not spent is simply left over.
+    const parts = [
+      `${formatCredits(segments.spent)} spent`,
+      `${formatCredits(segments.reserved)} reserved`,
+      `${formatCredits(segments.headroom)} left in budget`,
+      `cap ${formatCredits(budget)}`,
+    ];
+    if (segments.overCap > 0) parts.push(`${formatCredits(segments.overCap)} over the cap`);
+    return `Budget meter: ${parts.join(", ")}`;
+  }
   const parts = [
     spentPastCap
       ? `${formatCredits(segments.spent)} spent under the cap`

@@ -1,37 +1,68 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import type { RunOut } from "../api/types";
 import { makeForecast, makeRun, makeShots, makeTally } from "../test/fixtures";
 import { renderStep } from "../test/renderStep";
 import { ExportScreen } from "./ExportScreen";
 
+const RUN_ID = "3f2a9c41-7d0e-4b8a-9c11-000000000000";
+
+/** The demo run after regenerating shot 2 once: spent 1,680, saved 336 actual. */
+function finishedRun(): RunOut {
+  const shots = makeShots().map((shot) => ({ ...shot, status: "FINAL_READY" as const }));
+  shots[0] = { ...shots[0], draft_attempts: 1, spent: 288 };
+  shots[1] = { ...shots[1], draft_attempts: 2, spent: 192 * 2 + 720 };
+  shots[2] = { ...shots[2], draft_attempts: 1, spent: 288 };
+  return makeRun({
+    id: RUN_ID,
+    status: "FINAL_READY",
+    forecast: makeForecast(),
+    shots,
+    video_url: `/api/runs/${RUN_ID}/video`,
+    tally: makeTally({
+      spent: 1680,
+      remaining: 820,
+      saved: 336,
+      basis: "actual",
+      closed: true,
+      baseline_actual: 2016,
+      baseline_actual_formula: "f",
+    }),
+  });
+}
+
 describe("ExportScreen", () => {
-  it("offers only Download MP4, with the file name and a one-line receipt", () => {
-    renderStep(
-      "export",
-      <ExportScreen />,
-      makeRun({
-        id: "3f2a9c41-7d0e-4b8a-9c11-000000000000",
-        status: "FINAL_READY",
-        forecast: makeForecast(),
-        shots: makeShots(),
-        video_url: "/api/runs/3f2a9c41-7d0e-4b8a-9c11-000000000000/video",
-        tally: makeTally({ spent: 1680, remaining: 820, saved: 336, basis: "actual" }),
-      }),
-    );
+  it("offers Download MP4 again, with the file name", () => {
+    renderStep("export", <ExportScreen />, finishedRun());
 
     const download = screen.getByRole("link", { name: "Download MP4" });
-    expect(download).toHaveAttribute(
-      "href",
-      "/api/runs/3f2a9c41-7d0e-4b8a-9c11-000000000000/video",
-    );
+    expect(download).toHaveAttribute("href", `/api/runs/${RUN_ID}/video`);
     expect(download).toHaveAttribute("download", "imagine-engine-3f2a9c41.mp4");
     expect(screen.getByText("imagine-engine-3f2a9c41.mp4")).toBeInTheDocument();
-    expect(screen.getByText(/^Spent/)).toHaveTextContent(
-      "Spent 1,680 of 1,872 predicted credits. Saved 336 (actual).",
-    );
     // Phase 1 has one export; no disabled placeholders for the others.
-    expect(screen.getAllByRole("link")).toHaveLength(1);
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("itemises the run: per-shot spend, draft decisions, actual against forecast", () => {
+    renderStep("export", <ExportScreen />, finishedRun());
+    const receipt = screen.getByRole("table", { name: "Credits by shot" });
+    const rows = within(receipt).getAllByRole("row");
+
+    expect(rows[1]).toHaveTextContent("Shot 1Full quality, draft skipped1 full-quality render288");
+    expect(rows[2]).toHaveTextContent("Shot 2Draft first2 drafts, 1 full-quality render1,104");
+    expect(rows[3]).toHaveTextContent("Shot 3Full quality, draft skipped1 full-quality render288");
+    expect(within(receipt).getByRole("row", { name: /Spent/ })).toHaveTextContent("1,680");
+    expect(within(receipt).getByRole("row", { name: /Forecast at approval/ })).toHaveTextContent(
+      "1,872",
+    );
+    expect(screen.getByText(/baseline \(actual\) −/)).toHaveTextContent(
+      "2,016 baseline (actual) − 1,680 spent = 336 saved",
+    );
+  });
+
+  it("ends with a way to start a new run", () => {
+    renderStep("export", <ExportScreen />, finishedRun());
+    expect(screen.getByRole("link", { name: "Start a new run" })).toHaveAttribute("href", "/");
   });
 
   it("before the final video exists it says so and links to where the run is", () => {

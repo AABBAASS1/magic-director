@@ -19,6 +19,9 @@ const raiseBudgetMock = vi.mocked(raiseBudget);
 const ACTUAL_FORMULA =
   "drafts caught = Σ re-rolls × (full − draft) − Σ draft, over drafted shots = 528 − 192 = 336";
 
+const BASELINE_ACTUAL_FORMULA =
+  "baseline (actual) = Σ full-quality cost × review renders = 288 × 1 + 720 × 2 + 288 × 1 = 2,016";
+
 function shotsWith(status: ShotStatus): ShotOut[] {
   return makeShots().map((shot) => ({ ...shot, status }));
 }
@@ -35,6 +38,9 @@ function finishedRun(): RunOut {
       remaining: 820,
       saved: 336,
       basis: "actual",
+      closed: true,
+      baseline_actual: 2016,
+      baseline_actual_formula: BASELINE_ACTUAL_FORMULA,
       savings: [
         {
           source: "drafts_caught",
@@ -82,10 +88,54 @@ describe("FinalScreen", () => {
     expect(saved).toHaveTextContent("actual");
     expect(saved).toHaveTextContent("336");
     expect(within(tally).getByText(ACTUAL_FORMULA)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Continue to export" })).toHaveAttribute(
+    // The download lives here, where the video is; Export is the itemised receipt.
+    expect(screen.getByRole("link", { name: "Download MP4" })).toHaveAttribute(
+      "href",
+      "/api/runs/run-1/video",
+    );
+    expect(screen.getByRole("link", { name: "See the receipt" })).toHaveAttribute(
       "href",
       "/runs/run-1/export",
     );
+  });
+
+  it("tells the money story in one plain sentence and one checkable subtraction", () => {
+    const run = finishedRun();
+    run.shots[1] = { ...run.shots[1], draft_attempts: 2 };
+    renderStep("final", <FinalScreen />, run);
+    const main = screen.getByRole("region", { name: "What this run cost" });
+
+    expect(within(main).getByText(/Without drafts/)).toHaveTextContent(
+      "Without drafts, every render would have been full quality: 2,016 credits. " +
+        "1 re-roll was caught at draft price, so this run cost 1,680, 336 less.",
+    );
+    expect(within(main).getByText(/baseline \(actual\) −/)).toHaveTextContent(
+      "2,016 baseline (actual) − 1,680 spent = 336 saved",
+    );
+  });
+
+  it("says plainly when drafting cost more than it saved", () => {
+    const run = finishedRun();
+    run.tally = makeTally({
+      spent: 1488,
+      saved: -192,
+      basis: "actual",
+      closed: true,
+      baseline_actual: 1296,
+      baseline_actual_formula: "f",
+    });
+    renderStep("final", <FinalScreen />, run);
+    expect(screen.getByText(/Without drafts/)).toHaveTextContent(
+      "Without drafts, every render would have been full quality: 1,296 credits. " +
+        "No draft needed a re-roll, so drafting caught nothing: this run cost 1,488, 192 more.",
+    );
+  });
+
+  it("a finished run whose video link is missing says what to do", () => {
+    const run = { ...finishedRun(), video_url: null };
+    renderStep("final", <FinalScreen />, run);
+    expect(screen.getByText(/did not send the video's link/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
   it("shows progress while full quality renders", () => {
@@ -100,7 +150,13 @@ describe("FinalScreen", () => {
     const progress = screen.getByRole("progressbar", { name: "Full-quality shots ready" });
     expect(progress).toHaveAttribute("value", "2");
     expect(progress).toHaveAttribute("max", "3");
-    expect(screen.getByText("2 of 3 shots ready at full quality")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("2 of 3 shots ready at full quality");
+    // Each shot says where it is; the drafted one is the render in progress.
+    const list = screen.getByRole("list", { name: "Shots" });
+    expect(within(list).getAllByRole("listitem")[1]).toHaveTextContent(
+      "Shot 2Rendering full quality",
+    );
+    expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("Shot 1Full quality ready");
     expect(screen.queryByLabelText("Final video")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Continue to export" })).not.toBeInTheDocument();
   });
@@ -137,16 +193,56 @@ describe("FinalScreen", () => {
       forecast: makeForecast(),
       shots: shotsWith("APPROVED"),
       tally: makeTally({ spent: 1440, remaining: 60 }),
-      pause: { needed: 720, reason: "Next render needs 720 credits but only 60 remain." },
+      pause: {
+        needed: 720,
+        reason: "Next render needs 720 credits but only 60 remain.",
+        stage: "full_quality",
+        to_finish: 720,
+        cover_next_budget: 2160,
+        cover_rest_budget: 2160,
+      },
     });
     raiseBudgetMock.mockResolvedValueOnce({ ...run, status: "FINALIZING", pause: null });
     const user = userEvent.setup();
     const context = renderStep("final", <FinalScreen />, run);
 
+    expect(
+      screen.getByRole("region", { name: "Paused at the budget cap during full quality" }),
+    ).toBeInTheDocument();
     await user.click(
       screen.getByRole("button", { name: "Raise budget to 2,160 and continue" }),
     );
     expect(raiseBudgetMock).toHaveBeenCalledWith("run-1", 2160, true);
     expect(context.refresh).toHaveBeenCalled();
+  });
+
+  it("a pause during drafts is named as such and points to Drafts", () => {
+    renderStep(
+      "final",
+      <FinalScreen />,
+      makeRun({
+        status: "PAUSED_BUDGET",
+        budget: 300,
+        forecast: makeForecast(),
+        shots: shotsWith("PENDING"),
+        tally: makeTally({ spent: 288, remaining: 12 }),
+        pause: {
+          needed: 192,
+          reason: "Next render needs 192 credits but only 12 remain in the budget.",
+          stage: "drafts",
+          to_finish: 1584,
+          cover_next_budget: 480,
+          cover_rest_budget: 1872,
+        },
+      }),
+    );
+    expect(
+      screen.getByRole("region", { name: "Paused at the budget cap during drafts" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Full quality has not started/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to Drafts" })).toHaveAttribute(
+      "href",
+      "/runs/run-1/drafts",
+    );
   });
 });

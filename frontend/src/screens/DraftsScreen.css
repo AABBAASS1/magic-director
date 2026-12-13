@@ -13,15 +13,15 @@
   overflow-wrap: anywhere;
 }
 
+/* Flat, like the pause notice: a red rule, not a card inside the work panel. */
 .drafts__failed {
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
   max-width: 68ch;
-  padding: var(--space-16);
-  background: var(--color-cap-tint);
-  border: 1px solid var(--color-cap);
-  border-radius: var(--radius);
+  padding: var(--space-16) 0;
+  border-top: 2px solid var(--color-cap);
+  border-bottom: var(--rule);
   font-size: var(--text-14);
 }
 
@@ -41,6 +41,40 @@
   padding: var(--space-16) 0;
   border-top: 1px solid var(--color-ink);
   border-bottom: var(--rule);
+}
+
+.finalize__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+/* The price inside the blue button: a white-ruled blue key, full quality's colour. */
+.finalize__price {
+  display: inline-flex;
+  align-items: center;
+  margin-left: var(--space-8);
+  font-weight: 700;
+}
+
+.finalize__price .swatch {
+  outline-color: var(--color-on-ink);
+}
+
+/* Narrow screens: the decision stays in reach under the top bar while shots scroll. */
+@media (max-width: 900px) {
+  .finalize {
+    position: sticky;
+    top: var(--topbar-height);
+    z-index: 5;
+    padding: var(--space-8) 0;
+    background: var(--color-panel);
+  }
+
+  .finalize__actions,
+  .finalize__actions .button {
+    flex: 1 1 100%;
+  }
 }
 
 .finalize__progress {
@@ -204,6 +238,29 @@
   color: var(--color-ink-muted);
 }
 
+.take__value {
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.take__next {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  font-size: var(--text-12);
+  font-weight: 600;
+}
+
+.take__next .swatch {
+  margin-right: var(--space-4);
+}
+
+.take__hint {
+  font-size: var(--text-12);
+  line-height: var(--leading-snug);
+  color: var(--color-ink-muted);
+}
+
 .take__failed {
   font-size: var(--text-14);
   line-height: var(--leading-snug);
@@ -212,15 +269,14 @@
 
 /* Actions sit at the card's foot so the three rows of buttons line up. */
 .take__actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
   gap: var(--space-8);
   margin-top: auto;
   padding-top: var(--space-4);
 }
 
 .take__actions .button {
-  flex: 1 1 auto;
   padding: 0 var(--space-12);
 }
 

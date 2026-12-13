@@ -1,19 +1,16 @@
 import { type FormEvent, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { raiseBudget } from "../api/client";
-import type { RunOut } from "../api/types";
+import type { PauseOut, RunOut } from "../api/types";
 import { WHOLE_NUMBER, budgetErrorText } from "../lib/errors";
 import { formatCredits } from "../lib/format";
 import "./PauseNotice.css";
 
-/**
- * A suggestion for the new budget that covers the next render: budget + needed − remaining.
- * Display only: the backend decides whether a raise is valid.
- */
-function coveringBudget(run: RunOut, needed: number): number {
-  const remaining = run.tally?.remaining ?? 0;
-  return run.budget + needed - remaining;
-}
+/** The step the pause interrupted, in the words the screens use. */
+const STAGE_NAMES: Record<PauseOut["stage"], string> = {
+  drafts: "drafts",
+  full_quality: "full quality",
+};
 
 /**
  * The run stopped at its hard cap (spec F6). Says what the next render needs and what is
@@ -31,14 +28,19 @@ export function PauseNotice({
   onResumed: (resumed: RunOut) => Promise<void> | void;
 }) {
   const pause = run.pause;
-  const frozen = (run.tally?.overrun ?? 0) > 0 || pause?.needed == null;
+  const frozen =
+    (run.tally?.overrun ?? 0) > 0 ||
+    pause?.needed == null ||
+    pause.cover_next_budget == null ||
+    pause.cover_rest_budget == null;
+  const stage = pause ? ` during ${STAGE_NAMES[pause.stage]}` : "";
 
   return (
     <section className="pause" aria-labelledby="pause-title">
       <h2 id="pause-title" className="pause__title">
-        Paused at the budget cap
+        Paused at the budget cap{stage}
       </h2>
-      {frozen ? (
+      {frozen || !pause ? (
         <>
           <p>{pause?.reason || "Spending on this run is frozen."}</p>
           <p>
@@ -46,29 +48,50 @@ export function PauseNotice({
           </p>
         </>
       ) : (
-        <RaiseForm run={run} needed={pause.needed ?? 0} onResumed={onResumed} />
+        // A new pause (other amounts) starts a fresh form, so its choices are never stale.
+        <RaiseForm
+          key={`${run.budget}-${pause.cover_next_budget}-${pause.cover_rest_budget}`}
+          run={run}
+          needed={pause.needed ?? 0}
+          coverNext={pause.cover_next_budget ?? 0}
+          coverRest={pause.cover_rest_budget ?? 0}
+          onResumed={onResumed}
+        />
       )}
     </section>
   );
 }
 
+type Choice = "rest" | "next" | "other";
+
 function RaiseForm({
   run,
   needed,
+  coverNext,
+  coverRest,
   onResumed,
 }: {
   run: RunOut;
   needed: number;
+  /** Budget that covers only the next render (backend: spent + reserved + needed). */
+  coverNext: number;
+  /** Budget that covers the rest of the plan as forecast (backend). */
+  coverRest: number;
   onResumed: (resumed: RunOut) => Promise<void> | void;
 }) {
-  const [text, setText] = useState(String(coveringBudget(run, needed)));
+  // Covering the rest is the default: covering only the next render tends to pause again.
+  const [choice, setChoice] = useState<Choice>("rest");
+  const [other, setOther] = useState(String(coverRest));
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   // State lands on the next render; the ref blocks a second press before that.
   const sent = useRef(false);
 
-  const typed = Number(text);
-  const valid = text.trim() !== "" && Number.isInteger(typed);
+  const twoChoices = coverRest !== coverNext;
+  const typed = Number(other);
+  const otherValid = other.trim() !== "" && Number.isInteger(typed);
+  const amount = choice === "rest" ? coverRest : choice === "next" ? coverNext : typed;
+  const valid = choice !== "other" || otherValid;
   const remaining = run.tally?.remaining ?? 0;
 
   async function submit(event: FormEvent) {
@@ -83,7 +106,7 @@ function RaiseForm({
     setError(null);
     try {
       // confirm: true is the explicit consent the backend requires for a mid-run raise.
-      const resumed = await raiseBudget(run.id, typed, true);
+      const resumed = await raiseBudget(run.id, amount, true);
       await onResumed(resumed);
     } catch (caught) {
       setError(budgetErrorText(caught, "Not raised:"));
@@ -93,8 +116,13 @@ function RaiseForm({
     }
   }
 
+  function pick(next: Choice) {
+    setChoice(next);
+    setError(null);
+  }
+
   const label = valid
-    ? `Raise budget to ${formatCredits(typed)} and continue`
+    ? `Raise budget to ${formatCredits(amount)} and continue`
     : "Raise budget and continue";
 
   return (
@@ -104,28 +132,71 @@ function RaiseForm({
         <span className="num">{formatCredits(remaining)}</span> remain in the{" "}
         <span className="num">{formatCredits(run.budget)}</span> budget.
       </p>
-      <div className="pause__row">
-        <div className="field pause__field">
-          <label className="field__label" htmlFor="raise-budget">
-            New budget
-          </label>
+      <fieldset className="pause__choices" disabled={sending}>
+        <legend className="field__label">New budget</legend>
+        <label className="pause__choice">
           <input
-            id="raise-budget"
-            className="input"
-            type="number"
-            inputMode="numeric"
-            min={run.budget + 1}
-            step={1}
-            value={text}
-            disabled={sending}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? "raise-hint raise-error" : "raise-hint"}
-            onChange={(event) => {
-              setText(event.target.value);
-              setError(null);
-            }}
+            type="radio"
+            name="raise-choice"
+            checked={choice === "rest"}
+            onChange={() => pick("rest")}
           />
-        </div>
+          <span>
+            Cover the rest of the plan: <span className="num">{formatCredits(coverRest)}</span>
+            <span className="pause__choice-hint">
+              The forecast's remaining credits, so the run should not stop again.
+            </span>
+          </span>
+        </label>
+        {twoChoices && (
+          <label className="pause__choice">
+            <input
+              type="radio"
+              name="raise-choice"
+              checked={choice === "next"}
+              onChange={() => pick("next")}
+            />
+            <span>
+              Cover the next render: <span className="num">{formatCredits(coverNext)}</span>
+              <span className="pause__choice-hint">
+                The smaller raise. The run may pause again at a later render.
+              </span>
+            </span>
+          </label>
+        )}
+        <label className="pause__choice">
+          <input
+            type="radio"
+            name="raise-choice"
+            checked={choice === "other"}
+            onChange={() => pick("other")}
+          />
+          <span>Another amount</span>
+        </label>
+        {choice === "other" && (
+          <div className="field pause__field">
+            <label className="field__label" htmlFor="raise-budget">
+              Other budget
+            </label>
+            <input
+              id="raise-budget"
+              className="input"
+              type="number"
+              inputMode="numeric"
+              min={run.budget + 1}
+              step={1}
+              value={other}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? "raise-hint raise-error" : "raise-hint"}
+              onChange={(event) => {
+                setOther(event.target.value);
+                setError(null);
+              }}
+            />
+          </div>
+        )}
+      </fieldset>
+      <div className="pause__row">
         <button
           type="submit"
           className="button button--primary"
@@ -136,8 +207,7 @@ function RaiseForm({
         </button>
       </div>
       <p className="field__hint" id="raise-hint">
-        Credits. Prefilled to cover the next render. Rendering resumes at once and still
-        stops at the new cap.
+        Credits. Rendering resumes at once and still stops at the new cap.
       </p>
       {error && (
         <p className="field__error" id="raise-error" role="alert">

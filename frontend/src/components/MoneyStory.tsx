@@ -1,0 +1,34 @@
+import type { ShotOut, Tally } from "../api/types";
+import { formatCredits } from "../lib/format";
+import { moneySentence } from "../lib/moneyStory";
+
+/**
+ * "2,016 baseline (actual) − 1,680 spent = 336 saved": the after-run saving as one
+ * subtraction anyone can redo. All three numbers come from the backend's tally; the
+ * backend guarantees baseline_actual − spent = saved, so nothing is computed here.
+ */
+export function BaselineCheck({ tally, className }: { tally: Tally; className?: string }) {
+  if (tally.baseline_actual === null) return null;
+  return (
+    <p className={className ?? "money-check"}>
+      <span className="num">{formatCredits(tally.baseline_actual)}</span> baseline (actual) −{" "}
+      <span className="num">{formatCredits(tally.spent)}</span> spent ={" "}
+      <span className="num">{formatCredits(tally.saved)}</span> saved
+    </p>
+  );
+}
+
+/** The sentence and the subtraction together, as a labelled region of a screen. */
+export function MoneyStory({ tally, shots }: { tally: Tally; shots: ShotOut[] }) {
+  const sentence = moneySentence(tally, shots);
+  if (sentence === null) return null;
+  return (
+    <section className="money" aria-labelledby="money-title">
+      <h2 id="money-title" className="money__title">
+        What this run cost
+      </h2>
+      <p className="money__sentence">{sentence}</p>
+      <BaselineCheck tally={tally} className="money__check" />
+    </section>
+  );
+}

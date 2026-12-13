@@ -22,7 +22,66 @@
   overflow-wrap: anywhere;
 }
 
-.export__receipt {
+/* The receipt: plain table rules, credits right-aligned in tabular figures. */
+.receipt {
+  width: 100%;
+  max-width: 48rem;
+  border-collapse: collapse;
+  font-size: var(--text-14);
+}
+
+.receipt th,
+.receipt td {
+  padding: var(--space-8) var(--space-12) var(--space-8) 0;
+  text-align: left;
+  vertical-align: baseline;
+  border-bottom: var(--rule);
+}
+
+.receipt thead th {
+  font-size: var(--text-12);
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+
+.receipt tbody th {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.receipt td .swatch {
+  margin-right: var(--space-8);
+}
+
+.receipt__credits {
+  text-align: right;
+  padding-right: 0;
+  white-space: nowrap;
+}
+
+.receipt th.receipt__credits,
+.receipt td.receipt__credits {
+  text-align: right;
+  padding-right: 0;
+}
+
+.receipt tfoot th {
+  font-weight: 600;
+}
+
+.receipt__total th,
+.receipt__total td {
+  border-top: 1px solid var(--color-ink);
+  font-weight: 700;
+}
+
+.export__check {
   font-size: var(--text-16);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+.export__new {
+  font-size: var(--text-14);
+  font-weight: 600;
 }

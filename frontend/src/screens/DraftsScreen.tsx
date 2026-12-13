@@ -1,7 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { approveShot, finalizeRun, rejectShot } from "../api/client";
-import type { Forecast, RunOut, ShotForecast, ShotOut, ShotStatus } from "../api/types";
+import type { Forecast, RunOut, RunStatus, ShotForecast, ShotOut, ShotStatus } from "../api/types";
 import { PauseNotice } from "../components/PauseNotice";
 import { useRunContext } from "../layout/runContext";
 import { errorText, sentence } from "../lib/errors";
@@ -23,16 +23,9 @@ const SHOT_STATUS_TEXT: Record<ShotStatus, string> = {
 /** Statuses in which a shot is being (or about to be) rendered: its frame shows motion. */
 const RENDERING: ReadonlySet<ShotStatus> = new Set(["DRAFTING", "REJECTED", "FINALIZING"]);
 
-/**
- * What "Render full quality" will cost: the full-quality price of each drafted shot.
- * Shots that skipped the draft were already rendered at full quality, and that render is
- * reused. The prices come from the backend's forecast; this only adds them up.
- */
-function fullQualityCost(forecast: Forecast): number {
-  return forecast.shots
-    .filter((shot) => shot.policy === "draft")
-    .reduce((sum, shot) => sum + shot.final, 0);
-}
+/** Ids that let the screen move focus after an approval (critique F10). */
+const approveButtonId = (index: number) => `approve-shot-${index}`;
+const FINALIZE_BUTTON_ID = "finalize-button";
 
 /**
  * Step 3: review each shot's render, approve it or regenerate it, then render full quality.
@@ -42,8 +35,7 @@ function fullQualityCost(forecast: Forecast): number {
  * this too), and full quality waits until every shot is approved.
  */
 export function DraftsScreen() {
-  const { run, refresh } = useRunContext();
-  const navigate = useNavigate();
+  const { run } = useRunContext();
 
   if (run.status === "PLANNED" || run.status === "COMING_SOON" || !run.forecast) {
     return (
@@ -57,9 +49,39 @@ export function DraftsScreen() {
     );
   }
 
-  const forecast = run.forecast;
+  return <DraftsReview run={run} forecast={run.forecast} />;
+}
+
+/** The review itself, once the run has a forecast and has been approved. */
+function DraftsReview({ run, forecast }: { run: RunOut; forecast: Forecast }) {
+  const { refresh } = useRunContext();
+  const navigate = useNavigate();
   const prices = new Map<number, ShotForecast>(forecast.shots.map((shot) => [shot.index, shot]));
   const reviewable = run.status === "DRAFTS_READY";
+  // Shot actions exist only while drafts are under review; after that they would be dead.
+  const reviewing = run.status === "DRAFTING" || run.status === "DRAFTS_READY";
+
+  // After an approval the pressed button is disabled and would drop focus to the page.
+  // Once the run shows that approval, focus moves to the next shot to review, or to the
+  // Render button when none is left, and the change is announced. Both are DOM work, so
+  // the pending approval and the live region are refs rather than state.
+  const justApproved = useRef<number | null>(null);
+  const announcer = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    const index = justApproved.current;
+    if (index === null) return;
+    const shot = run.shots.find((candidate) => candidate.index === index);
+    if (shot?.status !== "APPROVED") return;
+    justApproved.current = null;
+    const approved = run.shots.filter((candidate) => candidate.status === "APPROVED").length;
+    const after = run.shots.filter((candidate) => candidate.index > index);
+    const before = run.shots.filter((candidate) => candidate.index < index);
+    const next = [...after, ...before].find((candidate) => candidate.status === "DRAFT_READY");
+    document.getElementById(next ? approveButtonId(next.index) : FINALIZE_BUTTON_ID)?.focus();
+    if (announcer.current) {
+      announcer.current.textContent = `Shot ${index + 1} approved. ${approved} of ${run.shots.length} shots approved.`;
+    }
+  }, [run]);
 
   /** After a raise, go where the run resumed: full quality lives on the Final step. */
   async function resumed(next: RunOut) {
@@ -88,16 +110,22 @@ export function DraftsScreen() {
       )}
 
       <FinalizeBar run={run} forecast={forecast} />
+      <p ref={announcer} className="visually-hidden" role="status" aria-live="polite" />
 
       <ol className="takes" aria-label="Shots">
         {run.shots.map((shot) => (
           <li key={shot.id} className="takes__item">
             <ShotCard
               runId={run.id}
+              runStatus={run.status}
               shot={shot}
               price={prices.get(shot.index)}
+              showActions={reviewing}
               actionsEnabled={reviewable}
               onChanged={refresh}
+              onApproved={() => {
+                justApproved.current = shot.index;
+              }}
             />
           </li>
         ))}
@@ -108,6 +136,11 @@ export function DraftsScreen() {
 
 // ---- the decision: render full quality ------------------------------------------------
 
+/**
+ * The run's next step, priced from the backend's forecast (finalize_cost). Before every
+ * shot is approved it says how many are left; once full quality has started, or the run
+ * has ended, it says so and points to Final instead of leaving dead priced buttons.
+ */
 function FinalizeBar({ run, forecast }: { run: RunOut; forecast: Forecast }) {
   const { refresh } = useRunContext();
   const navigate = useNavigate();
@@ -115,33 +148,64 @@ function FinalizeBar({ run, forecast }: { run: RunOut; forecast: Forecast }) {
   const [error, setError] = useState<string | null>(null);
   const sent = useRef(false);
 
+  const finalPath = `/runs/${run.id}/final`;
   const total = run.shots.length;
   const approved = run.shots.filter((shot) => shot.status === "APPROVED").length;
   const ready = run.shots.filter((shot) => shot.status === "DRAFT_READY").length;
+  const unapproved = run.shots.filter((shot) => shot.status !== "APPROVED");
   const allApproved = total > 0 && approved === total;
-  const canFinalize = run.status === "DRAFTS_READY" && allApproved && !sending;
-  const cost = fullQualityCost(forecast);
+  const reviewable = run.status === "DRAFTS_READY";
+  const canFinalize = reviewable && allApproved && !sending;
+  // "Approve the remaining N": only when every shot left is a render waiting for review.
+  const canApproveRest =
+    reviewable &&
+    !sending &&
+    unapproved.length > 0 &&
+    unapproved.every((shot) => shot.status === "DRAFT_READY");
+  const cost = formatCredits(forecast.finalize_cost);
 
+  // The run ended (failed) or stopped at the cap: other notices on the screen say why.
+  if (run.status === "FAILED") return null;
+  if (run.status === "PAUSED_BUDGET") {
+    return (
+      <p className="finalize__moved">
+        Shot review and full quality wait here; they continue once the budget is raised.
+      </p>
+    );
+  }
   if (run.status === "FINALIZING" || run.status === "FINAL_READY") {
     return (
       <p className="finalize__moved">
-        Every shot was approved and full quality has started.{" "}
-        <Link to={`/runs/${run.id}/final`}>Go to Final</Link>
+        {run.status === "FINALIZING"
+          ? "Every shot is approved and full quality is rendering. "
+          : "Full quality is done and the final video is ready. "}
+        <Link to={finalPath}>Go to Final</Link>
       </p>
     );
   }
 
-  async function finalize() {
-    if (!canFinalize || sent.current) return;
+  /** Approve each shot still waiting (one explicit press), then start full quality. */
+  async function startFullQuality(approveFirst: ShotOut[]) {
+    if (sent.current) return;
     sent.current = true;
     setSending(true);
     setError(null);
     try {
+      for (const shot of approveFirst) await approveShot(run.id, shot.id);
+    } catch (caught) {
+      setError(`Not every shot was approved. ${sentence(errorText(caught))}`);
+      await refresh();
+      setSending(false);
+      sent.current = false;
+      return;
+    }
+    try {
       await finalizeRun(run.id);
       await refresh();
-      navigate(`/runs/${run.id}/final`);
+      navigate(finalPath);
     } catch (caught) {
       setError(`Full quality did not start. ${sentence(errorText(caught))}`);
+      if (approveFirst.length > 0) await refresh();
       setSending(false);
       sent.current = false;
     }
@@ -151,24 +215,52 @@ function FinalizeBar({ run, forecast }: { run: RunOut; forecast: Forecast }) {
   if (run.status === "DRAFTING") {
     progress = `Rendering drafts: ${ready + approved} of ${total} shots ready.`;
   } else if (allApproved) {
-    progress = "Every shot is approved. Drafted shots render again at full quality; the others are reused as they are.";
+    progress =
+      "Every shot is approved. Drafted shots render again at full quality; the others are reused as they are.";
   } else {
     progress = `${approved} of ${total} shots approved. Approve every shot to render full quality.`;
   }
 
   return (
     <section className="finalize" aria-label="Full quality">
-      <button
-        type="button"
-        className="button button--primary"
-        disabled={!canFinalize}
-        aria-busy={sending}
-        aria-describedby="finalize-progress"
-        onClick={() => void finalize()}
+      <div className="finalize__actions">
+        <button
+          id={FINALIZE_BUTTON_ID}
+          type="button"
+          className="button button--primary"
+          disabled={!canFinalize}
+          aria-busy={sending}
+          aria-label={`Render full quality, ${cost} credits`}
+          aria-describedby="finalize-progress"
+          onClick={() => void startFullQuality([])}
+        >
+          {sending ? (
+            "Starting full quality…"
+          ) : (
+            <>
+              Render full quality
+              <span className="finalize__price">
+                <span className="swatch swatch--full-quality" />
+                <span className="num">{cost}</span>
+              </span>
+            </>
+          )}
+        </button>
+        {canApproveRest && (
+          <button
+            type="button"
+            className="button"
+            onClick={() => void startFullQuality(unapproved)}
+          >
+            Approve the remaining {unapproved.length} and render full quality, {cost} credits
+          </button>
+        )}
+      </div>
+      <p
+        className="field__hint finalize__progress"
+        id="finalize-progress"
+        aria-live={run.status === "DRAFTING" ? "polite" : "off"}
       >
-        {sending ? "Starting full quality…" : `Render full quality, ${formatCredits(cost)} credits`}
-      </button>
-      <p className="field__hint finalize__progress" id="finalize-progress">
         {progress}
       </p>
       {error && (
@@ -184,16 +276,23 @@ function FinalizeBar({ run, forecast }: { run: RunOut; forecast: Forecast }) {
 
 function ShotCard({
   runId,
+  runStatus,
   shot,
   price,
+  showActions,
   actionsEnabled,
   onChanged,
+  onApproved,
 }: {
   runId: string;
+  runStatus: RunStatus;
   shot: ShotOut;
   price: ShotForecast | undefined;
+  /** False once review is over (or paused): then the card is read-only. */
+  showActions: boolean;
   actionsEnabled: boolean;
   onChanged: () => Promise<void>;
+  onApproved: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -210,6 +309,8 @@ function ShotCard({
   const canRegenerate =
     actionsEnabled && !busy && (shot.status === "DRAFT_READY" || shot.status === "FAILED");
   const isApproved = shot.status === "APPROVED";
+  // A ready shot during a draft render: say why its buttons wait (critique F9).
+  const waitsForOthers = runStatus === "DRAFTING" && shot.status === "DRAFT_READY";
 
   async function act(action: "approve" | "regenerate") {
     if (sent.current) return;
@@ -217,8 +318,12 @@ function ShotCard({
     setBusy(true);
     setError(null);
     try {
-      if (action === "approve") await approveShot(runId, shot.id);
-      else await rejectShot(runId, shot.id);
+      if (action === "approve") {
+        await approveShot(runId, shot.id);
+        onApproved();
+      } else {
+        await rejectShot(runId, shot.id);
+      }
       await onChanged();
     } catch (caught) {
       const what = action === "approve" ? "Not approved." : "Not regenerated.";
@@ -270,44 +375,65 @@ function ShotCard({
 
       <p className="take__description">{shot.description}</p>
       <p className="take__meta">
-        <span>{shot.model}</span>
         <span>
-          Attempts <span className="num">{shot.draft_attempts}</span>
+          Model <span className="take__value">{shot.model}</span>
+        </span>
+        <span>
+          {drafted ? "Drafts rendered" : "Full-quality renders"}{" "}
+          <span className="num take__value">{shot.draft_attempts}</span>
         </span>
       </p>
+      {drafted && price ? (
+        <p className="take__next">
+          <span className="swatch swatch--full-quality" />
+          Full quality next <span className="num">{formatCredits(price.final)}</span>
+        </p>
+      ) : (
+        <p className="take__hint">
+          Draft skipped, so Regenerate renders it again at full quality.
+        </p>
+      )}
 
       {shot.status === "FAILED" && (
         <p className="take__failed">
           This render failed, so there is nothing to review. Regenerate to try it again.
         </p>
       )}
+      {showActions && waitsForOthers && (
+        <p className="take__hint">
+          You can approve or regenerate it once every shot has finished rendering.
+        </p>
+      )}
 
-      <div className="take__actions">
-        <button
-          type="button"
-          className="button"
-          disabled={!canApprove}
-          aria-label={isApproved ? `Shot ${number} approved` : `Approve shot ${number}`}
-          onClick={() => void act("approve")}
-        >
-          {isApproved ? "Approved" : "Approve"}
-        </button>
-        <button
-          type="button"
-          className="button"
-          disabled={!canRegenerate}
-          aria-label={regenerateLabel}
-          onClick={() => void act("regenerate")}
-        >
-          Regenerate
-          {regenerateCost !== null && (
-            <span className="take__price">
-              <span className="swatch swatch--reroll" />
-              <span className="num">{formatCredits(regenerateCost)}</span>
-            </span>
-          )}
-        </button>
-      </div>
+      {showActions && (
+        <div className="take__actions">
+          <button
+            id={approveButtonId(shot.index)}
+            type="button"
+            className="button"
+            disabled={!canApprove}
+            aria-label={isApproved ? `Shot ${number} approved` : `Approve shot ${number}`}
+            onClick={() => void act("approve")}
+          >
+            {isApproved ? "Approved" : "Approve"}
+          </button>
+          <button
+            type="button"
+            className="button"
+            disabled={!canRegenerate}
+            aria-label={regenerateLabel}
+            onClick={() => void act("regenerate")}
+          >
+            Regenerate
+            {regenerateCost !== null && (
+              <span className="take__price">
+                <span className="swatch swatch--reroll" />
+                <span className="num">{formatCredits(regenerateCost)}</span>
+              </span>
+            )}
+          </button>
+        </div>
+      )}
 
       {error && (
         <p className="field__error" role="alert">

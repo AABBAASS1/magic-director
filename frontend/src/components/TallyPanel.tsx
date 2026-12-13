@@ -3,6 +3,7 @@ import type { Basis, SavingsSource, Tally } from "../api/types";
 import { NARROW_QUERY, useMediaQuery } from "../hooks/useMediaQuery";
 import { formatCredits, formatRate } from "../lib/format";
 import { type MeterFigures, meterDescription, meterSegments, shareOfBudget } from "./budgetMeter";
+import { BaselineCheck } from "./MoneyStory";
 import "./TallyPanel.css";
 
 export interface TallyPanelProps {
@@ -52,16 +53,27 @@ export function TallyPanel({ tally, budget, monthlyCredits }: TallyPanelProps) {
       <table className="tally__figures">
         <tbody>
           {/* Each figure names its own basis: a forecast, real charges, or either. */}
-          <FigureRow label="Predicted" basis="estimate" credits={tally.predicted} />
+          <FigureRow
+            label="Predicted"
+            basis={tally.closed ? "forecast at approval" : "estimate"}
+            credits={tally.predicted}
+          />
           <FigureRow label="Spent" basis="actual" credits={tally.spent} />
           <FigureRow label="Saved" basis={tally.basis} credits={tally.saved} />
-          <FigureRow
-            label="Not yet committed"
-            formula="budget − spent − held"
-            credits={tally.remaining}
-          />
+          {tally.closed ? (
+            // Nothing more will be committed on a closed run: this is simply what is left.
+            <FigureRow label="Left in budget" formula="budget − spent" credits={tally.remaining} />
+          ) : (
+            <FigureRow
+              label="Not yet committed"
+              formula="budget − spent − held"
+              credits={tally.remaining}
+            />
+          )}
         </tbody>
       </table>
+
+      <BaselineCheck tally={tally} className="tally__check" />
 
       {showMonthlyShare && (
         <p className="tally__budget">
@@ -113,7 +125,15 @@ export function TallyPanel({ tally, budget, monthlyCredits }: TallyPanelProps) {
               What the run would cost without drafts: every shot at full quality, re-rolls
               included.
             </p>
-            <p className="tally__formula">{tally.baseline_formula}</p>
+            {tally.baseline_actual_formula !== null ? (
+              <>
+                <p className="tally__formula">{tally.baseline_actual_formula}</p>
+                <p className="tally__hint">At approval (estimate), from the assumed re-roll rate:</p>
+                <p className="tally__formula">{tally.baseline_formula}</p>
+              </>
+            ) : (
+              <p className="tally__formula">{tally.baseline_formula}</p>
+            )}
           </section>
 
           <div className="tally__group">
@@ -147,7 +167,8 @@ function FigureRow({
 }: {
   label: string;
   credits: number;
-  basis?: Basis;
+  /** The figure's basis; a closed run's forecast reads "forecast at approval". */
+  basis?: Basis | "forecast at approval";
   formula?: string;
 }) {
   return (
@@ -171,6 +192,7 @@ function FigureRow({
  */
 export function BudgetMeter({ tally, budget }: { tally: MeterFigures; budget: number }) {
   const segments = meterSegments(tally, budget);
+  const closed = tally.closed ?? false;
   // Real spend past the cap is only drawn up to the cap; say so instead of a smaller "Spent".
   const spentPastCap = tally.spent > segments.spent;
   // With no budget at all, everything is over the cap: draw the full spill.
@@ -181,7 +203,7 @@ export function BudgetMeter({ tally, budget }: { tally: MeterFigures; budget: nu
   return (
     <figure className="meter">
       <div className="meter__frame">
-        <div className="meter__track" role="img" aria-label={meterDescription(segments, budget, spentPastCap)}>
+        <div className="meter__track" role="img" aria-label={meterDescription(segments, budget, spentPastCap, closed)}>
           <span
             className="meter__segment meter__segment--spent"
             style={{ width: shareOfBudget(segments.spent, budget) }}
@@ -206,13 +228,17 @@ export function BudgetMeter({ tally, budget }: { tally: MeterFigures; budget: nu
             credits={segments.spent}
           />
           <LegendItem kind="reserved" label="Reserved" credits={segments.reserved} />
-          <LegendItem
-            kind="forecast"
-            label={segments.overCap > 0 ? "Forecast under cap" : "Forecast"}
-            credits={segments.forecastLeft}
-          />
+          {!closed && (
+            <LegendItem
+              kind="forecast"
+              label={segments.overCap > 0 ? "Forecast under cap" : "Forecast"}
+              credits={segments.forecastLeft}
+            />
+          )}
           {segments.overCap > 0 ? (
             <LegendItem kind="over" label="Over cap" credits={segments.overCap} />
+          ) : closed ? (
+            <LegendItem kind="headroom" label="Left in budget" credits={segments.headroom} />
           ) : (
             <LegendItem
               kind="headroom"

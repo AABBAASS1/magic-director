@@ -1,5 +1,7 @@
 import { Link } from "react-router-dom";
+import type { ShotOut } from "../api/types";
 import { videoUrl } from "../api/client";
+import { BaselineCheck } from "../components/MoneyStory";
 import { useRunContext } from "../layout/runContext";
 import { formatCredits } from "../lib/format";
 import { runStepLabel, runStepPath } from "../steps";
@@ -14,9 +16,26 @@ function fileName(runId: string): string {
   return `imagine-engine-${runId.slice(0, 8)}.mp4`;
 }
 
+function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
 /**
- * Step 5: take the video away. Phase 1 offers one export, Download MP4; the other
- * options arrive in Phase 5, so none are shown until they work.
+ * What a shot rendered, in words: a drafted shot's drafts plus its full-quality render;
+ * a shot that skipped the draft only ever rendered at full quality. Counts, not money.
+ */
+function rendersText(shot: ShotOut): string {
+  const full = plural(1, "full-quality render", "full-quality renders");
+  if (shot.policy === "draft") {
+    return `${plural(shot.draft_attempts, "draft", "drafts")}, ${full}`;
+  }
+  return plural(shot.draft_attempts, "full-quality render", "full-quality renders");
+}
+
+/**
+ * Step 5: the receipt and the file. Every credit figure comes from the backend: each
+ * shot's real charges, the tally's spent, and the forecast the run was approved at.
+ * Phase 1 offers one export, Download MP4; the others arrive in Phase 5.
  */
 export function ExportScreen() {
   const { run } = useRunContext();
@@ -45,13 +64,56 @@ export function ExportScreen() {
         </a>
         <p className="export__name">{name}</p>
       </div>
-      {tally && (
-        <p className="export__receipt">
-          Spent <span className="num">{formatCredits(tally.spent)}</span> of{" "}
-          <span className="num">{formatCredits(tally.predicted)}</span> predicted credits. Saved{" "}
-          <span className="num">{formatCredits(tally.saved)}</span> ({tally.basis}).
-        </p>
-      )}
+
+      <table className="receipt" aria-label="Credits by shot">
+        <thead>
+          <tr>
+            <th scope="col">Shot</th>
+            <th scope="col">Draft decision</th>
+            <th scope="col">Renders</th>
+            <th scope="col" className="receipt__credits">
+              Credits
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {run.shots.map((shot) => (
+            <tr key={shot.id}>
+              <th scope="row">Shot {shot.index + 1}</th>
+              <td>
+                <span
+                  className={`swatch swatch--${shot.policy === "draft" ? "drafts" : "full-quality"}`}
+                />
+                {shot.policy === "draft" ? "Draft first" : "Full quality, draft skipped"}
+              </td>
+              <td>{rendersText(shot)}</td>
+              <td className="receipt__credits num">{formatCredits(shot.spent)}</td>
+            </tr>
+          ))}
+        </tbody>
+        {tally && (
+          <tfoot>
+            <tr className="receipt__total">
+              <th scope="row" colSpan={3}>
+                Spent (actual)
+              </th>
+              <td className="receipt__credits num">{formatCredits(tally.spent)}</td>
+            </tr>
+            <tr>
+              <th scope="row" colSpan={3}>
+                Forecast at approval
+              </th>
+              <td className="receipt__credits num">{formatCredits(tally.predicted)}</td>
+            </tr>
+          </tfoot>
+        )}
+      </table>
+
+      {tally && <BaselineCheck tally={tally} className="export__check" />}
+
+      <p className="export__new">
+        <Link to="/">Start a new run</Link>
+      </p>
     </div>
   );
 }

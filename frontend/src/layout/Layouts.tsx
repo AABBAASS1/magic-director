@@ -29,7 +29,7 @@ function RailMessage({ children }: { children: ReactNode }) {
 }
 
 /** No run yet, so nothing is predicted or spent: the meter is all headroom. */
-const NO_RUN = { predicted: 0, spent: 0, reserved: 0 };
+const NO_RUN = { spent: 0, reserved: 0, forecast_left: 0 };
 
 export function IdeaLayout() {
   // Undefined when rendered outside the Shell (tests); then the meter is simply left out.

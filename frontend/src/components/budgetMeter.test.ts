@@ -36,6 +36,15 @@ describe("meterSegments", () => {
   });
 });
 
+describe("meterSegments on a closed run", () => {
+  it("draws no forecast still to spend once the run is finished", () => {
+    // Spent 1,488 of a 1,872 forecast; the other 384 will never be spent.
+    const s = meterSegments(makeTally({ spent: 1488, closed: true }), 2500);
+
+    expect(s).toEqual({ spent: 1488, reserved: 0, forecastLeft: 0, headroom: 1012, overCap: 0 });
+  });
+});
+
 describe("shareOfBudget", () => {
   it("is a plain percentage of the budget", () => {
     expect(shareOfBudget(1872, 2500)).toBe("74.88%");

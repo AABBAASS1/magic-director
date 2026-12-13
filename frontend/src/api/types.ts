@@ -55,6 +55,8 @@ export interface Forecast {
   reroll_source: string;
   final_resolution: string;
   shots: ShotForecast[];
+  /** What "Render full quality" costs: the full price of every drafted shot. */
+  finalize_cost: number;
 }
 
 export interface Tally {
@@ -71,6 +73,13 @@ export interface Tally {
   /** "assumption" or "observed (N runs)". */
   reroll_source: string;
   overrun: number;
+  /** Forecast credits not yet spent or reserved; 0 once the run is closed. */
+  forecast_left: number;
+  /** FINAL_READY or FAILED: nothing more will be spent; the forecast is history. */
+  closed: boolean;
+  /** After the run only: the same outcome priced without drafts. */
+  baseline_actual: number | null;
+  baseline_actual_formula: string | null;
 }
 
 export interface ShotOut {
@@ -88,12 +97,22 @@ export interface ShotOut {
   draft_attempts: number;
   draft_url: string | null;
   final_url: string | null;
+  /** Credits really charged for this shot: drafts, re-rolls and its final. */
+  spent: number;
 }
 
 export interface PauseOut {
   /** null when the pause is a frozen ledger rather than a shortfall. */
   needed: number | null;
   reason: string;
+  /** The step the pause interrupted. */
+  stage: "drafts" | "full_quality";
+  /** Credits still needed to finish the plan from now (null when frozen). */
+  to_finish: number | null;
+  /** The budget that covers only the next render; it may pause again. */
+  cover_next_budget: number | null;
+  /** The budget that covers the rest of the plan as forecast. */
+  cover_rest_budget: number | null;
 }
 
 export interface RunOut {

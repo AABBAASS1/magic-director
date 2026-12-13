@@ -204,4 +204,50 @@ describe("TallyPanel", () => {
     expect(screen.getByText("Spent under cap")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /1,500 spent under the cap/ })).toBeInTheDocument();
   });
+
+  it("a finished run shows what is left in the budget, not a forecast still to come", () => {
+    render(
+      <TallyPanel
+        tally={makeTally({ spent: 1488, remaining: 1012, closed: true })}
+        budget={2500}
+      />,
+    );
+
+    expect(screen.getByRole("row", { name: /left in budget/i })).toHaveTextContent("1,012");
+    expect(screen.queryByRole("row", { name: /not yet committed/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /predicted/i })).toHaveTextContent(
+      "forecast at approval",
+    );
+    expect(screen.getByRole("img", { name: /budget meter/i })).toHaveAccessibleName(
+      "Budget meter: 1,488 spent, 0 reserved, 1,012 left in budget, cap 2,500",
+    );
+    expect(screen.queryByText(/Headroom after forecast/)).not.toBeInTheDocument();
+  });
+
+  it("after the run, shows baseline (actual) − spent = saved as one subtraction", () => {
+    const formula =
+      "baseline (actual) = Σ full-quality cost × review renders = 288 × 1 + 720 × 2 + 288 × 1 = 2,016";
+    render(
+      <TallyPanel
+        tally={makeTally({
+          spent: 1680,
+          remaining: 820,
+          saved: 336,
+          basis: "actual",
+          closed: true,
+          baseline_actual: 2016,
+          baseline_actual_formula: formula,
+        })}
+        budget={2500}
+      />,
+    );
+
+    expect(screen.getByText(/baseline \(actual\) −/)).toHaveTextContent(
+      "2,016 baseline (actual) − 1,680 spent = 336 saved",
+    );
+    expect(screen.getByText(formula)).toBeInTheDocument();
+    // The forecast's baseline stays as the secondary line, labelled as such.
+    expect(screen.getByText(BASELINE_FORMULA)).toBeInTheDocument();
+    expect(screen.getByText(/at approval \(estimate\)/i)).toBeInTheDocument();
+  });
 });
