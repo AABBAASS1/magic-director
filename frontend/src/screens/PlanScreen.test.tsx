@@ -56,7 +56,7 @@ function renderPlan(run: RunOut, context: Partial<RunContext> = {}) {
   return Object.assign(value, { showRun });
 }
 
-const APPROVE = /^Approve [0-9,]+ credits and start rendering$/;
+const APPROVE = /^Approve (up to )?[0-9,]+ credits and start rendering$/;
 
 describe("PlanScreen", () => {
   afterEach(() => {
@@ -89,7 +89,8 @@ describe("PlanScreen", () => {
     expect(approve).toBeEnabled();
 
     await user.click(approve);
-    expect(approveRunMock).toHaveBeenCalledWith("run-1");
+    // The numbers on screen go with the click; the backend refuses if they are stale.
+    expect(approveRunMock).toHaveBeenCalledWith("run-1", { budget: 1500, forecast_total: 1872 });
     expect(context.refresh).toHaveBeenCalled();
     expect(await screen.findByText("drafts screen")).toBeInTheDocument();
   });
@@ -235,6 +236,14 @@ describe("PlanScreen", () => {
     expect(within(rows[2]).getByTestId("draft-cost")).toHaveTextContent("—");
     expect(within(rows[2]).getByTestId("full-cost")).toHaveTextContent("—");
     expect(screen.queryByText("skipped")).not.toBeInTheDocument();
+  });
+
+  it("over budget, Approve names the cap it will stop at, not the forecast", () => {
+    renderPlan(plannedRun({ budget: 1500 }));
+
+    expect(
+      screen.getByRole("button", { name: "Approve up to 1,500 credits and start rendering" }),
+    ).toBeInTheDocument();
   });
 
   it("announces an over-budget forecast and ties it to Approve", () => {

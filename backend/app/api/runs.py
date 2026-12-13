@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from sqlmodel import Session, col, select
 
 from app.api.schemas import (
+    ApproveRun,
     CreateRun,
     PauseOut,
     PlanSettings,
@@ -265,11 +266,12 @@ def update_plan(
 @router.post("/runs/{run_id}/approve", status_code=202)
 def approve(
     run_id: str,
+    body: ApproveRun,
     request: Request,
     background: BackgroundTasks,
     service: RunService = Depends(get_service),
 ) -> RunOut:
-    result = service.approve(run_id)
+    result = service.approve(run_id, budget=body.budget, forecast_total=body.forecast_total)
     # Only the call that moved PLANNED -> DRAFTING starts renders; a double click does not.
     if result.changed:
         background.add_task(_schedule_render, request.app, run_id, "drafts")

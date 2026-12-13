@@ -41,6 +41,14 @@ def wait_for_status(client: TestClient, run_id: str, status: str) -> Json:
     raise AssertionError(f"run never reached {status}; last status {body.get('status')}")
 
 
+def approve_run(client: TestClient, run_id: str) -> Any:
+    """POST approve with the budget and forecast total the Plan screen shows right now."""
+    shown = client.get(f"/api/runs/{run_id}").json()
+    forecast = shown.get("forecast")
+    body = {"budget": shown.get("budget", 1), "forecast_total": forecast["total"] if forecast else 0}
+    return client.post(f"/api/runs/{run_id}/approve", json=body)
+
+
 def run_count(app: FastAPI) -> int:
     with Session(app.state.engine) as session:
         return len(session.exec(select(Run)).all())
@@ -76,7 +84,7 @@ def test_budget_validation(client: TestClient, budget: object) -> None:
 
 def test_budget_below_committed_credits_is_422_with_message(client: TestClient) -> None:
     run = make_run(client)
-    client.post(f"/api/runs/{run['id']}/approve")
+    approve_run(client, run["id"])
     wait_for_status(client, run["id"], "DRAFTS_READY")  # drafts are now charged
 
     response = client.post(
@@ -112,7 +120,7 @@ def test_unsupported_resolution_is_422(client: TestClient) -> None:
 
 def test_raise_budget_without_confirm_is_422(client: TestClient) -> None:
     run = make_run(client)
-    client.post(f"/api/runs/{run['id']}/approve")
+    approve_run(client, run["id"])
     wait_for_status(client, run["id"], "DRAFTS_READY")
 
     response = client.post(
@@ -130,7 +138,7 @@ def test_coming_soon_flow(client: TestClient) -> None:
     assert run["forecast"] is None
     assert run["tally"] is None
     assert run["shots"] == []
-    assert client.post(f"/api/runs/{run['id']}/approve").status_code == 409
+    assert approve_run(client, run["id"]).status_code == 409
 
 
 def test_create_run_returns_plan_forecast_and_tally(client: TestClient) -> None:
@@ -152,7 +160,7 @@ def test_end_to_end_demo_download(client: TestClient) -> None:
     run = make_run(client)
     run_id = run["id"]
 
-    approve = client.post(f"/api/runs/{run_id}/approve")
+    approve = approve_run(client, run_id)
     assert approve.status_code == 202
     drafts = wait_for_status(client, run_id, "DRAFTS_READY")
 
@@ -181,7 +189,7 @@ def test_end_to_end_demo_download(client: TestClient) -> None:
 
 def test_reject_rerenders_the_shot(client: TestClient) -> None:
     run = make_run(client)
-    client.post(f"/api/runs/{run['id']}/approve")
+    approve_run(client, run["id"])
     drafts = wait_for_status(client, run["id"], "DRAFTS_READY")
     drafted = drafts["shots"][1]  # the only shot that drafts
 
@@ -203,7 +211,7 @@ def test_wrong_state_returns_409(client: TestClient) -> None:
 
 def test_plan_edit_after_approval_returns_409(client: TestClient) -> None:
     run = make_run(client)
-    client.post(f"/api/runs/{run['id']}/approve")
+    approve_run(client, run["id"])
 
     response = client.patch(f"/api/runs/{run['id']}/plan", json={"budget": 3000})
 
@@ -230,13 +238,15 @@ def test_unknown_run_404(client: TestClient) -> None:
         ("get", "/api/runs/nope/video"),
     ]:
         kwargs: Json = {"json": {}} if method == "patch" else {}
+        if path.endswith("/nope/approve"):
+            kwargs = {"json": {"budget": 2500, "forecast_total": 1872}}
         assert client.request(method, path, **kwargs).status_code == 404, path
     assert client.post("/api/runs/nope/budget", json={"budget": 5, "confirm": True}).status_code == 404
 
 
 def test_unknown_shot_404(client: TestClient) -> None:
     run = make_run(client)
-    client.post(f"/api/runs/{run['id']}/approve")
+    approve_run(client, run["id"])
     wait_for_status(client, run["id"], "DRAFTS_READY")  # the run state check comes first
 
     assert client.post(f"/api/runs/{run['id']}/shots/nope/approve").status_code == 404
@@ -282,7 +292,7 @@ def jobs_by_shot(app: FastAPI, run_id: str, kind: JobKind | None = None) -> dict
 
 def run_to_drafts_approved(client: TestClient) -> Json:
     run = make_run(client)
-    client.post(f"/api/runs/{run['id']}/approve")
+    approve_run(client, run["id"])
     drafts = wait_for_status(client, run["id"], "DRAFTS_READY")
     for shot in drafts["shots"]:
         client.post(f"/api/runs/{run['id']}/shots/{shot['id']}/approve")
@@ -292,8 +302,8 @@ def run_to_drafts_approved(client: TestClient) -> Json:
 def test_approve_twice_renders_one_review_job_per_shot(client: TestClient, app: FastAPI) -> None:
     run = make_run(client)
 
-    first = client.post(f"/api/runs/{run['id']}/approve")
-    second = client.post(f"/api/runs/{run['id']}/approve")
+    first = approve_run(client, run["id"])
+    second = approve_run(client, run["id"])
 
     assert (first.status_code, second.status_code) == (202, 202)
     wait_for_status(client, run["id"], "DRAFTS_READY")
@@ -307,15 +317,15 @@ def test_second_approve_schedules_nothing(client: TestClient, app: FastAPI) -> N
     app.state.scheduler = scheduler
     run = make_run(client)
 
-    client.post(f"/api/runs/{run['id']}/approve")
-    client.post(f"/api/runs/{run['id']}/approve")
+    approve_run(client, run["id"])
+    approve_run(client, run["id"])
 
     assert [(run_id, kind) for run_id, kind, _ in scheduler.requests] == [(run["id"], "drafts")]
 
 
 def test_reject_twice_second_is_409_and_one_render(client: TestClient, app: FastAPI) -> None:
     run = make_run(client)
-    client.post(f"/api/runs/{run['id']}/approve")
+    approve_run(client, run["id"])
     drafts = wait_for_status(client, run["id"], "DRAFTS_READY")
     scheduler = RecordingScheduler()
     app.state.scheduler = scheduler  # hold the re-render so the second click lands first
@@ -362,9 +372,11 @@ def test_overlapping_approves_start_one_render(
     original_render = RunService.render_drafts
     render_calls: list[str] = []
 
-    def approve_after_both_arrive(self: RunService, run_id: str) -> Transition:
+    def approve_after_both_arrive(
+        self: RunService, run_id: str, budget: int, forecast_total: int
+    ) -> Transition:
         both_inside.wait()  # neither request has changed the run yet
-        return original_approve(self, run_id)
+        return original_approve(self, run_id, budget=budget, forecast_total=forecast_total)
 
     def counting_render(self: RunService, run_id: str) -> None:
         render_calls.append(run_id)
@@ -375,7 +387,7 @@ def test_overlapping_approves_start_one_render(
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         responses = list(pool.map(
-            lambda _: client.post(f"/api/runs/{run['id']}/approve"), range(2)))
+            lambda _: approve_run(client, run["id"]), range(2)))
 
     assert [response.status_code for response in responses] == [202, 202]
     wait_for_status(client, run["id"], "DRAFTS_READY")
@@ -396,7 +408,7 @@ def test_unexpected_background_error_fails_the_run(
     run = make_run(client)
 
     with caplog.at_level(logging.ERROR):
-        client.post(f"/api/runs/{run['id']}/approve")
+        approve_run(client, run["id"])
 
     body = wait_for_status(client, run["id"], "FAILED")
     assert body["status"] == "FAILED"
@@ -429,7 +441,7 @@ def test_media_refuses_path_traversal(client: TestClient, settings: Settings, pa
 
 def test_raise_budget_confirm_must_be_a_real_boolean(client: TestClient) -> None:
     run = make_run(client)
-    client.post(f"/api/runs/{run['id']}/approve")
+    approve_run(client, run["id"])
     wait_for_status(client, run["id"], "DRAFTS_READY")
 
     for confirm in ["true", 1, "yes"]:
@@ -512,7 +524,7 @@ def test_pause_offers_cover_next_and_cover_rest(client: TestClient) -> None:
     """Budget 300: shot 1 (288) renders, then shot 2's draft (192) does not fit in 12."""
     run = make_run(client)
     client.patch(f"/api/runs/{run['id']}/plan", json={"budget": 300})
-    client.post(f"/api/runs/{run['id']}/approve")
+    approve_run(client, run["id"])
     paused = wait_for_status(client, run["id"], "PAUSED_BUDGET")
 
     pause = paused["pause"]
@@ -540,7 +552,7 @@ def test_forecast_and_shots_carry_finalize_cost_and_per_shot_spend(client: TestC
     assert run["forecast"]["finalize_cost"] == 720
     assert [shot["spent"] for shot in run["shots"]] == [0, 0, 0]
 
-    client.post(f"/api/runs/{run['id']}/approve")
+    approve_run(client, run["id"])
     drafts = wait_for_status(client, run["id"], "DRAFTS_READY")
     for shot in drafts["shots"]:
         client.post(f"/api/runs/{run['id']}/shots/{shot['id']}/approve")
@@ -558,7 +570,7 @@ def test_shot_spent_formula_spells_each_charge(client: TestClient) -> None:
     run = make_run(client)
     assert [shot["spent_formula"] for shot in run["shots"]] == ["0", "0", "0"]
 
-    client.post(f"/api/runs/{run['id']}/approve")
+    approve_run(client, run["id"])
     drafts = wait_for_status(client, run["id"], "DRAFTS_READY")
     client.post(f"/api/runs/{run['id']}/shots/{drafts['shots'][1]['id']}/reject")
     drafts = wait_for_status(client, run["id"], "DRAFTS_READY")
@@ -573,3 +585,46 @@ def test_shot_spent_formula_spells_each_charge(client: TestClient) -> None:
         "1 × 288 = 288",
     ]
     assert [shot["spent"] for shot in final["shots"]] == [288, 1104, 288]
+
+
+# ---- approve carries the numbers on screen; budget upper bound ----------------------
+
+
+def test_approve_with_stale_numbers_is_409_and_nothing_renders(
+    client: TestClient, app: FastAPI
+) -> None:
+    run = make_run(client)
+    client.patch(f"/api/runs/{run['id']}/plan", json={"budget": 3000})
+
+    # The tab still shows the old budget of 2,500.
+    response = client.post(
+        f"/api/runs/{run['id']}/approve", json={"budget": 2500, "forecast_total": 1872}
+    )
+
+    assert response.status_code == 409
+    assert "3,000" in response.json()["detail"]
+    assert client.get(f"/api/runs/{run['id']}").json()["status"] == "PLANNED"
+    assert jobs_by_shot(app, run["id"]) == {}
+
+
+def test_approve_without_the_shown_numbers_is_422(client: TestClient) -> None:
+    run = make_run(client)
+
+    assert client.post(f"/api/runs/{run['id']}/approve").status_code == 422
+    assert client.get(f"/api/runs/{run['id']}").json()["status"] == "PLANNED"
+
+
+def test_budget_above_ten_million_is_422_not_500(client: TestClient) -> None:
+    run = make_run(client)
+
+    plan = client.patch(f"/api/runs/{run['id']}/plan", json={"budget": 10_000_001})
+    approve_run(client, run["id"])
+    wait_for_status(client, run["id"], "DRAFTS_READY")
+    raised = client.post(
+        f"/api/runs/{run['id']}/budget", json={"budget": 10**30, "confirm": True}
+    )
+    at_cap = client.post(
+        f"/api/runs/{run['id']}/budget", json={"budget": 10_000_000, "confirm": True}
+    )
+
+    assert (plan.status_code, raised.status_code, at_cap.status_code) == (422, 422, 200)

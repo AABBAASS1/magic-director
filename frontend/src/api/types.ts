@@ -159,3 +159,9 @@ export interface PlanSettings {
   budget?: number;
   final_resolution?: FinalResolution;
 }
+
+/** What the user saw when they pressed Approve (POST /api/runs/:id/approve). */
+export interface ApproveShown {
+  budget: number;
+  forecast_total: number;
+}

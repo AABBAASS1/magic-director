@@ -176,7 +176,7 @@ function DecisionBar({
     setApproving(true);
     setApproveError(null);
     try {
-      await approveRun(run.id);
+      await approveRun(run.id, { budget: run.budget, forecast_total: forecast.total });
       await refresh();
       navigate(`/runs/${run.id}/drafts`);
     } catch (caught) {
@@ -239,9 +239,12 @@ function DecisionBar({
               aria-busy={approving}
               aria-describedby={overBudget ? "over-budget approve-starts" : "approve-starts"}
             >
+              {/* Over budget, the run stops at the cap, so that is the amount being approved. */}
               {approving
                 ? "Approving…"
-                : `Approve ${formatCredits(forecast.total)} credits and start rendering`}
+                : overBudget
+                  ? `Approve up to ${formatCredits(run.budget)} credits and start rendering`
+                  : `Approve ${formatCredits(forecast.total)} credits and start rendering`}
             </button>
             <p className="field__hint" id="approve-starts">
               <span>{startsNow(forecast)}</span> Spending never goes past the budget.

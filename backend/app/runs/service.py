@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
-from sqlalchemy import CursorResult, update
+from sqlalchemy import ColumnElement, CursorResult, Update, update
 from sqlmodel import Session, col, select
 
 from app.assembly.assemble import assemble
@@ -39,7 +39,7 @@ from app.runs.models import (
     utc_now,
 )
 from app.runs.tally import tally
-from app.spend.gate import SpendGate, UnvalidatedPlan
+from app.spend.gate import SpendGate, UnapprovedRun, UnvalidatedPlan
 
 logger = logging.getLogger(__name__)
 
@@ -261,34 +261,76 @@ class RunService:
         except ValueError as error:
             raise InvalidSettings(str(error)) from error
 
-        budget_changed = budget is not None and budget != run.budget
-        if budget is not None and budget_changed:
-            self._check_budget(run, budget)
-            self.session.add(BudgetChange(run_id=run.id, old_budget=run.budget,
-                                          new_budget=budget, reason="Edited on the Plan screen"))
-            run.budget = budget
+        new_budget = run.budget if budget is None else budget
+        if new_budget != run.budget:
+            self._check_budget(run, new_budget)
 
-        run.final_resolution = resolution
-        run.reroll_rate = rate
-        run.reroll_source = source
-        run.forecast_json = new_forecast.model_dump_json()
+        # One conditional UPDATE: it only matches while the run is still PLANNED, so an
+        # approve that lands after our check above can never have its numbers changed
+        # under it. No match -> nothing is written and the edit is refused.
+        statement = (
+            update(Run)
+            .where(col(Run.id) == run.id)
+            .where(col(Run.status) == RunStatus.PLANNED)
+            .values(budget=new_budget, final_resolution=resolution, reroll_rate=rate,
+                    reroll_source=source, forecast_json=new_forecast.model_dump_json())
+        )
+        if self._execute(statement) != 1:
+            self.session.rollback()
+            self.session.refresh(run)
+            raise InvalidState(
+                "Plan settings can only be changed while the run is PLANNED; "
+                f"it is {run.status.value}"
+            )
+        if new_budget != run.budget:
+            self.session.add(BudgetChange(run_id=run.id, old_budget=run.budget,
+                                          new_budget=new_budget, reason="Edited on the Plan screen"))
         self._copy_policies(run.id, new_forecast)
         self.session.commit()
         self.session.refresh(run)
         return run
 
-    def approve(self, run_id: str) -> Transition:
-        """PLANNED -> DRAFTING. A second call (double click) changes nothing.
+    def approve(self, run_id: str, budget: int, forecast_total: int) -> Transition:
+        """PLANNED -> DRAFTING, for exactly the budget and forecast the user saw.
 
+        budget and forecast_total are the numbers on the user's screen when they clicked.
+        If the plan was edited since (another tab, a slow request), approving would start
+        spending on numbers nobody agreed to, so it is refused with 409 instead. The check
+        and the write are one conditional UPDATE, so an edit can't slip in between.
+        A second call (double click) after a successful approve changes nothing.
         A COMING_SOON run has no plan, so approving it is refused.
         """
         run = self._get_run(run_id)
-        changed = self._transition(run_id, RunStatus.PLANNED, status=RunStatus.DRAFTING,
-                                   approved_at=utc_now())
-        self.session.refresh(run)
-        if not changed and run.status == RunStatus.COMING_SOON:
+        self.session.refresh(run)  # this session may hold an old copy of the run
+        if run.status == RunStatus.COMING_SOON:
             raise InvalidState("Only a PLANNED run can be approved; this one is COMING_SOON")
+        if run.status != RunStatus.PLANNED:
+            return Transition(run, False)  # already approved: a double click
+        shown_forecast = run.forecast_json
+        current_total = Forecast.model_validate_json(shown_forecast).total if shown_forecast else 0
+        if budget != run.budget or forecast_total != current_total:
+            raise self._plan_changed(run.budget, current_total)
+
+        changed = self._transition(
+            run_id, RunStatus.PLANNED,
+            where=(col(Run.budget) == budget, col(Run.forecast_json) == shown_forecast),
+            status=RunStatus.DRAFTING, approved_at=utc_now(),
+        )
+        self.session.refresh(run)
+        if not changed and run.status == RunStatus.PLANNED:
+            # Still PLANNED, so the miss was a plan edit landing between our read and write.
+            current_total = (
+                Forecast.model_validate_json(run.forecast_json).total if run.forecast_json else 0
+            )
+            raise self._plan_changed(run.budget, current_total)
         return Transition(run, changed)
+
+    @staticmethod
+    def _plan_changed(budget: int, total: int) -> InvalidState:
+        return InvalidState(
+            f"The plan changed since you saw it: the budget is now {budget:,} credits and the "
+            f"forecast {total:,} credits. Check the new numbers and approve again."
+        )
 
     # ---- Drafts screen -----------------------------------------------------------
 
@@ -368,8 +410,30 @@ class RunService:
             raise InvalidState(
                 f"Only a DRAFT_READY or FAILED shot can be rejected; this one is {shot.status.value}"
             )
-        shot.status = ShotStatus.REJECTED
-        run.status = RunStatus.DRAFTING
+        # Two conditional UPDATEs in one transaction, both checked: the reads above may be
+        # stale. If another request approved this shot or started full quality meanwhile,
+        # nothing is written and the reject is refused, so a REJECTED shot can never end
+        # up in a FINALIZING run (which would render its final).
+        run_back_to_drafting = (
+            update(Run)
+            .where(col(Run.id) == run.id)
+            .where(col(Run.status).in_((RunStatus.DRAFTING, RunStatus.DRAFTS_READY)))
+            .values(status=RunStatus.DRAFTING)
+        )
+        shot_rejected = (
+            update(ShotRow)
+            .where(col(ShotRow.id) == shot.id)
+            .where(col(ShotRow.status).in_((ShotStatus.DRAFT_READY, ShotStatus.FAILED)))
+            .values(status=ShotStatus.REJECTED)
+        )
+        if self._execute(run_back_to_drafting) != 1 or self._execute(shot_rejected) != 1:
+            self.session.rollback()
+            self.session.refresh(run)
+            self.session.refresh(shot)
+            raise InvalidState(
+                f"Shot {shot.index + 1} changed meanwhile (it is {shot.status.value}, the run "
+                f"is {run.status.value}), so it was not rejected."
+            )
         self.session.commit()
         self.session.refresh(run)
         return run
@@ -383,35 +447,54 @@ class RunService:
         if not confirm:
             raise ConfirmationRequired()
         run = self._get_run(run_id)
-        # ledger_for refreshes the run, so every check below sees the latest budget,
-        # status and overrun, not values from when this object was loaded.
-        ledger = self.gate.ledger_for(self.session, run)
-        self._require(run, _IN_PROGRESS, "raise the budget")
-        if run.overrun > 0:
-            raise InvalidState(
-                "Spending is frozen because the provider charged more than it quoted; "
-                "the budget cannot be raised for this run."
+        # Under the gate's per-run lock, so no reservation is checked against the budget
+        # while we change it, and two raises are applied one after the other.
+        with self.gate.run_lock(run.id):
+            # ledger_for refreshes the run, so every check below sees the latest budget,
+            # status and overrun, not values from when this object was loaded.
+            ledger = self.gate.ledger_for(self.session, run)
+            self._require(run, _IN_PROGRESS, "raise the budget")
+            if run.overrun > 0:
+                raise InvalidState(
+                    "Spending is frozen because the provider charged more than it quoted; "
+                    "the budget cannot be raised for this run."
+                )
+            if new_budget <= run.budget:
+                raise InvalidSettings(
+                    f"A raise must be higher than the current budget of {run.budget:,} credits."
+                )
+            try:
+                ledger.set_budget(new_budget)
+            except ValueError as error:
+                raise InvalidSettings(str(error)) from error
+
+            # Compare-and-set, as a second guard behind the lock: the write only matches
+            # if the budget is still lower, nothing froze spending and the run is still
+            # in progress. So a raise can never lower the budget or unfreeze a run.
+            old_budget = run.budget
+            statement = (
+                update(Run)
+                .where(col(Run.id) == run.id)
+                .where(col(Run.budget) < new_budget)
+                .where(col(Run.overrun) == 0)
+                .where(col(Run.status).in_(_IN_PROGRESS))
+                .values(budget=new_budget)
             )
-        # Only upward. This check runs outside SpendGate's lock, and a raise can never
-        # push spent + reserved over the new budget, whatever reservation lands meanwhile.
-        if new_budget <= run.budget:
-            raise InvalidSettings(
-                f"A raise must be higher than the current budget of {run.budget:,} credits."
-            )
-        try:
-            ledger.set_budget(new_budget)
-        except ValueError as error:
-            raise InvalidSettings(str(error)) from error
-        self.session.add(BudgetChange(run_id=run.id, old_budget=run.budget,
-                                      new_budget=new_budget, reason="Raised mid-run, confirmed"))
-        run.budget = new_budget
-        resumed = False
-        if run.status == RunStatus.PAUSED_BUDGET and run.paused_from is not None:
-            resumed = self._transition(
-                run_id, RunStatus.PAUSED_BUDGET, status=RunStatus(run.paused_from),
-                paused_from=None, pause_needed=None, pause_reason=None,
-            )
-        self.session.commit()
+            if self._execute(statement) != 1:
+                self.session.rollback()
+                raise InvalidState(
+                    "The run changed while the budget was being raised; reload and try again."
+                )
+            self.session.add(BudgetChange(run_id=run.id, old_budget=old_budget,
+                                          new_budget=new_budget,
+                                          reason="Raised mid-run, confirmed"))
+            resumed = False
+            if run.status == RunStatus.PAUSED_BUDGET and run.paused_from is not None:
+                resumed = self._transition(
+                    run_id, RunStatus.PAUSED_BUDGET, status=RunStatus(run.paused_from),
+                    paused_from=None, pause_needed=None, pause_reason=None,
+                )
+            self.session.commit()
         self.session.refresh(run)
         return Transition(run, resumed)
 
@@ -493,24 +576,38 @@ class RunService:
 
     # ---- helpers -----------------------------------------------------------------
 
-    def _transition(self, run_id: str, expected: RunStatus, **values: object) -> bool:
+    def _transition(
+        self,
+        run_id: str,
+        expected: RunStatus,
+        where: Sequence[ColumnElement[bool]] = (),
+        **values: object,
+    ) -> bool:
         """Move the run out of `expected` in one conditional UPDATE; True if THIS call did.
 
-        UPDATE run SET ... WHERE id = :id AND status = :expected. The database applies
-        it atomically, so when two requests race only one sees rowcount == 1. Reading
-        the status first and then writing would let both see `expected` and both win.
+        UPDATE run SET ... WHERE id = :id AND status = :expected [AND where...]. The
+        database applies it atomically, so when two requests race only one sees
+        rowcount == 1. Reading the status first and then writing would let both see
+        `expected` and both win. `where` adds more conditions, e.g. "the budget is still
+        the one the user approved".
         """
         statement = (
             update(Run)
-            .where(Run.id == run_id)  # type: ignore[arg-type]
-            .where(Run.status == expected)  # type: ignore[arg-type]
+            .where(col(Run.id) == run_id)
+            .where(col(Run.status) == expected)
+            .where(*where)
             .values(**values)
         )
+        changed = self._execute(statement) == 1
+        self.session.commit()
+        return changed
+
+    def _execute(self, statement: Update) -> int:
+        """Run one UPDATE in this session's transaction; return how many rows it matched."""
         self.session.flush()  # write this call's pending changes first, same transaction
         result = self.session.connection().execute(statement)
         assert isinstance(result, CursorResult)
-        self.session.commit()
-        return result.rowcount == 1
+        return result.rowcount
 
     def _render(self, run: Run, shot: ShotRow, kind: JobKind, resolution: str) -> RenderAttempt:
         """Submit one render through the gate and wait for it to finish.
@@ -519,13 +616,13 @@ class RunService:
         so the outcome is known. On any other submit error it keeps them held: outcome
         unknown. A submitted job that is still not SUCCEEDED/FAILED after waiting is
         unknown too. BudgetExceeded / BudgetFrozen propagate so the caller can pause
-        the run, and UnvalidatedPlan propagates as the bug it is.
+        the run, and UnvalidatedPlan / UnapprovedRun propagate as the bugs they are.
         """
         spec = JobSpec(shot_id=shot.id, kind=kind, model=shot.model, resolution=resolution,
                        seconds=shot.seconds, prompt=shot.prompt)
         try:
             job = self.gate.submit(self.session, run, spec)
-        except (BudgetExceeded, BudgetFrozen, UnvalidatedPlan):
+        except (BudgetExceeded, BudgetFrozen, UnvalidatedPlan, UnapprovedRun):
             raise
         except ProviderRejected as error:
             logger.warning("Provider rejected %s render for shot %s: %s", kind.value, shot.id, error)

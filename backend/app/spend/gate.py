@@ -19,7 +19,7 @@ from app.budget.ledger import BudgetExceeded, BudgetFrozen, BudgetLedger
 from app.providers.base import JobSpec, ProviderRejected, VideoProvider
 from app.runs.models import Job, JobState, Run
 
-__all__ = ["BudgetExceeded", "BudgetFrozen", "SpendGate", "UnvalidatedPlan"]
+__all__ = ["BudgetExceeded", "BudgetFrozen", "SpendGate", "UnapprovedRun", "UnvalidatedPlan"]
 
 # Jobs whose credits are held but not yet charged. SUBMITTING counts too: the
 # provider may have accepted the job, so its credits must stay out of reach.
@@ -31,6 +31,18 @@ class UnvalidatedPlan(Exception):
 
     def __init__(self, run_id: str) -> None:
         super().__init__(f"Run {run_id} has no validated plan; refusing to spend")
+        self.run_id = run_id
+
+
+class UnapprovedRun(Exception):
+    """The user never approved the run's forecast, so nothing may be spent on it.
+
+    Defence in depth: RunService only renders approved runs, but the gate is the last
+    line before money moves, so it checks again rather than trusting its caller.
+    """
+
+    def __init__(self, run_id: str) -> None:
+        super().__init__(f"Run {run_id} was never approved; refusing to spend")
         self.run_id = run_id
 
 
@@ -60,6 +72,15 @@ class SpendGate:
                 self._run_locks[run_id] = threading.Lock()
             return self._run_locks[run_id]
 
+    def run_lock(self, run_id: str) -> threading.Lock:
+        """The run's spend lock, for other code that changes what the cap check reads.
+
+        RunService.raise_budget holds it while it changes the budget, so a reservation
+        is never checked against a budget that is half-way through changing. Never call
+        ``submit`` or ``complete`` while holding it: the lock is not re-entrant.
+        """
+        return self._lock_for(run_id)
+
     def ledger_for(self, session: Session, run: Run) -> BudgetLedger:
         """Rebuild the run's ledger from the database.
 
@@ -79,8 +100,8 @@ class SpendGate:
         The Job row is committed as RESERVED, then as SUBMITTING, before the
         provider is called, so a crash at any point leaves a visible record of
         how far it got (see ``reconcile``).
-        Raises UnvalidatedPlan, BudgetExceeded or BudgetFrozen without touching
-        the provider. ProviderRejected (the provider surely did not take the
+        Raises UnvalidatedPlan, UnapprovedRun, BudgetExceeded or BudgetFrozen
+        without touching the provider. ProviderRejected (the provider surely did not take the
         job) marks it FAILED, releasing its credits. Any other provider error
         (a timeout, say) leaves it SUBMITTING with its credits still reserved,
         because the provider may charge for it. Both are re-raised.
@@ -89,6 +110,8 @@ class SpendGate:
             ledger = self.ledger_for(session, run)
             if run.plan_validated_at is None:
                 raise UnvalidatedPlan(run.id)
+            if run.approved_at is None:
+                raise UnapprovedRun(run.id)
             quote = self._provider.quote(spec)
             job = Job(
                 run_id=run.id,

@@ -1,6 +1,6 @@
 // Thin wrappers over the /api routes. Every call goes through request(), so a non-2xx
 // answer always surfaces as one error type the screens can show.
-import type { Health, PlanSettings, RunOut, RunSummary } from "./types";
+import type { ApproveShown, Health, PlanSettings, RunOut, RunSummary } from "./types";
 
 /** A non-2xx response. `message` is the server's detail, ready to show to the user. */
 export class ApiError extends Error {
@@ -77,8 +77,12 @@ export function updatePlan(id: string, settings: PlanSettings): Promise<RunOut> 
   });
 }
 
-export function approveRun(id: string): Promise<RunOut> {
-  return post<RunOut>(`${runPath(id)}/approve`);
+/**
+ * The budget and forecast total on screen go with the click. If the plan changed since
+ * (another tab, a slow save), the backend answers 409 instead of starting a run nobody saw.
+ */
+export function approveRun(id: string, shown: ApproveShown): Promise<RunOut> {
+  return post<RunOut>(`${runPath(id)}/approve`, shown);
 }
 
 export function approveShot(id: string, shotId: string): Promise<RunOut> {

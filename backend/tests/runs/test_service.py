@@ -34,6 +34,7 @@ from app.runs.service import (
 )
 from app.runs.tally import tally
 from app.spend.gate import SpendGate
+from tests.runs.helpers import approve_as_shown
 
 IDEA = "A 30-second ad for a reusable water bottle"
 
@@ -55,7 +56,7 @@ def spent(session: Session, run_id: str) -> int:
 
 def run_to_drafts_ready(service: RunService) -> Run:
     run = service.create_run(IDEA, None)
-    service.approve(run.id)
+    approve_as_shown(service, run.id)
     service.render_drafts(run.id)
     return run
 
@@ -97,9 +98,9 @@ def test_create_run_coming_soon(service: RunService, session: Session) -> None:
 def test_approve_is_idempotent(service: RunService, session: Session) -> None:
     run = service.create_run(IDEA, None)
 
-    first = service.approve(run.id)
+    first = approve_as_shown(service, run.id)
     approved_at = first.run.approved_at
-    second = service.approve(run.id)
+    second = approve_as_shown(service, run.id)
     service.render_drafts(run.id)
 
     assert (first.changed, second.changed) == (True, False)
@@ -178,7 +179,7 @@ def test_budget_too_small_pauses_and_resume_after_raise(
 ) -> None:
     run = service.create_run(IDEA, None)
     service.update_plan_settings(run.id, budget=300, final_resolution=None)
-    service.approve(run.id)
+    approve_as_shown(service, run.id)
 
     service.render_drafts(run.id)
 
@@ -243,7 +244,7 @@ def test_final_failing_twice_fails_shot_and_run(
 
 def test_raise_budget_requires_confirm(service: RunService, session: Session) -> None:
     run = service.create_run(IDEA, None)
-    service.approve(run.id)
+    approve_as_shown(service, run.id)
 
     with pytest.raises(ConfirmationRequired):
         service.raise_budget(run.id, 3000, confirm=False)
@@ -257,7 +258,7 @@ def test_failed_review_render_marks_only_that_shot(
     service: RunService, session: Session, provider: FakeVideoProvider
 ) -> None:
     run = service.create_run(IDEA, None)
-    service.approve(run.id)
+    approve_as_shown(service, run.id)
     provider.fail_next = 1  # the first review render (shot 0) fails
 
     service.render_drafts(run.id)
@@ -291,7 +292,7 @@ def test_resume_after_raise_does_not_rerender_failed_shot(
 ) -> None:
     run = service.create_run(IDEA, None)
     service.update_plan_settings(run.id, budget=300, final_resolution=None)
-    service.approve(run.id)
+    approve_as_shown(service, run.id)
     provider.fail_next = 1  # shot 0 fails (no charge); shot 1 (192) fits; shot 2 (288) doesn't
 
     service.render_drafts(run.id)
@@ -315,7 +316,7 @@ def test_resume_after_raise_does_not_rerender_failed_shot(
 @pytest.mark.parametrize("new_budget", [2000, 2500])
 def test_raise_budget_must_go_up(service: RunService, session: Session, new_budget: int) -> None:
     run = service.create_run(IDEA, None)
-    service.approve(run.id)
+    approve_as_shown(service, run.id)
 
     with pytest.raises(InvalidSettings) as refused:
         service.raise_budget(run.id, new_budget, confirm=True)
@@ -368,7 +369,7 @@ def test_overcharge_freezes_run(
     service: RunService, session: Session, provider: FakeVideoProvider
 ) -> None:
     run = service.create_run(IDEA, None)
-    service.approve(run.id)
+    approve_as_shown(service, run.id)
     provider.overcharge_next = 10  # shot 0 costs 298 instead of 288
 
     service.render_drafts(run.id)
@@ -397,7 +398,7 @@ def test_render_that_never_finishes_keeps_credits_held(
     gate = SpendGate(StuckProvider(catalog))
     service = RunService(session, FakePlanner(), catalog, gate, settings)
     run = service.create_run(IDEA, None)
-    service.approve(run.id)
+    approve_as_shown(service, run.id)
 
     service.render_drafts(run.id)
 
@@ -413,7 +414,7 @@ def test_wrong_state_is_rejected(service: RunService, session: Session) -> None:
 
     with pytest.raises(InvalidState):
         service.finalize(run.id)
-    service.approve(run.id)
+    approve_as_shown(service, run.id)
     with pytest.raises(InvalidState):
         service.update_plan_settings(run.id, budget=3000, final_resolution=None)
 
@@ -446,8 +447,8 @@ def test_approve_from_a_stale_session_does_not_claim_the_transition(
     other = second_service(service)
     other.get_run(run.id)  # loaded while still PLANNED, as an overlapping request would
 
-    mine = service.approve(run.id)
-    theirs = other.approve(run.id)
+    mine = approve_as_shown(service, run.id)
+    theirs = approve_as_shown(other, run.id)
 
     assert (mine.changed, theirs.changed) == (True, False)
     assert theirs.run.status == RunStatus.DRAFTING
@@ -458,7 +459,7 @@ def test_approve_coming_soon_is_invalid_state(service: RunService) -> None:
     run = service.create_run("A feature film about a lighthouse keeper", None)
 
     with pytest.raises(InvalidState, match="PLANNED"):
-        service.approve(run.id)
+        approve_as_shown(service, run.id)
 
 
 def test_finalize_reports_whether_it_made_the_transition(
@@ -481,7 +482,7 @@ def test_finalize_reports_whether_it_made_the_transition(
 def test_raise_budget_resumes_only_once(service: RunService, session: Session) -> None:
     run = service.create_run(IDEA, None)
     service.update_plan_settings(run.id, budget=300, final_resolution=None)
-    service.approve(run.id)
+    approve_as_shown(service, run.id)
     service.render_drafts(run.id)
     other = second_service(service)
     other.get_run(run.id)  # stale PAUSED_BUDGET copy
@@ -513,7 +514,7 @@ def test_recent_runs_newest_first_with_spend(service: RunService, session: Sessi
     # Pin the order: two runs made in the same microsecond would otherwise tie.
     older.created_at = newer.created_at - timedelta(seconds=5)
     session.commit()
-    service.approve(older.id)
+    approve_as_shown(service, older.id)
     service.render_drafts(older.id)
 
     recent = service.recent_runs(limit=10)

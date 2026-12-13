@@ -15,7 +15,13 @@ from app.main import create_app
 from app.providers.base import JobSpec, JobStatus, ProviderRejected
 from app.providers.fake import FakeVideoProvider
 from app.runs.models import Job, JobKind, JobState, Run, RunStatus, ShotRow, ShotStatus
-from app.spend.gate import BudgetExceeded, BudgetFrozen, SpendGate, UnvalidatedPlan
+from app.spend.gate import (
+    BudgetExceeded,
+    BudgetFrozen,
+    SpendGate,
+    UnapprovedRun,
+    UnvalidatedPlan,
+)
 
 # ltx-2.5 at 480p for 5 s costs 120 credits in the catalog.
 JOB_COST = 120
@@ -41,15 +47,18 @@ def catalog() -> Catalog:
     return Catalog.load()
 
 
-def make_run(session: Session, *, budget: int = 500, validated: bool = True) -> tuple[Run, ShotRow]:
+def make_run(
+    session: Session, *, budget: int = 500, validated: bool = True, approved: bool = True
+) -> tuple[Run, ShotRow]:
     run = Run(
         idea="a cat ad",
-        status=RunStatus.PLANNED,
+        status=RunStatus.DRAFTING if approved else RunStatus.PLANNED,
         budget=budget,
         final_resolution="1080p",
         reroll_rate=0.5,
         reroll_source="assumption",
         plan_validated_at=datetime.now(UTC) if validated else None,
+        approved_at=datetime.now(UTC) if approved else None,
     )
     session.add(run)
     session.commit()
@@ -71,6 +80,19 @@ def test_unvalidated_plan_never_reaches_provider(session: Session, catalog: Cata
     run, shot = make_run(session, validated=False)
 
     with pytest.raises(UnvalidatedPlan):
+        gate.submit(session, run, make_spec(shot.id))
+
+    assert provider.submit_calls == 0
+    assert session.exec(select(Job)).all() == []
+
+
+def test_unapproved_run_never_reaches_provider(session: Session, catalog: Catalog) -> None:
+    """Defence in depth: a validated plan is not enough, the user must have approved it."""
+    provider = SpyProvider(catalog)
+    gate = SpendGate(provider)
+    run, shot = make_run(session, approved=False)
+
+    with pytest.raises(UnapprovedRun):
         gate.submit(session, run, make_spec(shot.id))
 
     assert provider.submit_calls == 0

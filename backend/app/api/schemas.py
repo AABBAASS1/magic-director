@@ -15,7 +15,10 @@ from app.runs.tally import Tally
 # Strip first, then length-check, so "   " counts as empty.
 Idea = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 # strict=True: 12.5 and "12" are refused instead of silently coerced to an int.
-Budget = Annotated[int, Field(strict=True, ge=1)]
+# le: a sane ceiling far above any real run, so a huge number is a 422, not a database
+# overflow (500).
+MAX_BUDGET = 10_000_000
+Budget = Annotated[int, Field(strict=True, ge=1, le=MAX_BUDGET)]
 
 
 class CreateRun(BaseModel):
@@ -26,6 +29,14 @@ class CreateRun(BaseModel):
 class PlanSettings(BaseModel):
     budget: Budget | None = None
     final_resolution: Literal["480p", "720p", "1080p"] | None = None
+
+
+class ApproveRun(BaseModel):
+    """The numbers the user saw when they clicked Approve. The run starts only if they
+    still match the run, so nobody approves a budget or forecast they never saw."""
+
+    budget: Budget
+    forecast_total: Annotated[int, Field(strict=True, ge=0)]
 
 
 class RaiseBudget(BaseModel):
