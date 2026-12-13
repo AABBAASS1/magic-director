@@ -10,6 +10,9 @@ from uuid import uuid4
 
 from sqlmodel import Field, SQLModel
 
+# Re-exported: the Job table stores it, and callers import it from here.
+from app.job_kind import JobKind as JobKind
+
 
 class RunStatus(str, Enum):
     COMING_SOON = "COMING_SOON"
@@ -31,11 +34,6 @@ class ShotStatus(str, Enum):
     FINALIZING = "FINALIZING"
     FINAL_READY = "FINAL_READY"
     FAILED = "FAILED"
-
-
-class JobKind(str, Enum):
-    DRAFT = "DRAFT"
-    FINAL = "FINAL"
 
 
 class JobState(str, Enum):

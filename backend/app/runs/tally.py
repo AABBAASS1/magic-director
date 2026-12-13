@@ -17,10 +17,10 @@ from sqlmodel import Session, select
 
 from app.forecast.forecast import Forecast, SavingsLine, drafts_caught
 from app.runs.models import Run, RunStatus, ShotRow
+from app.spend.gate import SpendGate
 
 # Nothing more is ever spent on a run in these states.
 CLOSED_STATUSES = (RunStatus.FINAL_READY, RunStatus.FAILED)
-from app.spend.gate import SpendGate
 
 
 class Tally(BaseModel):

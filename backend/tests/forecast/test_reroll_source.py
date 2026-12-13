@@ -1,7 +1,6 @@
 from sqlmodel import Session
 
 from app.catalog.catalog import Catalog
-
 from app.forecast.forecast import forecast, reroll_rate_source
 from app.planning.fake import FakePlanner
 from app.runs.models import Run, RunStatus, ShotRow, ShotStatus

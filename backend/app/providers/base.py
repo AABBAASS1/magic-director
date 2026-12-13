@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol
 
-from app.runs.models import JobKind
+from app.job_kind import JobKind
 
 JobState = Literal["queued", "running", "succeeded", "failed"]
 

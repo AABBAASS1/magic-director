@@ -7,6 +7,7 @@ point between this request's read and its write.
 
 import threading
 import time
+from contextlib import suppress
 from typing import Any
 
 import pytest
@@ -128,10 +129,9 @@ def test_two_concurrent_raises_never_lower_the_budget(
 
     def ledger_after_both_read(db: Session, target: Run) -> Any:
         ledger = real_ledger_for(db, target)
-        try:
-            both_read.wait()  # only both threads get here if the read is not locked
-        except threading.BrokenBarrierError:
-            pass
+        # Only both threads get here if the read is not locked; else it times out.
+        with suppress(threading.BrokenBarrierError):
+            both_read.wait()
         if getattr(names, "budget", None) == 2800:
             time.sleep(0.2)  # the smaller raise writes last
         return ledger

@@ -97,7 +97,8 @@ runs (rounded to 2 decimals, as shown on screen), so the numbers change.
 ### Upgrading
 
 Phase 1 has no database migrations. After pulling a new version, stop the app and
-delete the `data/` folder (the database and rendered clips), then start again.
+delete the `data/` folder (the database and rendered clips; or wherever `DATABASE_URL`
+and `MEDIA_DIR` point), then start again.
 
 ## Test
 
@@ -106,6 +107,7 @@ npm test
 ```
 
 Runs the backend tests, then the frontend tests. Tests never call a paid API.
+Backend checks: `cd backend && uv run mypy --strict app && uv run ruff check app tests`.
 
 ## Running on another computer
 

@@ -38,7 +38,7 @@ from app.runs.models import (
     ShotStatus,
     utc_now,
 )
-from app.runs.tally import tally
+from app.runs.tally import Tally, tally
 from app.spend.gate import HOLDING_STATES, SpendGate, UnapprovedRun, UnvalidatedPlan
 
 logger = logging.getLogger(__name__)
@@ -135,6 +135,29 @@ class RunSummary:
 
 
 @dataclass(frozen=True)
+class ShotView:
+    """One shot as the screens show it: the row, plus what other tables say about it."""
+
+    row: ShotRow
+    model_reason: str
+    # Files on disk; the API turns them into /api/media URLs.
+    draft_video_path: str | None
+    final_video_path: str | None
+    # Real charges for this shot, in render order, counted like the ledger counts spent.
+    charges: list[int]
+
+
+@dataclass(frozen=True)
+class RunView:
+    """Everything a run's screens need, read in one place (the API layer reads no tables)."""
+
+    run: Run
+    shots: list[ShotView]
+    forecast: Forecast | None
+    tally: Tally | None
+
+
+@dataclass(frozen=True)
 class PendingRender:
     """A render pass the app must start after a restart to carry a run on."""
 
@@ -178,6 +201,49 @@ class RunService:
         """Public lookup for the API layer. Raises RunNotFound."""
         return self._get_run(run_id)
 
+    def run_view(self, run: Run) -> RunView:
+        """The read model behind GET /api/runs/{id} and every other run response."""
+        self.session.refresh(run)
+        reasons = (
+            {shot.index: shot.model_reason for shot in Plan.model_validate_json(run.plan_json).shots}
+            if run.plan_json
+            else {}
+        )
+        charges = self._charges_by_shot(run.id)
+        shots = [
+            ShotView(
+                row=row,
+                model_reason=reasons.get(row.index, ""),
+                draft_video_path=self._video_path(row.draft_job_id),
+                final_video_path=self._video_path(row.final_job_id),
+                charges=charges.get(row.id, []),
+            )
+            for row in self._shots(run.id)
+        ]
+        return RunView(
+            run=run,
+            shots=shots,
+            forecast=Forecast.model_validate_json(run.forecast_json) if run.forecast_json else None,
+            tally=tally(self.session, run, self.gate) if run.forecast_json is not None else None,
+        )
+
+    def _video_path(self, job_id: str | None) -> str | None:
+        job = self.session.get(Job, job_id) if job_id else None
+        return job.video_path if job else None
+
+    def _charges_by_shot(self, run_id: str) -> dict[str, list[int]]:
+        """Real charges per shot, in render order, counted the way the ledger counts
+        spent (succeeded jobs only)."""
+        jobs = self.session.exec(
+            select(Job)
+            .where(Job.run_id == run_id, Job.state == JobState.SUCCEEDED)
+            .order_by(col(Job.created_at))
+        ).all()
+        charges: dict[str, list[int]] = {}
+        for job in jobs:
+            charges.setdefault(job.shot_id, []).append(job.charged or 0)
+        return charges
+
     def recent_runs(self, limit: int) -> list[RunSummary]:
         """The newest `limit` runs. Spent comes from the gate's ledger, like the tally."""
         runs = self.session.exec(
@@ -194,6 +260,18 @@ class RunService:
             )
             for run in runs
         ]
+
+    def mark_failed(self, run_id: str, reason: str) -> None:
+        """Fail a run after an unexpected error, so the UI stops waiting on it.
+
+        A run that no longer exists is ignored: there is nothing left to tell anyone.
+        """
+        run = self.session.get(Run, run_id)
+        if run is None:
+            return
+        run.status = RunStatus.FAILED
+        run.pause_reason = reason
+        self.session.commit()
 
     # ---- after a restart ---------------------------------------------------------
 

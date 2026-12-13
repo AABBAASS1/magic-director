@@ -14,6 +14,7 @@ Uses the fake provider with a tiny fetch, so no paid API and no ffmpeg.
 
 import shutil
 import tempfile
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -106,10 +107,8 @@ class GateMachine(RuleBasedStateMachine):
         model, resolution = which
         spec = JobSpec(shot_id=self.shot.id, kind=JobKind.DRAFT, model=model,
                        resolution=resolution, seconds=4, prompt="p")
-        try:
+        with suppress(BudgetExceeded, BudgetFrozen):  # refused by the cap: nothing sent
             self.gate.submit(self.session, self.run, spec)
-        except (BudgetExceeded, BudgetFrozen):
-            pass
 
     @precondition(lambda self: bool(self.submitted_jobs()))
     @rule(pick=st.integers(min_value=0, max_value=20),
@@ -140,10 +139,9 @@ class GateMachine(RuleBasedStateMachine):
     @rule(step=st.integers(min_value=-200, max_value=1500))
     def raise_budget(self, step: int) -> None:
         self.session.refresh(self.run)
-        try:
+        # Not higher, or frozen: refused, and nothing changes.
+        with suppress(InvalidSettings, InvalidState):
             self.service.raise_budget(self.run.id, self.run.budget + step, confirm=True)
-        except (InvalidSettings, InvalidState):
-            pass  # not higher, or frozen: refused, nothing changes
 
     # ---- the proof -----------------------------------------------------------------
 

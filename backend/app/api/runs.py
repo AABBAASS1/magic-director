@@ -13,7 +13,7 @@ from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
-from sqlmodel import Session, col, select
+from sqlmodel import Session
 
 from app.api.schemas import (
     ApproveRun,
@@ -27,9 +27,7 @@ from app.api.schemas import (
 )
 from app.config import Settings
 from app.db import get_session
-from app.forecast.forecast import Forecast
-from app.planning.schema import Plan
-from app.runs.models import Job, JobState, Run, RunStatus, ShotRow
+from app.runs.models import Run, RunStatus
 from app.runs.service import (
     ConfirmationRequired,
     InvalidSettings,
@@ -37,7 +35,7 @@ from app.runs.service import (
     RunNotFound,
     RunService,
 )
-from app.runs.tally import Tally, raise_options, tally
+from app.runs.tally import Tally, raise_options
 
 logger = logging.getLogger(__name__)
 
@@ -105,12 +103,7 @@ def _render_pass(app: FastAPI, run_id: str, kind: RenderKind) -> None:
 def _mark_failed(app: FastAPI, run_id: str) -> None:
     """Fresh session: the failed pass's session may be mid-transaction or broken."""
     with Session(app.state.engine) as session:
-        run = session.get(Run, run_id)
-        if run is None:
-            return
-        run.status = RunStatus.FAILED
-        run.pause_reason = UNEXPECTED_ERROR
-        session.commit()
+        build_service(app, session).mark_failed(run_id, UNEXPECTED_ERROR)
 
 
 # ---- response building ----------------------------------------------------------
@@ -129,25 +122,6 @@ def _media_url(settings: Settings, video_path: str | None) -> str | None:
         logger.warning("Video %s is outside media_dir; not linking it", video_path)
         return None
     return f"/api/media/{path.relative_to(settings.media_dir).as_posix()}"
-
-
-def _job_url(session: Session, settings: Settings, job_id: str | None) -> str | None:
-    job = session.get(Job, job_id) if job_id else None
-    return _media_url(settings, job.video_path) if job else None
-
-
-def _charges_by_shot(session: Session, run_id: str) -> dict[str, list[int]]:
-    """Real charges per shot, in render order, counted the way the ledger counts spent
-    (succeeded jobs only)."""
-    jobs = session.exec(
-        select(Job)
-        .where(Job.run_id == run_id, Job.state == JobState.SUCCEEDED)
-        .order_by(col(Job.created_at))
-    ).all()
-    charges: dict[str, list[int]] = {}
-    for job in jobs:
-        charges.setdefault(job.shot_id, []).append(job.charged or 0)
-    return charges
 
 
 def _spent_formula(charges: list[int]) -> str:
@@ -188,29 +162,23 @@ def _pause_out(run: Run, run_tally: Tally | None) -> PauseOut | None:
 
 
 def to_run_out(service: RunService, run: Run) -> RunOut:
-    session, settings = service.session, service.settings
-    session.refresh(run)
-    rows = session.exec(select(ShotRow).where(ShotRow.run_id == run.id)).all()
-    reasons = (
-        {shot.index: shot.model_reason for shot in Plan.model_validate_json(run.plan_json).shots}
-        if run.plan_json
-        else {}
-    )
-    charges = _charges_by_shot(session, run.id)
+    """Shape the service's read model as the JSON the frontend reads. No table reads here."""
+    view = service.run_view(run)
+    settings = service.settings
+    run = view.run
     shots = [
         ShotOut(
-            id=row.id, index=row.index, description=row.description, prompt=row.prompt,
-            model=row.model, model_reason=reasons.get(row.index, ""), seconds=row.seconds,
-            status=row.status.value, policy=row.policy, policy_reason=row.policy_reason,
-            draft_attempts=row.draft_attempts,
-            draft_url=_job_url(session, settings, row.draft_job_id),
-            final_url=_job_url(session, settings, row.final_job_id),
-            spent=sum(charges.get(row.id, [])),
-            spent_formula=_spent_formula(charges.get(row.id, [])),
+            id=shot.row.id, index=shot.row.index, description=shot.row.description,
+            prompt=shot.row.prompt, model=shot.row.model, model_reason=shot.model_reason,
+            seconds=shot.row.seconds, status=shot.row.status.value, policy=shot.row.policy,
+            policy_reason=shot.row.policy_reason, draft_attempts=shot.row.draft_attempts,
+            draft_url=_media_url(settings, shot.draft_video_path),
+            final_url=_media_url(settings, shot.final_video_path),
+            spent=sum(shot.charges),
+            spent_formula=_spent_formula(shot.charges),
         )
-        for row in sorted(rows, key=lambda row: row.index)
+        for shot in view.shots
     ]
-    run_tally = tally(session, run, service.gate) if run.forecast_json is not None else None
     return RunOut(
         id=run.id,
         status=run.status.value,
@@ -218,10 +186,10 @@ def to_run_out(service: RunService, run: Run) -> RunOut:
         coming_soon_suggestion=run.coming_soon_suggestion,
         budget=run.budget,
         final_resolution=run.final_resolution,
-        forecast=Forecast.model_validate_json(run.forecast_json) if run.forecast_json else None,
-        tally=run_tally,
+        forecast=view.forecast,
+        tally=view.tally,
         shots=shots,
-        pause=_pause_out(run, run_tally),
+        pause=_pause_out(run, view.tally),
         video_url=f"/api/runs/{run.id}/video" if run.status == RunStatus.FINAL_READY else None,
         demo_mode=settings.demo_mode,
     )

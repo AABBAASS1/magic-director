@@ -34,7 +34,8 @@ class FakePlanner:
         lowered = idea.lower()
         if any(word in lowered for word in _LONG_FORM_WORDS):
             # Strip the long-form words so the suggestion itself routes to a Short.
-            topic = " ".join(_LENGTH_PATTERN.sub(" ", _LONG_FORM_PATTERN.sub(" ", idea)).split()) or "your idea"
+            stripped = _LENGTH_PATTERN.sub(" ", _LONG_FORM_PATTERN.sub(" ", idea))
+            topic = " ".join(stripped.split()) or "your idea"
             return RouteResult(recipe=None, suggestion=f"A 30-second Short teaser: {topic}")
         return RouteResult(recipe="shorts_ugc")
 
