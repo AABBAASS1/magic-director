@@ -91,7 +91,7 @@ export function makeShots(): ShotOut[] {
       model_reason: "Cheap model is enough for a simple hook",
     }),
     makeShot(1, {
-      description: `Product in action: ${IDEA}`,
+      description: `Product moment: ${IDEA}`,
       prompt: `The main subject in action, detailed and realistic, for: ${IDEA}`,
       model: "wan-3.0",
       model_reason: "The key shot gets the stronger model",
@@ -99,7 +99,7 @@ export function makeShots(): ShotOut[] {
       policy_reason: DRAFT_FIRST_REASON,
     }),
     makeShot(2, {
-      description: `Call to action: ${IDEA}`,
+      description: `Payoff: ${IDEA}`,
       prompt: `Closing shot with a clear call to action for: ${IDEA}`,
       model_reason: "Cheap model is enough for a simple closing shot",
     }),

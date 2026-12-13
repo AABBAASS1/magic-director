@@ -1,6 +1,6 @@
 // Thin wrappers over the /api routes. Every call goes through request(), so a non-2xx
 // answer always surfaces as one error type the screens can show.
-import type { Health, PlanSettings, RunOut } from "./types";
+import type { Health, PlanSettings, RunOut, RunSummary } from "./types";
 
 /** A non-2xx response. `message` is the server's detail, ready to show to the user. */
 export class ApiError extends Error {
@@ -59,6 +59,11 @@ export function getHealth(): Promise<Health> {
 
 export function createRun(idea: string, preset?: string): Promise<RunOut> {
   return post<RunOut>("/api/runs", preset === undefined ? { idea } : { idea, preset });
+}
+
+/** The newest runs first (the backend allows 1 to 50; it defaults to 10). */
+export function listRuns(limit = 10): Promise<RunSummary[]> {
+  return request<RunSummary[]>(`/api/runs?limit=${limit}`);
 }
 
 export function getRun(id: string): Promise<RunOut> {

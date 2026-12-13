@@ -52,8 +52,13 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.scheduler = RenderScheduler()
 
     @app.get("/api/health")
-    def health() -> dict[str, str | bool]:
-        return {"status": "ok", "demo_mode": settings.demo_mode}
+    def health() -> dict[str, str | bool | int]:
+        # default_budget lets the Idea screen draw the cap a new run will start with.
+        return {
+            "status": "ok",
+            "demo_mode": settings.demo_mode,
+            "default_budget": settings.default_budget,
+        }
 
     install_error_handlers(app)
     app.include_router(router)

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -36,18 +36,23 @@ function renderPlan(run: RunOut, context: Partial<RunContext> = {}) {
     setMonthlyCredits: vi.fn(),
     ...context,
   };
-  render(
+  const tree = (ctx: RunContext) => (
     <MemoryRouter initialEntries={[`/runs/${run.id}/plan`]}>
       <Routes>
-        <Route path="/runs/:id" element={<Outlet context={value} />}>
+        <Route path="/runs/:id" element={<Outlet context={ctx} />}>
           <Route path="plan" element={<PlanScreen />} />
           <Route path="drafts" element={<p>drafts screen</p>} />
         </Route>
       </Routes>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
-  return value;
+  const { rerender } = render(tree(value));
+  /** Show the screen again with a newer run, as RunLayout does after a refresh. */
+  const showRun = (next: RunOut) => rerender(tree({ ...value, run: next }));
+  return Object.assign(value, { showRun });
 }
+
+const APPROVE = /^Approve [0-9,]+ credits and start rendering$/;
 
 describe("PlanScreen", () => {
   afterEach(() => {
@@ -63,7 +68,7 @@ describe("PlanScreen", () => {
     expect(within(rows[0]).getByText(SKIP_DRAFT_REASON)).toBeInTheDocument();
     expect(screen.getByText(/expected re-rolls/i)).toHaveTextContent("0.50");
     expect(screen.getByText(/expected re-rolls/i)).toHaveTextContent("assumption");
-    expect(screen.getByRole("row", { name: /^Total/ })).toHaveTextContent("1,872");
+    expect(screen.getByRole("row", { name: /^Total [0-9]/ })).toHaveTextContent("1,872");
   });
 
   it("forecast over budget requires explicit checkbox", async () => {
@@ -72,7 +77,7 @@ describe("PlanScreen", () => {
     const user = userEvent.setup();
     const context = renderPlan(run);
 
-    const approve = screen.getByRole("button", { name: /approve/i });
+    const approve = screen.getByRole("button", { name: APPROVE });
     expect(approve).toBeDisabled();
     await user.click(
       screen.getByRole("checkbox", { name: "Approve anyway, the cap still applies" }),
@@ -88,23 +93,78 @@ describe("PlanScreen", () => {
   it("a forecast within budget needs no checkbox", () => {
     renderPlan(plannedRun({ budget: 2500 }));
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /approve/i })).toBeEnabled();
+    expect(screen.getByRole("button", { name: APPROVE })).toBeEnabled();
   });
 
   it("budget 422 detail is shown inline", async () => {
     updatePlanMock.mockRejectedValueOnce(
-      new ApiError(422, [{ msg: "Input should be greater than or equal to 1" }]),
+      new ApiError(422, "Budget 100 is below the 192 credits already committed"),
     );
     renderPlan(plannedRun());
     const budget = screen.getByLabelText("Budget");
 
-    fireEvent.change(budget, { target: { value: "0" } });
+    fireEvent.change(budget, { target: { value: "100" } });
     fireEvent.blur(budget);
 
-    expect(updatePlanMock).toHaveBeenCalledWith("run-1", { budget: 0 });
-    const error = await screen.findByText(/Input should be greater than or equal to 1/);
+    expect(updatePlanMock).toHaveBeenCalledWith("run-1", { budget: 100 });
+    // A detail this screen has no plainer words for is shown as the server sent it.
+    const error = await screen.findByText(/Budget 100 is below the 192 credits already committed/);
     expect(budget).toHaveAttribute("aria-invalid", "true");
     expect(budget.getAttribute("aria-describedby")).toContain(error.id);
+  });
+
+  it.each([
+    ["0", "Input should be greater than or equal to 1", "The budget must be at least 1 credit."],
+    ["12.5", "Input should be a valid integer", "Enter the budget as a whole number of credits."],
+  ])("budget %s gets plain words, not the validator's", async (typed, detail, friendly) => {
+    updatePlanMock.mockRejectedValueOnce(new ApiError(422, [{ msg: detail }]));
+    renderPlan(plannedRun());
+    const budget = screen.getByLabelText("Budget");
+
+    fireEvent.change(budget, { target: { value: typed } });
+    fireEvent.blur(budget);
+
+    expect(await screen.findByText(new RegExp(friendly.replace(".", "\\.")))).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(detail))).not.toBeInTheDocument();
+  });
+
+  it("keeps an invalid budget in the field and offers to reset it", async () => {
+    updatePlanMock.mockRejectedValueOnce(
+      new ApiError(422, [{ msg: "Input should be greater than or equal to 1" }]),
+    );
+    const user = userEvent.setup();
+    renderPlan(plannedRun({ budget: 1500 }));
+    const budget = screen.getByLabelText("Budget");
+
+    fireEvent.change(budget, { target: { value: "0" } });
+    fireEvent.blur(budget);
+    const reset = await screen.findByRole("button", { name: "Reset to 1,500" });
+    expect(budget).toHaveValue(0);
+
+    await user.click(reset);
+    expect(budget).toHaveValue(1500);
+    expect(budget).not.toHaveAttribute("aria-invalid");
+    expect(screen.queryByRole("button", { name: "Reset to 1,500" })).not.toBeInTheDocument();
+  });
+
+  it("says it is re-pricing, then shows the total before and after", async () => {
+    const run = plannedRun();
+    let answer: (value: RunOut) => void = () => {};
+    updatePlanMock.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const user = userEvent.setup();
+    renderPlan(run);
+
+    await user.selectOptions(screen.getByLabelText("Final resolution"), "480p");
+    expect(screen.getByText("Re-pricing…")).toBeInTheDocument();
+
+    await act(async () => {
+      answer({ ...run, final_resolution: "480p", forecast: makeForecast({ total: 576 }) });
+    });
+    expect(await screen.findByText("Total 1,872 → 576")).toBeInTheDocument();
+    expect(screen.getByText("Total 1,872 → 576").closest("[aria-live]")).toHaveAttribute(
+      "aria-live",
+      "polite",
+    );
   });
 
   it("changing resolution calls updatePlan", async () => {
@@ -117,6 +177,120 @@ describe("PlanScreen", () => {
 
     expect(updatePlanMock).toHaveBeenCalledWith("run-1", { final_resolution: "720p" });
     expect(context.refresh).toHaveBeenCalled();
+  });
+
+  it("shows no before and after when a save leaves the total as it was", async () => {
+    const run = plannedRun();
+    updatePlanMock.mockResolvedValueOnce({ ...run, budget: 3000 });
+    renderPlan(run);
+    const budget = screen.getByLabelText("Budget");
+
+    fireEvent.change(budget, { target: { value: "3000" } });
+    fireEvent.blur(budget);
+
+    await waitFor(() => expect(updatePlanMock).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByText("Re-pricing…")).not.toBeInTheDocument());
+    expect(screen.queryByText(/→/)).not.toBeInTheDocument();
+  });
+
+  it("puts the amount on Approve and says what starts now", () => {
+    renderPlan(plannedRun({ budget: 2500 }));
+
+    expect(
+      screen.getByRole("button", { name: "Approve 1,872 credits and start rendering" }),
+    ).toBeInTheDocument();
+    // From forecast.shots: shot 2 drafts first, shots 1 and 3 skip the draft.
+    expect(
+      screen.getByText(
+        "Starts now: 1 shot renders a draft for review, 2 shots render at full quality directly.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("puts the decision (total, budget, Approve) before the shot table", () => {
+    renderPlan(plannedRun({ budget: 2500 }));
+    const approve = screen.getByRole("button", { name: APPROVE });
+    const shotsHeading = screen.getByRole("heading", { name: "Shots" });
+
+    expect(
+      approve.compareDocumentPosition(shotsHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const bar = screen.getByRole("region", { name: "Decision" });
+    expect(within(bar).getByText("Total")).toBeInTheDocument();
+    expect(bar).toHaveTextContent("1,872");
+    expect(bar).toHaveTextContent("2,500");
+  });
+
+  it("shows a dash, never 'skipped', for a shot with no draft cost", () => {
+    const forecast = makeForecast();
+    // Shot 3 has no forecast entry at all.
+    renderPlan(plannedRun({ forecast: { ...forecast, shots: forecast.shots.slice(0, 2) } }));
+    const rows = screen.getAllByRole("row", { name: /^Shot [0-9]/ });
+
+    expect(within(rows[0]).getByTestId("draft-cost")).toHaveTextContent("—");
+    expect(within(rows[1]).getByTestId("draft-cost")).toHaveTextContent("192");
+    expect(within(rows[2]).getByTestId("draft-cost")).toHaveTextContent("—");
+    expect(within(rows[2]).getByTestId("full-cost")).toHaveTextContent("—");
+    expect(screen.queryByText("skipped")).not.toBeInTheDocument();
+  });
+
+  it("announces an over-budget forecast and ties it to Approve", () => {
+    renderPlan(plannedRun({ budget: 1500 }));
+    const panel = screen.getByText(/is over the budget/).closest("[aria-live]");
+    expect(panel).toHaveAttribute("aria-live", "polite");
+
+    const approve = screen.getByRole("button", { name: APPROVE });
+    expect(approve.getAttribute("aria-describedby")).toContain(panel!.id);
+    // Not colour alone: the budget figure says it in words.
+    const bar = screen.getByRole("region", { name: "Decision" });
+    expect(within(bar).getByText("Over budget")).toBeInTheDocument();
+  });
+
+  it("clears the consent tick when the budget or the forecast changes", async () => {
+    const run = plannedRun({ budget: 1500 });
+    const user = userEvent.setup();
+    const context = renderPlan(run);
+    await user.click(screen.getByRole("checkbox", { name: "Approve anyway, the cap still applies" }));
+    expect(screen.getByRole("button", { name: APPROVE })).toBeEnabled();
+
+    context.showRun({ ...run, budget: 1600 });
+    expect(screen.getByRole("checkbox", { name: "Approve anyway, the cap still applies" })).not.toBeChecked();
+    expect(screen.getByRole("button", { name: APPROVE })).toBeDisabled();
+
+    await user.click(screen.getByRole("checkbox", { name: "Approve anyway, the cap still applies" }));
+    context.showRun({ ...run, budget: 1600, forecast: makeForecast({ total: 1900 }) });
+    expect(screen.getByRole("button", { name: APPROVE })).toBeDisabled();
+  });
+
+  it("approves only once when Approve is pressed twice", async () => {
+    const run = plannedRun();
+    approveRunMock.mockReturnValue(new Promise(() => {}));
+    renderPlan(run);
+    const approve = screen.getByRole("button", { name: APPROVE });
+
+    fireEvent.click(approve);
+    fireEvent.click(approve);
+    fireEvent.submit(approve.closest("form")!);
+
+    expect(approveRunMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the total length and defines re-rolls in plain words", () => {
+    renderPlan(plannedRun());
+
+    expect(screen.getByRole("row", { name: /^Total length/ })).toHaveTextContent("12 s");
+    expect(screen.getByText(/a draft rendered again because it missed/i)).toBeInTheDocument();
+  });
+
+  it("explains an invalid monthly credits value inline", () => {
+    const context = renderPlan(plannedRun());
+    const monthly = screen.getByLabelText("Monthly credits");
+
+    fireEvent.change(monthly, { target: { value: "-5" } });
+
+    expect(screen.getByText(/whole number of credits above 0/)).toBeInTheDocument();
+    expect(monthly).toHaveAttribute("aria-invalid", "true");
+    expect(context.setMonthlyCredits).not.toHaveBeenCalled();
   });
 
   it("passes the monthly credits on to be stored", () => {

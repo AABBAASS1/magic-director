@@ -133,11 +133,18 @@ table {
 }
 
 .button--primary:hover {
-  background: #1a43b3;
+  background: var(--color-primary-hover);
 }
 
 .button--primary:active {
-  background: #163a9b;
+  background: var(--color-primary-active);
+}
+
+/* A smaller secondary button for actions beside a field, such as Reset. */
+.button--small {
+  min-height: 36px;
+  padding: 0 var(--space-12);
+  font-size: var(--text-12);
 }
 
 .button:disabled,
@@ -170,10 +177,17 @@ table {
   color: var(--color-ink-muted);
 }
 
+.field__error-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+}
+
 .field__error {
   font-size: var(--text-14);
   line-height: var(--leading-snug);
-  color: #b01f1f; /* the cap red, darkened for text: 6.1:1 on white */
+  color: var(--color-cap-text);
   font-weight: 500;
 }
 
@@ -187,7 +201,7 @@ table {
   font-size: var(--text-16);
   color: var(--color-ink);
   background: var(--color-panel);
-  border: 1px solid #8a8a84; /* 3.4:1 against white: a visible field edge */
+  border: 1px solid var(--color-field-border);
   border-radius: var(--radius);
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useMatch } from "react-router-dom";
 import { getHealth } from "../api/client";
+import type { Health } from "../api/types";
 import { STEPS } from "../steps";
 import "./Shell.css";
 
@@ -9,13 +10,14 @@ import "./Shell.css";
  * chip. Asks /api/health once so the chip reflects the backend, not a build flag.
  */
 export function Shell() {
-  const [demoMode, setDemoMode] = useState(false);
+  const [health, setHealth] = useState<Health | null>(null);
+  const demoMode = health?.demo_mode ?? false;
 
   useEffect(() => {
     let active = true;
     getHealth()
-      .then((health) => {
-        if (active) setDemoMode(health.demo_mode);
+      .then((answer) => {
+        if (active) setHealth(answer);
       })
       .catch(() => {
         // No chip is the safe default; the screens report a backend that is down.
@@ -27,6 +29,9 @@ export function Shell() {
 
   return (
     <div className="shell">
+      <a href="#work" className="skip-link">
+        Skip to work area
+      </a>
       <header className="topbar">
         <div className="topbar__inner">
           <Link to="/" className="topbar__name">
@@ -40,9 +45,15 @@ export function Shell() {
           )}
         </div>
       </header>
-      <Outlet />
+      <Outlet context={{ health } satisfies ShellContext} />
     </div>
   );
+}
+
+/** What the Shell shares with the layouts inside it: the backend's health answer. */
+export interface ShellContext {
+  /** null until /api/health has answered (or if it never does). */
+  health: Health | null;
 }
 
 /**

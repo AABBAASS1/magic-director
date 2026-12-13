@@ -1,3 +1,5 @@
+import type { RunStatus } from "./api/types";
+
 /** The five steps of a run, in order. The slug is the URL segment under /runs/:id/. */
 export const STEPS = [
   { slug: "idea", label: "Idea" },
@@ -8,3 +10,23 @@ export const STEPS = [
 ] as const;
 
 export type StepSlug = (typeof STEPS)[number]["slug"];
+
+/**
+ * The step a run's status belongs on, so a link to an earlier run opens where the
+ * work is: the plan before approval, the drafts while they render or wait for review,
+ * and so on. A paused or failed run opens on Drafts, where its message is shown.
+ */
+const STEP_FOR_STATUS: Record<RunStatus, StepSlug> = {
+  COMING_SOON: "plan",
+  PLANNED: "plan",
+  DRAFTING: "drafts",
+  DRAFTS_READY: "drafts",
+  PAUSED_BUDGET: "drafts",
+  FAILED: "drafts",
+  FINALIZING: "final",
+  FINAL_READY: "export",
+};
+
+export function runStepPath(id: string, status: RunStatus): string {
+  return `/runs/${encodeURIComponent(id)}/${STEP_FOR_STATUS[status]}`;
+}

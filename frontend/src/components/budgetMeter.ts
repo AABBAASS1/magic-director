@@ -23,7 +23,10 @@ export interface MeterSegments {
   overCap: number;
 }
 
-export function meterSegments(tally: Tally, budget: number): MeterSegments {
+/** The only tally figures the meter draws. The Idea screen passes zeros (no run yet). */
+export type MeterFigures = Pick<Tally, "predicted" | "spent" | "reserved">;
+
+export function meterSegments(tally: MeterFigures, budget: number): MeterSegments {
   const forecastTotal = Math.max(0, tally.predicted - tally.spent - tally.reserved);
   const claimed = tally.spent + tally.reserved + forecastTotal;
 
@@ -64,7 +67,7 @@ export function meterDescription(
     segments.overCap > 0
       ? `${formatCredits(segments.forecastLeft)} forecast under the cap`
       : `${formatCredits(segments.forecastLeft)} forecast still to spend`,
-    `${formatCredits(segments.headroom)} headroom`,
+    `${formatCredits(segments.headroom)} headroom after forecast`,
     `cap ${formatCredits(budget)}`,
   ];
   if (segments.overCap > 0) parts.push(`${formatCredits(segments.overCap)} over the cap`);

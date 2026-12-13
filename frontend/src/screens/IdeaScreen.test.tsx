@@ -1,8 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { createRun } from "../api/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createRun, listRuns } from "../api/client";
 import { makeRun } from "../test/fixtures";
 import { IdeaScreen } from "./IdeaScreen";
 
@@ -10,9 +10,31 @@ import { IdeaScreen } from "./IdeaScreen";
 vi.mock("../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/client")>()),
   createRun: vi.fn(),
+  listRuns: vi.fn(),
 }));
 
 const createRunMock = vi.mocked(createRun);
+const listRunsMock = vi.mocked(listRuns);
+
+function comingSoonRun(suggestion: string | null) {
+  return makeRun({
+    id: "run-1",
+    status: "COMING_SOON",
+    idea: "a documentary about bees",
+    coming_soon_suggestion: suggestion,
+    tally: null,
+  });
+}
+
+async function askForADocumentary(suggestion: string | null = "A 30-second Short teaser: about bees") {
+  createRunMock.mockResolvedValueOnce(comingSoonRun(suggestion));
+  const user = userEvent.setup();
+  renderIdea();
+  await user.type(screen.getByLabelText("What do you want to make?"), "a documentary about bees");
+  await user.click(screen.getByRole("button", { name: "Plan it" }));
+  await screen.findByRole("heading", { name: "That format is coming soon" });
+  return user;
+}
 
 function renderIdea() {
   return render(
@@ -20,14 +42,132 @@ function renderIdea() {
       <Routes>
         <Route index element={<IdeaScreen />} />
         <Route path="/runs/:id/plan" element={<p>plan screen</p>} />
+        <Route path="/runs/:id/drafts" element={<p>drafts screen</p>} />
       </Routes>
     </MemoryRouter>,
   );
 }
 
 describe("IdeaScreen", () => {
+  beforeEach(() => {
+    listRunsMock.mockResolvedValue([]);
+  });
+
   afterEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("lists recent runs with status and spend, linked to the right step", async () => {
+    listRunsMock.mockResolvedValue([
+      {
+        id: "run-9",
+        idea: "Cold-brew can ad",
+        status: "DRAFTS_READY",
+        budget: 2500,
+        spent: 480,
+        created_at: "2026-12-13T10:00:00Z",
+      },
+      {
+        id: "run-8",
+        idea: "Sneaker unboxing",
+        status: "PLANNED",
+        budget: 1500,
+        spent: 0,
+        created_at: "2026-12-12T10:00:00Z",
+      },
+    ]);
+    renderIdea();
+
+    const list = await screen.findByRole("list", { name: "Recent runs" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(within(items[0]).getByRole("link", { name: "Cold-brew can ad" })).toHaveAttribute(
+      "href",
+      "/runs/run-9/drafts",
+    );
+    expect(items[0]).toHaveTextContent("Drafts ready for review");
+    expect(items[0]).toHaveTextContent("480 of 2,500 credits spent");
+    expect(within(items[1]).getByRole("link", { name: "Sneaker unboxing" })).toHaveAttribute(
+      "href",
+      "/runs/run-8/plan",
+    );
+  });
+
+  it("says so when there are no runs yet", async () => {
+    renderIdea();
+    expect(await screen.findByText(/No runs yet/)).toBeInTheDocument();
+  });
+
+  it("an example idea fills the box", async () => {
+    const user = userEvent.setup();
+    renderIdea();
+    const example = screen.getAllByRole("button", { name: /^Use example:/ })[0];
+
+    await user.click(example);
+
+    const idea = screen.getByLabelText("What do you want to make?");
+    expect((idea as HTMLTextAreaElement).value.length).toBeGreaterThan(0);
+    expect(example).toHaveAccessibleName(`Use example: ${(idea as HTMLTextAreaElement).value}`);
+    expect(screen.getByRole("button", { name: "Plan it" })).toBeEnabled();
+  });
+
+  it("shows the Ctrl+Enter shortcut", () => {
+    renderIdea();
+    expect(screen.getByText(/Ctrl\+Enter/)).toBeInTheDocument();
+  });
+
+  it("shows the character count only past 80% of the limit", () => {
+    renderIdea();
+    const idea = screen.getByLabelText("What do you want to make?");
+
+    fireEvent.change(idea, { target: { value: "x".repeat(3200) } });
+    expect(screen.queryByText(/of 4,000 characters/)).not.toBeInTheDocument();
+
+    fireEvent.change(idea, { target: { value: "x".repeat(3201) } });
+    expect(screen.getByText(/of 4,000 characters/)).toHaveTextContent("3,201 of 4,000 characters");
+  });
+
+  it("plans only once when Plan it is pressed twice", async () => {
+    createRunMock.mockReturnValue(new Promise(() => {}));
+    renderIdea();
+    fireEvent.change(screen.getByLabelText("What do you want to make?"), {
+      target: { value: "a cold-brew ad" },
+    });
+    const submit = screen.getByRole("button", { name: "Plan it" });
+
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+    fireEvent.submit(submit.closest("form")!);
+
+    expect(createRunMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("coming soon makes the suggestion the only primary action and takes focus", async () => {
+    await askForADocumentary();
+
+    expect(screen.getByRole("heading", { name: "That format is coming soon" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Make this Short instead" })).toHaveClass(
+      "button--primary",
+    );
+    expect(screen.getByRole("button", { name: "Plan it" })).not.toHaveClass("button--primary");
+  });
+
+  it("editing the idea clears the coming-soon suggestion", async () => {
+    const user = await askForADocumentary();
+
+    await user.type(screen.getByLabelText("What do you want to make?"), " teaser");
+
+    expect(screen.queryByText(/coming soon/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Plan it" })).toHaveClass("button--primary");
+  });
+
+  it("says what to do when no suggestion came back", async () => {
+    await askForADocumentary(null);
+
+    expect(
+      screen.getByText("No Short suggestion came back; edit the idea and plan it again."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Make this Short instead" })).not.toBeInTheDocument();
   });
 
   it("submit disabled for whitespace", async () => {

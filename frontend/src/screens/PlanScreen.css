@@ -105,6 +105,19 @@
   border-bottom: var(--rule);
 }
 
+.shots tfoot th,
+.shots tfoot td {
+  padding-top: var(--space-8);
+  border-top: none;
+  font-weight: 600;
+}
+
+.shots tfoot th {
+  text-align: right;
+  font-size: var(--text-12);
+  color: var(--color-ink-muted);
+}
+
 .shots__index {
   width: 2.5rem;
   font-weight: 700;
@@ -163,6 +176,7 @@
 
   .shots,
   .shots tbody,
+  .shots tfoot,
   .shots tr,
   .shots th,
   .shots td {
@@ -229,6 +243,22 @@
   .shots td.shots__figure {
     text-align: left;
   }
+
+  /* Total length: one line, label left, seconds right after it. */
+  .shots tfoot tr {
+    flex-direction: row;
+    gap: var(--space-12);
+    border-top: none;
+    padding-top: var(--space-8);
+  }
+
+  .shots tfoot td {
+    display: block;
+  }
+
+  .shots tfoot td:empty {
+    display: none;
+  }
 }
 
 /* ---- settings fields ---- */
@@ -289,6 +319,14 @@
   color: var(--color-ink-muted);
 }
 
+.breakdown__definition {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--text-12);
+  line-height: var(--leading-snug);
+  color: var(--color-ink-muted);
+}
+
 .breakdown__total th,
 .breakdown__total td {
   border-top: 1px solid var(--color-ink);
@@ -299,32 +337,106 @@
   font-size: var(--text-20);
 }
 
-.breakdown__budget th,
-.breakdown__budget td {
+
+
+
+/* ---- the decision bar: total against budget, and Approve ---- */
+
+.verdict {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  padding: var(--space-16) 0;
+  border-top: 1px solid var(--color-ink);
   border-bottom: var(--rule);
+}
+
+.verdict__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-8) var(--space-32);
+}
+
+.verdict__figures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-8) var(--space-32);
+  margin: 0;
+}
+
+.verdict__figure {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+}
+
+.verdict__figure dt {
+  font-size: var(--text-14);
+  font-weight: 600;
   color: var(--color-ink-muted);
 }
 
-.breakdown__budget--over td {
-  color: #b01f1f;
+.verdict__figure dd {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  font-size: var(--text-20);
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
-.plan__hint {
-  max-width: 68ch;
+.verdict__total {
+  font-size: var(--text-28);
+  letter-spacing: -0.02em;
+}
+
+/* Words, not only colour, say the forecast is over the budget. */
+.verdict__over {
+  white-space: nowrap;
+  padding: 2px var(--space-8);
   font-size: var(--text-12);
-  line-height: var(--leading-snug);
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--color-cap-text);
+  background: var(--color-cap-tint);
+  border: 1px solid var(--color-cap);
+  border-radius: var(--radius);
+}
+
+.verdict__pricing {
+  font-size: var(--text-14);
+  font-weight: 600;
   color: var(--color-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.verdict__pricing:empty {
+  display: none;
+}
+
+.verdict__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.verdict__approve {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+}
+
+.verdict__approve .field__hint {
+  flex: 1 1 28ch;
+  max-width: 60ch;
 }
 
 /* ---- approval ---- */
 
-.plan__approve {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-  padding-top: var(--space-24);
-  border-top: 1px solid var(--color-ink);
-}
 
 .plan__over {
   display: flex;
@@ -339,9 +451,3 @@
   border-radius: var(--radius);
 }
 
-.plan__approve-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8) var(--space-16);
-}

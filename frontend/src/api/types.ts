@@ -114,6 +114,19 @@ export interface RunOut {
 export interface Health {
   status: string;
   demo_mode: boolean;
+  /** The budget a new run starts with (credits). */
+  default_budget: number;
+}
+
+/** One entry of GET /api/runs: enough to find a run again and go back to it. */
+export interface RunSummary {
+  id: string;
+  /** The first 120 characters of the idea. */
+  idea: string;
+  status: RunStatus;
+  budget: number;
+  spent: number;
+  created_at: string;
 }
 
 export interface PlanSettings {

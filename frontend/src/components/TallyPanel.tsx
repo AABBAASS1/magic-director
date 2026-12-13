@@ -1,7 +1,8 @@
-import type { CSSProperties } from "react";
-import type { SavingsSource, Tally } from "../api/types";
+import { type CSSProperties, useState } from "react";
+import type { Basis, SavingsSource, Tally } from "../api/types";
+import { NARROW_QUERY, useMediaQuery } from "../hooks/useMediaQuery";
 import { formatCredits, formatRate } from "../lib/format";
-import { meterDescription, meterSegments, shareOfBudget } from "./budgetMeter";
+import { type MeterFigures, meterDescription, meterSegments, shareOfBudget } from "./budgetMeter";
 import "./TallyPanel.css";
 
 export interface TallyPanelProps {
@@ -26,6 +27,10 @@ const SOURCE_NAMES: Record<SavingsSource, string> = {
  */
 export function TallyPanel({ tally, budget, monthlyCredits }: TallyPanelProps) {
   const showMonthlyShare = monthlyCredits !== undefined && monthlyCredits > 0;
+  // Narrow screens: the meter and four figures stay; the long explanations fold away.
+  const narrow = useMediaQuery(NARROW_QUERY);
+  const [detailsOpened, setDetailsOpened] = useState(false);
+  const detailsOpen = !narrow || detailsOpened;
 
   return (
     <section className="tally" aria-labelledby="tally-heading">
@@ -33,7 +38,6 @@ export function TallyPanel({ tally, budget, monthlyCredits }: TallyPanelProps) {
         <h2 id="tally-heading" className="tally__title">
           Tally
         </h2>
-        <span className="tally__basis">{tally.basis}</span>
       </header>
 
       <BudgetMeter tally={tally} budget={budget} />
@@ -47,77 +51,114 @@ export function TallyPanel({ tally, budget, monthlyCredits }: TallyPanelProps) {
 
       <table className="tally__figures">
         <tbody>
-          <FigureRow label="Predicted" credits={tally.predicted} />
-          <FigureRow label="Spent" credits={tally.spent} />
-          <FigureRow label="Saved" credits={tally.saved} />
-          <FigureRow label="Remaining" credits={tally.remaining} />
+          {/* Each figure names its own basis: a forecast, real charges, or either. */}
+          <FigureRow label="Predicted" basis="estimate" credits={tally.predicted} />
+          <FigureRow label="Spent" basis="actual" credits={tally.spent} />
+          <FigureRow label="Saved" basis={tally.basis} credits={tally.saved} />
+          <FigureRow
+            label="Not yet committed"
+            formula="budget − spent − held"
+            credits={tally.remaining}
+          />
         </tbody>
       </table>
 
-      <p className="tally__budget">
-        Budget <span className="tally__number">{formatCredits(budget)}</span>
-        {showMonthlyShare && (
-          <>
-            {" "}
-            = {Math.round((budget / monthlyCredits) * 100)}% of{" "}
-            <span className="tally__number">{formatCredits(monthlyCredits)}</span> monthly
-            credits
-          </>
-        )}
-      </p>
+      {showMonthlyShare && (
+        <p className="tally__budget">
+          Budget <span className="tally__number">{formatCredits(budget)}</span> ={" "}
+          {Math.round((budget / monthlyCredits) * 100)}% of{" "}
+          <span className="tally__number">{formatCredits(monthlyCredits)}</span> monthly credits
+        </p>
+      )}
 
-      <section className="tally__group" aria-labelledby="tally-savings-heading">
-        <h3 id="tally-savings-heading" className="tally__subtitle">
-          Savings by source
-        </h3>
-        {tally.savings.length === 0 ? (
-          <p className="tally__empty">No savings lines for this run.</p>
-        ) : (
-          <ul className="tally__lines">
-            {tally.savings.map((line) => (
-              <li key={line.source} className="tally__line">
-                <div className="tally__line-head">
-                  <span className="tally__line-name">{SOURCE_NAMES[line.source]}</span>
-                  <span className="tally__line-basis">{line.basis}</span>
-                  <span className="tally__number tally__line-credits">
-                    {formatCredits(line.credits)}
-                  </span>
-                </div>
-                <p className="tally__formula">{line.formula}</p>
-                {line.note && <p className="tally__note">{line.note}</p>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <details
+        className={narrow ? "tally__more tally__more--folding" : "tally__more"}
+        open={detailsOpen}
+        onToggle={(event) => {
+          if (narrow) setDetailsOpened(event.currentTarget.open);
+        }}
+      >
+        <summary className="tally__more-summary">Savings and baseline</summary>
+        <div className="tally__more-body">
+          <section className="tally__group" aria-labelledby="tally-savings-heading">
+            <h3 id="tally-savings-heading" className="tally__subtitle">
+              Savings by source
+            </h3>
+            {tally.savings.length === 0 ? (
+              <p className="tally__empty">No savings lines for this run.</p>
+            ) : (
+              <ul className="tally__lines">
+                {tally.savings.map((line) => (
+                  <li key={line.source} className="tally__line">
+                    <div className="tally__line-head">
+                      <span className="tally__line-name">{SOURCE_NAMES[line.source]}</span>
+                      <span className="tally__line-basis">{line.basis}</span>
+                      <span className="tally__number tally__line-credits">
+                        {formatCredits(line.credits)}
+                      </span>
+                    </div>
+                    <p className="tally__formula">{line.formula}</p>
+                    {line.note && <p className="tally__note">{line.note}</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
 
-      <section className="tally__group" aria-labelledby="tally-baseline-heading">
-        <h3 id="tally-baseline-heading" className="tally__subtitle">
-          Baseline
-        </h3>
-        <p className="tally__hint">Full quality every time, re-rolls included.</p>
-        <p className="tally__formula">{tally.baseline_formula}</p>
-      </section>
+          <section className="tally__group" aria-labelledby="tally-baseline-heading">
+            <h3 id="tally-baseline-heading" className="tally__subtitle">
+              Baseline
+            </h3>
+            <p className="tally__hint">
+              What the run would cost without drafts: every shot at full quality, re-rolls
+              included.
+            </p>
+            <p className="tally__formula">{tally.baseline_formula}</p>
+          </section>
 
-      <table className="tally__figures tally__figures--quiet">
-        <tbody>
-          <tr>
-            <th scope="row">Re-roll rate</th>
-            <td>
-              <span className="tally__number">{formatRate(tally.reroll_rate)}</span>{" "}
-              <span className="tally__source">{tally.reroll_source}</span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+          <div className="tally__group">
+            <table className="tally__figures tally__figures--quiet">
+              <tbody>
+                <tr>
+                  <th scope="row">Re-roll rate</th>
+                  <td>
+                    <span className="tally__number">{formatRate(tally.reroll_rate)}</span>{" "}
+                    <span className="tally__source">{tally.reroll_source}</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p className="tally__hint">
+              How often a draft is expected to be rendered again because it missed. An
+              assumption is a starting guess until 10 runs have finished.
+            </p>
+          </div>
+        </div>
+      </details>
     </section>
   );
 }
 
-function FigureRow({ label, credits }: { label: string; credits: number }) {
+function FigureRow({
+  label,
+  credits,
+  basis,
+  formula,
+}: {
+  label: string;
+  credits: number;
+  basis?: Basis;
+  formula?: string;
+}) {
   return (
     <tr>
-      <th scope="row">{label}</th>
+      <th scope="row">
+        <span className="tally__figure-label">
+          {label}
+          {basis && <span className="tally__line-basis">{basis}</span>}
+        </span>
+        {formula && <span className="tally__figure-formula">{formula}</span>}
+      </th>
       <td className="tally__number">{formatCredits(credits)}</td>
     </tr>
   );
@@ -128,7 +169,7 @@ function FigureRow({ label, credits }: { label: string; credits: number }) {
  * (yellow), forecast still to spend (grey), headroom (white). A red edge marks the hard
  * cap, and a forecast past the cap spills over that edge in red.
  */
-function BudgetMeter({ tally, budget }: { tally: Tally; budget: number }) {
+export function BudgetMeter({ tally, budget }: { tally: MeterFigures; budget: number }) {
   const segments = meterSegments(tally, budget);
   // Real spend past the cap is only drawn up to the cap; say so instead of a smaller "Spent".
   const spentPastCap = tally.spent > segments.spent;
@@ -173,10 +214,19 @@ function BudgetMeter({ tally, budget }: { tally: Tally; budget: number }) {
           {segments.overCap > 0 ? (
             <LegendItem kind="over" label="Over cap" credits={segments.overCap} />
           ) : (
-            <LegendItem kind="headroom" label="Headroom" credits={segments.headroom} />
+            <LegendItem
+              kind="headroom"
+              label="Headroom after forecast"
+              credits={segments.headroom}
+            />
           )}
         </ul>
-        <span className="meter__cap-label">Cap {formatCredits(budget)}</span>
+        <span className="meter__cap-label">
+          Cap {formatCredits(budget)}
+          {segments.overCap > 0 && (
+            <span className="meter__spill-label">+{formatCredits(segments.overCap)}</span>
+          )}
+        </span>
       </figcaption>
     </figure>
   );

@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeRun } from "../test/fixtures";
-import { RunLayout } from "./Layouts";
+import { IdeaLayout, RunLayout } from "./Layouts";
+import { Shell } from "./Shell";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -59,5 +60,46 @@ describe("RunLayout", () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Shell and IdeaLayout", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function renderIdeaPage() {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ status: "ok", demo_mode: true, default_budget: 2500 })),
+    );
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route element={<Shell />}>
+            <Route element={<IdeaLayout />}>
+              <Route index element={<p>idea screen</p>} />
+            </Route>
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it("offers a skip link to the work area", () => {
+    renderIdeaPage();
+    const skip = screen.getByRole("link", { name: "Skip to work area" });
+    expect(skip).toHaveAttribute("href", "#work");
+    expect(document.getElementById("work")).toBe(screen.getByRole("main"));
+  });
+
+  it("draws the default budget as an empty meter before any run exists", async () => {
+    renderIdeaPage();
+    expect(
+      await screen.findByRole("img", {
+        name: "Budget meter: 0 spent, 0 reserved, 0 forecast still to spend, " +
+          "2,500 headroom after forecast, cap 2,500",
+      }),
+    ).toBeInTheDocument();
   });
 });

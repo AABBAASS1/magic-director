@@ -27,6 +27,14 @@
 
   /* Tints for messages that sit on a hue */
   --color-cap-tint: #fbeaea;
+  /* The cap red darkened for text: 6.9:1 on white, 6.1:1 on the ground. */
+  --color-cap-text: #b01f1f;
+
+  /* Control states */
+  --color-primary-hover: #1a43b3;
+  --color-primary-active: #163a9b;
+  /* A visible field edge: 3.5:1 against white. */
+  --color-field-border: #8a8a84;
 
   /* Type */
   --font-sans: "Archivo", system-ui, sans-serif;

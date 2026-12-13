@@ -46,3 +46,100 @@
   border: var(--rule);
   border-radius: var(--radius);
 }
+
+/* ---- example ideas: plain text buttons that fill the box ---- */
+
+.idea__examples {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.idea__example-list {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.idea__example {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  padding: var(--space-4) 0;
+  font: inherit;
+  font-size: var(--text-14);
+  line-height: var(--leading-snug);
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--color-rule);
+  text-underline-offset: 3px;
+  color: var(--color-ink);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.idea__example:hover {
+  text-decoration-color: currentColor;
+}
+
+/* ---- recent runs ---- */
+
+.recent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding-top: var(--space-24);
+  border-top: var(--rule);
+}
+
+.recent__title {
+  font-size: var(--text-20);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.recent__list {
+  list-style: none;
+  padding: 0;
+}
+
+/* One run per line: the idea leads; status and spend sit to its right. */
+.recent__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: var(--space-4) var(--space-16);
+  padding: var(--space-12) 0;
+  border-top: var(--rule);
+  font-size: var(--text-14);
+}
+
+.recent__item:last-child {
+  border-bottom: var(--rule);
+}
+
+.recent__idea {
+  font-weight: 600;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+  text-underline-offset: 3px;
+}
+
+.recent__status,
+.recent__spend {
+  color: var(--color-ink-muted);
+  white-space: nowrap;
+}
+
+.recent__spend .num {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+@media (max-width: 560px) {
+  .recent__item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

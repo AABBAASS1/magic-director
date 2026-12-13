@@ -1,16 +1,20 @@
 import type { ReactNode } from "react";
-import { Link, Outlet, useParams } from "react-router-dom";
-import { TallyPanel } from "../components/TallyPanel";
+import { Link, Outlet, useOutletContext, useParams } from "react-router-dom";
+import { BudgetMeter, TallyPanel } from "../components/TallyPanel";
 import { useMonthlyCredits } from "../hooks/useMonthlyCredits";
 import { useRun } from "../hooks/useRun";
 import { type RunContext, STATUS_LABELS } from "./runContext";
+import type { ShellContext } from "./Shell";
 import "./Layouts.css";
 
 /** Two columns: the step's work on the left, the tally rail on the right. */
 function Workspace({ rail, children }: { rail?: ReactNode; children: ReactNode }) {
   return (
     <div className="workspace">
-      <main className="workspace__main">{children}</main>
+      {/* The skip link's target; tabIndex lets it take focus without being a tab stop. */}
+      <main className="workspace__main" id="work" tabIndex={-1}>
+        {children}
+      </main>
       {rail && (
         <aside className="workspace__rail" aria-label="Credits tally">
           {rail}
@@ -24,13 +28,25 @@ function RailMessage({ children }: { children: ReactNode }) {
   return <div className="rail-message">{children}</div>;
 }
 
+/** No run yet, so nothing is predicted or spent: the meter is all headroom. */
+const NO_RUN = { predicted: 0, spent: 0, reserved: 0 };
+
 export function IdeaLayout() {
+  // Undefined when rendered outside the Shell (tests); then the meter is simply left out.
+  const health = useOutletContext<ShellContext | undefined>()?.health;
+
   return (
     <Workspace
       rail={
         <RailMessage>
           <h2 className="rail-message__title">Tally</h2>
-          <p>No run yet. Once your idea is planned, its forecast appears here against the cap.</p>
+          {typeof health?.default_budget === "number" && (
+            <BudgetMeter tally={NO_RUN} budget={health.default_budget} />
+          )}
+          <p>
+            No run yet. A new run starts with this budget as its hard cap; once your idea is
+            planned, its forecast fills the meter.
+          </p>
         </RailMessage>
       }
     >

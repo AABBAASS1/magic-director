@@ -9,7 +9,7 @@ def test_health_reports_demo_mode(client: TestClient) -> None:
     response = client.get("/api/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "demo_mode": True}
+    assert response.json() == {"status": "ok", "demo_mode": True, "default_budget": 2500}
 
 
 def test_empty_env_values_fall_back_to_defaults(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   BASELINE_FORMULA,
   DRAFTS_CAUGHT_ACTUAL_FORMULA,
@@ -8,7 +8,24 @@ import {
 } from "../test/fixtures";
 import { TallyPanel } from "./TallyPanel";
 
+/** Pretends the viewport is (or is not) 900px wide or less. */
+function stubMatchMedia(narrow: boolean) {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => ({
+      matches: narrow,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  );
+}
+
 describe("TallyPanel", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("renders each savings line with formula verbatim", () => {
     render(<TallyPanel tally={makeTally()} budget={2500} />);
 
@@ -21,19 +38,32 @@ describe("TallyPanel", () => {
     expect(screen.queryByText("Dropped shots")).not.toBeInTheDocument();
   });
 
-  it("shows predicted, spent, saved and remaining", () => {
+  it("shows predicted, spent, saved and what is not yet committed", () => {
     render(<TallyPanel tally={makeTally({ spent: 480, remaining: 2020 })} budget={2500} />);
 
     expect(screen.getByRole("row", { name: /predicted/i })).toHaveTextContent("1,872");
-    expect(screen.getByRole("row", { name: /spent/i })).toHaveTextContent("480");
+    expect(screen.getByRole("row", { name: /^spent/i })).toHaveTextContent("480");
     expect(screen.getByRole("row", { name: /^saved/i })).toHaveTextContent("72");
-    expect(screen.getByRole("row", { name: /remaining/i })).toHaveTextContent("2,020");
+    expect(screen.getByRole("row", { name: /not yet committed/i })).toHaveTextContent("2,020");
   });
 
-  it("labels values as estimate before the run and actual after", () => {
-    const { rerender } = render(<TallyPanel tally={makeTally()} budget={2500} />);
-    expect(screen.getAllByText("estimate").length).toBeGreaterThan(0);
-    expect(screen.queryByText("actual")).not.toBeInTheDocument();
+  it("names the two 'left' figures so they cannot be confused", () => {
+    render(<TallyPanel tally={makeTally({ spent: 480, reserved: 192 })} budget={2500} />);
+
+    // The table figure says what it is and how it is worked out...
+    const row = screen.getByRole("row", { name: /not yet committed/i });
+    expect(row).toHaveTextContent("budget − spent − held");
+    expect(screen.queryByRole("row", { name: /^remaining/i })).not.toBeInTheDocument();
+    // ...and the meter's figure says it also takes the forecast off.
+    expect(screen.getByText(/Headroom after forecast/)).toBeInTheDocument();
+  });
+
+  it("labels each figure with its own basis", () => {
+    const { rerender } = render(<TallyPanel tally={makeTally({ spent: 480 })} budget={2500} />);
+    // Spent is always real money; Predicted is always the forecast.
+    expect(screen.getByRole("row", { name: /^spent/i })).toHaveTextContent("actual");
+    expect(screen.getByRole("row", { name: /predicted/i })).toHaveTextContent("estimate");
+    expect(screen.getByRole("row", { name: /^saved/i })).toHaveTextContent("estimate");
 
     const after = makeTally({
       basis: "actual",
@@ -49,8 +79,9 @@ describe("TallyPanel", () => {
       ],
     });
     rerender(<TallyPanel tally={after} budget={2500} />);
-    expect(screen.getAllByText("actual").length).toBeGreaterThan(0);
-    expect(screen.queryByText("estimate")).not.toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /^saved/i })).toHaveTextContent("actual");
+    expect(screen.getByRole("row", { name: /^saved/i })).not.toHaveTextContent("estimate");
+    expect(screen.getByRole("row", { name: /predicted/i })).toHaveTextContent("estimate");
   });
 
   it("labels reroll rate as assumption", () => {
@@ -91,6 +122,39 @@ describe("TallyPanel", () => {
     render(<TallyPanel tally={makeTally()} budget={2500} />);
 
     expect(screen.queryByText(/%/)).not.toBeInTheDocument();
+    // The cap already shows the budget; a bare "Budget 2,500" line would only repeat it.
+    expect(screen.queryByText(/^Budget/)).not.toBeInTheDocument();
+  });
+
+  it("explains the re-roll rate and the baseline in plain words", () => {
+    render(<TallyPanel tally={makeTally()} budget={2500} />);
+
+    expect(screen.getByText(/how often a draft is expected to be rendered again/i)).toBeInTheDocument();
+    expect(screen.getByText(/what the run would cost without drafts/i)).toBeInTheDocument();
+  });
+
+  it("labels the spill past the cap with its size", () => {
+    render(
+      <TallyPanel tally={makeTally({ spent: 768, reserved: 0, remaining: 732 })} budget={1500} />,
+    );
+
+    expect(screen.getByText("+372")).toBeInTheDocument();
+  });
+
+  it("keeps savings and baseline behind a disclosure on narrow screens", () => {
+    stubMatchMedia(true);
+    render(<TallyPanel tally={makeTally()} budget={2500} />);
+
+    expect(screen.getByRole("row", { name: /predicted/i })).toBeVisible();
+    expect(screen.getByText(DRAFTS_CAUGHT_ESTIMATE_FORMULA)).not.toBeVisible();
+    expect(screen.getByText("Savings and baseline")).toBeVisible();
+  });
+
+  it("shows savings and baseline open on wide screens", () => {
+    stubMatchMedia(false);
+    render(<TallyPanel tally={makeTally()} budget={2500} />);
+
+    expect(screen.getByText(DRAFTS_CAUGHT_ESTIMATE_FORMULA)).toBeVisible();
   });
 
   it("warns about an overrun only when there is one", () => {
@@ -113,7 +177,7 @@ describe("TallyPanel", () => {
 
     const meter = screen.getByRole("img", { name: /budget meter/i });
     expect(meter).toHaveAccessibleName(
-      "Budget meter: 480 spent, 192 reserved, 1,200 forecast still to spend, 628 headroom, cap 2,500",
+      "Budget meter: 480 spent, 192 reserved, 1,200 forecast still to spend, 628 headroom after forecast, cap 2,500",
     );
   });
 
@@ -123,7 +187,7 @@ describe("TallyPanel", () => {
     );
 
     expect(screen.getByRole("img", { name: /budget meter/i })).toHaveAccessibleName(
-      "Budget meter: 768 spent, 0 reserved, 732 forecast under the cap, 0 headroom, " +
+      "Budget meter: 768 spent, 0 reserved, 732 forecast under the cap, 0 headroom after forecast, " +
         "cap 1,500, 372 over the cap",
     );
     // The legend is visual only (aria-hidden); the accessible name above carries the same.
