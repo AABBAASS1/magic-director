@@ -14,6 +14,16 @@ _LONG_FORM_PATTERN = re.compile(
 _TITLE_CHARS = 60
 # Ideas can be 4,000 chars but prompts max out at 1,000, so quote only a slice.
 _IDEA_IN_PROMPT_CHARS = 300
+# Shot descriptions are table labels, so they quote only a short topic, not the idea.
+_TOPIC_CHARS = 40
+
+
+def _short_topic(text: str) -> str:
+    """The idea trimmed to _TOPIC_CHARS on a word boundary, with "…" if anything was cut."""
+    if len(text) <= _TOPIC_CHARS:
+        return text
+    cut = text[: _TOPIC_CHARS - 1].rsplit(" ", 1)[0] or text[: _TOPIC_CHARS - 1]
+    return cut.rstrip(" ,.;:") + "…"
 
 
 class FakePlanner:
@@ -29,10 +39,11 @@ class FakePlanner:
         """`preset` is accepted for the Planner interface but ignored in Phase 1."""
         text = idea.strip()
         quoted = text[:_IDEA_IN_PROMPT_CHARS]
+        topic = _short_topic(text)
         shots = [
             Shot(
                 index=0,
-                description=f"Hook: {quoted}",
+                description=f"Hook: {topic}",
                 prompt=f"Attention-grabbing opening shot for: {quoted}",
                 model="ltx-2.5",
                 seconds=4,
@@ -40,7 +51,7 @@ class FakePlanner:
             ),
             Shot(
                 index=1,
-                description=f"Product in action: {quoted}",
+                description=f"Product moment: {topic}",
                 prompt=f"The main subject in action, detailed and realistic, for: {quoted}",
                 model="wan-3.0",
                 seconds=4,
@@ -48,7 +59,7 @@ class FakePlanner:
             ),
             Shot(
                 index=2,
-                description=f"Call to action: {quoted}",
+                description=f"Payoff: {topic}",
                 prompt=f"Closing shot with a clear call to action for: {quoted}",
                 model="ltx-2.5",
                 seconds=4,

@@ -45,3 +45,29 @@ def test_max_length_idea_still_yields_valid_plan() -> None:
     Plan.model_validate(result.plan.model_dump())
     assert len(result.plan.title) == 60
     assert all(len(s.prompt) <= 1000 and len(s.description) <= 500 for s in result.plan.shots)
+
+
+def test_shot_descriptions_are_short_and_distinct() -> None:
+    """The plan table reads as three different shots, not the idea three times."""
+    idea = "A 30-second ad for a reusable bottle that keeps drinks cold for a whole day"
+    shots = FakePlanner().plan(idea, None).plan.shots
+    descriptions = [shot.description for shot in shots]
+
+    assert len(set(descriptions)) == 3
+    assert descriptions[0].startswith("Hook")
+    assert descriptions[1].startswith("Product moment")
+    assert descriptions[2].startswith("Payoff")
+    # Label + ": " + a topic trimmed to at most 40 characters.
+    assert all(len(d) <= len("Product moment: ") + 40 for d in descriptions)
+    assert idea not in " ".join(descriptions)
+    # The prompts still carry the full idea for the video model.
+    assert all(idea in shot.prompt for shot in shots)
+
+
+def test_short_topic_is_kept_whole() -> None:
+    shots = FakePlanner().plan("A dog surfing", None).plan.shots
+    assert [s.description for s in shots] == [
+        "Hook: A dog surfing",
+        "Product moment: A dog surfing",
+        "Payoff: A dog surfing",
+    ]

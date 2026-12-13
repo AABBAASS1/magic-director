@@ -4,6 +4,7 @@ Numbers come from the fake 3-shot plan (global constraints): shots 0 and 2 rende
 at 1080p (288 each), shot 1 drafts at 480p (192) and finals at 1080p (720).
 """
 
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -504,3 +505,39 @@ def test_raise_budget_without_a_pause_changes_no_status(
     assert raised.changed is False
     assert raised.run.status == RunStatus.DRAFTS_READY
     assert raised.run.budget == 3000
+
+
+def test_recent_runs_newest_first_with_spend(service: RunService, session: Session) -> None:
+    older = service.create_run(IDEA, None)
+    newer = service.create_run("A feature film about whales", None)
+    # Pin the order: two runs made in the same microsecond would otherwise tie.
+    older.created_at = newer.created_at - timedelta(seconds=5)
+    session.commit()
+    service.approve(older.id)
+    service.render_drafts(older.id)
+
+    recent = service.recent_runs(limit=10)
+
+    assert [r.id for r in recent] == [newer.id, older.id]
+    assert recent[0].status == "COMING_SOON"
+    assert recent[0].spent == 0
+    assert recent[1].budget == 2500
+    # The same ledger figure the tally shows, and not zero: renders were charged.
+    assert recent[1].spent == tally(session, older, service.gate).spent > 0
+    assert recent[1].created_at == older.created_at
+
+
+def test_recent_runs_trims_the_idea_and_honours_limit(
+    service: RunService, session: Session
+) -> None:
+    for _ in range(3):
+        service.create_run("y" * 300, None)
+
+    recent = service.recent_runs(limit=2)
+
+    assert len(recent) == 2
+    assert recent[0].idea == "y" * 120
+
+
+def test_recent_runs_empty(service: RunService) -> None:
+    assert service.recent_runs(limit=10) == []

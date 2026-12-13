@@ -11,11 +11,19 @@ import logging
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from sqlmodel import Session, select
 
-from app.api.schemas import CreateRun, PauseOut, PlanSettings, RaiseBudget, RunOut, ShotOut
+from app.api.schemas import (
+    CreateRun,
+    PauseOut,
+    PlanSettings,
+    RaiseBudget,
+    RunOut,
+    RunSummaryOut,
+    ShotOut,
+)
 from app.config import Settings
 from app.db import get_session
 from app.forecast.forecast import Forecast
@@ -174,6 +182,21 @@ def to_run_out(service: RunService, run: Run) -> RunOut:
 @router.post("/runs", status_code=201)
 def create_run(body: CreateRun, service: RunService = Depends(get_service)) -> RunOut:
     return to_run_out(service, service.create_run(body.idea, body.preset))
+
+
+@router.get("/runs")
+def list_runs(
+    limit: int = Query(default=10, ge=1, le=50),
+    service: RunService = Depends(get_service),
+) -> list[RunSummaryOut]:
+    """Recent runs, newest first, so a user can get back to a run they left."""
+    return [
+        RunSummaryOut(
+            id=s.id, idea=s.idea, status=s.status, budget=s.budget, spent=s.spent,
+            created_at=s.created_at,
+        )
+        for s in service.recent_runs(limit)
+    ]
 
 
 @router.get("/runs/{run_id}")

@@ -466,3 +466,40 @@ def test_media_url_outside_media_dir_is_none(settings: Settings, tmp_path: Path)
     assert _media_url(settings, str(tmp_path / "elsewhere" / "clip.mp4")) is None
     inside = settings.media_dir / "run" / "job.mp4"
     assert _media_url(settings, str(inside)) == "/api/media/run/job.mp4"
+
+
+def test_list_runs_empty(client: TestClient) -> None:
+    response = client.get("/api/runs")
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_list_runs_newest_first_with_summary_fields(client: TestClient) -> None:
+    first = make_run(client, "First idea " + "z" * 200)
+    second = make_run(client, "Second idea")
+
+    body = client.get("/api/runs").json()
+
+    assert [r["id"] for r in body] == [second["id"], first["id"]]
+    assert set(body[0]) == {"id", "idea", "status", "budget", "spent", "created_at"}
+    assert body[1]["idea"] == ("First idea " + "z" * 200)[:120]
+    assert body[0]["status"] == "PLANNED"
+    assert (body[0]["budget"], body[0]["spent"]) == (2500, 0)
+
+
+def test_list_runs_default_limit_is_10(client: TestClient) -> None:
+    for n in range(12):
+        make_run(client, f"Idea {n}")
+
+    assert len(client.get("/api/runs").json()) == 10
+    assert len(client.get("/api/runs?limit=3").json()) == 3
+
+
+@pytest.mark.parametrize("limit", [0, -1, 51, "abc"])
+def test_list_runs_limit_bounds(client: TestClient, limit: object) -> None:
+    assert client.get(f"/api/runs?limit={limit}").status_code == 422
+
+
+def test_list_runs_limit_50_is_allowed(client: TestClient) -> None:
+    assert client.get("/api/runs?limit=50").status_code == 200

@@ -4,6 +4,7 @@ Validation lives here, in the types, so a bad request is refused (422) before an
 service code runs: no planner call, no Run row, no spend.
 """
 
+from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StrictBool, StringConstraints
@@ -69,3 +70,14 @@ class RunOut(BaseModel):
     pause: PauseOut | None
     video_url: str | None
     demo_mode: bool
+
+
+class RunSummaryOut(BaseModel):
+    """One entry of GET /api/runs (the Idea screen's recent runs)."""
+
+    id: str
+    idea: str
+    status: str
+    budget: int
+    spent: int
+    created_at: datetime

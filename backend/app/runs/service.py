@@ -12,11 +12,12 @@ import logging
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
 from sqlalchemy import CursorResult, update
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app.assembly.assemble import assemble
 from app.budget.ledger import BudgetExceeded, BudgetFrozen
@@ -117,6 +118,22 @@ class DraftCheck(Protocol):
     def check(self, shot: ShotRow, video: Path) -> CheckResult: ...
 
 
+# The Idea screen's "Recent runs" list quotes only the start of each idea.
+SUMMARY_IDEA_CHARS = 120
+
+
+@dataclass(frozen=True)
+class RunSummary:
+    """One line of the recent-runs list: enough to find a run and go back to it."""
+
+    id: str
+    idea: str
+    status: str
+    budget: int
+    spent: int
+    created_at: datetime
+
+
 @dataclass(frozen=True)
 class Transition:
     """A run after a state-changing call, and whether THIS call made the change.
@@ -152,6 +169,23 @@ class RunService:
     def get_run(self, run_id: str) -> Run:
         """Public lookup for the API layer. Raises RunNotFound."""
         return self._get_run(run_id)
+
+    def recent_runs(self, limit: int) -> list[RunSummary]:
+        """The newest `limit` runs. Spent comes from the gate's ledger, like the tally."""
+        runs = self.session.exec(
+            select(Run).order_by(col(Run.created_at).desc()).limit(limit)
+        ).all()
+        return [
+            RunSummary(
+                id=run.id,
+                idea=run.idea[:SUMMARY_IDEA_CHARS],
+                status=run.status.value,
+                budget=run.budget,
+                spent=self.gate.ledger_for(self.session, run).spent,
+                created_at=run.created_at,
+            )
+            for run in runs
+        ]
 
     # ---- Plan screen -------------------------------------------------------------
 
