@@ -61,8 +61,8 @@ export function TallyPanel({ tally, budget, monthlyCredits }: TallyPanelProps) {
           <FigureRow label="Spent" basis="actual" credits={tally.spent} />
           <FigureRow label="Saved" basis={tally.basis} credits={tally.saved} />
           {tally.closed ? (
-            // Nothing more will be committed on a closed run: this is simply what is left.
-            <FigureRow label="Left in budget" formula="budget − spent" credits={tally.remaining} />
+            // A closed run commits nothing new, but a final with an unknown outcome stays held.
+            <FigureRow label="Left in budget" formula="budget − spent − held" credits={tally.remaining} />
           ) : (
             <FigureRow
               label="Not yet committed"
