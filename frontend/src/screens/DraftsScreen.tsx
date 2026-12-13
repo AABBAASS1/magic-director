@@ -224,35 +224,42 @@ function FinalizeBar({ run, forecast }: { run: RunOut; forecast: Forecast }) {
   return (
     <section className="finalize" aria-label="Full quality">
       <div className="finalize__actions">
-        <button
-          id={FINALIZE_BUTTON_ID}
-          type="button"
-          className="button button--primary"
-          disabled={!canFinalize}
-          aria-busy={sending}
-          aria-label={`Render full quality, ${cost} credits`}
-          aria-describedby="finalize-progress"
-          onClick={() => void startFullQuality([])}
-        >
-          {sending ? (
-            "Starting full quality…"
-          ) : (
-            <>
-              Render full quality
-              <span className="finalize__price">
-                <span className="swatch swatch--full-quality" />
-                <span className="num">{cost}</span>
-              </span>
-            </>
-          )}
-        </button>
-        {canApproveRest && (
+        {/* One primary at a time (critique F3): while shots wait, approving them is the
+            next step; the render button appears once every shot is approved. */}
+        {canApproveRest ? (
           <button
             type="button"
-            className="button"
+            className="button button--primary"
+            aria-busy={sending}
+            aria-describedby="finalize-progress"
             onClick={() => void startFullQuality(unapproved)}
           >
-            Approve the remaining {unapproved.length} and render full quality, {cost} credits
+            {sending
+              ? "Starting full quality…"
+              : `Approve the remaining ${unapproved.length} and render full quality, ${cost} credits`}
+          </button>
+        ) : (
+          <button
+            id={FINALIZE_BUTTON_ID}
+            type="button"
+            className="button button--primary"
+            disabled={!canFinalize}
+            aria-busy={sending}
+            aria-label={`Render full quality, ${cost} credits`}
+            aria-describedby="finalize-progress"
+            onClick={() => void startFullQuality([])}
+          >
+            {sending ? (
+              "Starting full quality…"
+            ) : (
+              <>
+                Render full quality
+                <span className="finalize__price">
+                  <span className="swatch swatch--full-quality" />
+                  <span className="num">{cost}</span>
+                </span>
+              </>
+            )}
           </button>
         )}
       </div>
@@ -273,6 +280,14 @@ function FinalizeBar({ run, forecast }: { run: RunOut; forecast: Forecast }) {
 }
 
 // ---- one shot ------------------------------------------------------------------------
+
+/** A drafted shot's full-quality line, in the tense it is in (critique F19). */
+function fullQualityLabel(runStatus: RunStatus, shotStatus: ShotStatus): string {
+  if (shotStatus === "FINAL_READY") return "Full quality rendered:";
+  if (runStatus === "FINALIZING") return "Full quality rendering:";
+  if (runStatus === "FAILED" || runStatus === "FINAL_READY") return "Full quality not rendered:";
+  return "Full quality next";
+}
 
 function ShotCard({
   runId,
@@ -369,7 +384,9 @@ function ShotCard({
             preload="metadata"
           />
         ) : (
-          <span className="take__empty">{shot.status === "FAILED" ? "No video" : "No video yet"}</span>
+          <span className="take__empty">
+            {shot.status === "FAILED" ? "No video" : "No video yet"}
+          </span>
         )}
       </div>
 
@@ -386,12 +403,10 @@ function ShotCard({
       {drafted && price ? (
         <p className="take__next">
           <span className="swatch swatch--full-quality" />
-          Full quality next <span className="num">{formatCredits(price.final)}</span>
+          {fullQualityLabel(runStatus, shot.status)} <span className="num">{formatCredits(price.final)}</span>
         </p>
       ) : (
-        <p className="take__hint">
-          Draft skipped, so Regenerate renders it again at full quality.
-        </p>
+        <p className="take__hint">Draft skipped, so Regenerate renders it again at full quality.</p>
       )}
 
       {shot.status === "FAILED" && (

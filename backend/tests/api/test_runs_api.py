@@ -551,3 +551,25 @@ def test_forecast_and_shots_carry_finalize_cost_and_per_shot_spend(client: TestC
     assert sum(shot["spent"] for shot in final["shots"]) == final["tally"]["spent"]
     assert final["tally"]["baseline_actual"] == 1296
     assert (final["tally"]["forecast_left"], final["tally"]["closed"]) == (0, True)
+
+
+def test_shot_spent_formula_spells_each_charge(client: TestClient) -> None:
+    """The Export receipt's Renders cell (critique F24): count × unit price per charge."""
+    run = make_run(client)
+    assert [shot["spent_formula"] for shot in run["shots"]] == ["0", "0", "0"]
+
+    client.post(f"/api/runs/{run['id']}/approve")
+    drafts = wait_for_status(client, run["id"], "DRAFTS_READY")
+    client.post(f"/api/runs/{run['id']}/shots/{drafts['shots'][1]['id']}/reject")
+    drafts = wait_for_status(client, run["id"], "DRAFTS_READY")
+    for shot in drafts["shots"]:
+        client.post(f"/api/runs/{run['id']}/shots/{shot['id']}/approve")
+    client.post(f"/api/runs/{run['id']}/finalize")
+    final = wait_for_status(client, run["id"], "FINAL_READY")
+
+    assert [shot["spent_formula"] for shot in final["shots"]] == [
+        "1 × 288 = 288",
+        "2 × 192 + 1 × 720 = 1,104",
+        "1 × 288 = 288",
+    ]
+    assert [shot["spent"] for shot in final["shots"]] == [288, 1104, 288]

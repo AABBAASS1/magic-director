@@ -37,18 +37,21 @@
   outline-offset: -2px;
 }
 
+/* Outlined, not filled: yellow belongs to reserved credits (critique F16). */
 .topbar__demo {
   flex: none;
   margin-left: auto;
   padding: var(--space-4) var(--space-8);
-  background: var(--color-reserved);
-  color: var(--color-ink);
+  color: var(--color-on-ink);
+  border: 1px solid var(--color-on-ink-muted);
   border-radius: var(--radius);
   font-size: var(--text-12);
-  font-weight: 700;
+  font-weight: 600;
   line-height: var(--leading-tight);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+}
+
+.topbar__demo-short {
+  display: none;
 }
 
 /* ---- step tabs ---- */
@@ -93,11 +96,39 @@ a.steps__item:hover {
   color: var(--color-on-ink-unavailable);
 }
 
+/*
+ * Narrow: two rows, each a fixed height, so --topbar-height (tokens.css) is the bar's
+ * real height: 12 top padding + 24 name row + 44 step tabs = 80px. The sticky Full
+ * quality bar and scroll-padding-top both read that token (critique F8).
+ */
 @media (max-width: 720px) {
   .topbar__inner {
     flex-wrap: wrap;
+    align-content: flex-start;
     gap: 0 var(--space-16);
+    height: var(--topbar-height);
     padding: var(--space-12) var(--space-16) 0;
+  }
+
+  .topbar__name {
+    line-height: 24px;
+  }
+
+  .topbar__demo-long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .topbar__demo {
+    padding-block: 3px; /* keeps the chip inside the 24px name row */
+  }
+
+  .topbar__demo-short {
+    display: inline;
   }
 
   .steps {
@@ -109,7 +140,7 @@ a.steps__item:hover {
   }
 
   .steps__item {
-    min-height: 44px;
+    height: 44px;
   }
 }
 

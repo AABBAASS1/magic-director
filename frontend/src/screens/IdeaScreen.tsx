@@ -1,5 +1,5 @@
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, createRun, listRuns } from "../api/client";
 import type { RunOut, RunSummary } from "../api/types";
 import { STATUS_LABELS } from "../layout/runContext";
@@ -202,6 +202,13 @@ type RecentState = { kind: "loading" } | { kind: "loaded"; runs: RunSummary[] } 
 /** Earlier runs, newest first, each linked to the step its work is on. */
 function RecentRuns() {
   const [state, setState] = useState<RecentState>({ kind: "loading" });
+  const { hash } = useLocation();
+  const section = useRef<HTMLElement>(null);
+
+  // "/#recent" (from an unknown run's page) lands here once the list has loaded.
+  useEffect(() => {
+    if (hash === "#recent" && state.kind !== "loading") section.current?.scrollIntoView();
+  }, [hash, state.kind]);
 
   useEffect(() => {
     let active = true;
@@ -218,7 +225,7 @@ function RecentRuns() {
   }, []);
 
   return (
-    <section className="recent" aria-labelledby="recent-title">
+    <section ref={section} id="recent" className="recent" aria-labelledby="recent-title">
       <h2 id="recent-title" className="recent__title">
         Recent runs
       </h2>

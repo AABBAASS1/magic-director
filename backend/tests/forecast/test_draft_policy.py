@@ -12,7 +12,7 @@ def test_ratio_exactly_k_skips_draft() -> None:
     decision = decide_draft(96, 288, 0.5)
     assert decision.policy == "direct"
     assert decision.reason == (
-        "Skip draft: full quality (288) costs at most 3× the draft (96), so a draft can't pay off"
+        "Full quality (288) costs at most 3× the draft (96), so a draft can't pay off"
     )
 
 
@@ -21,7 +21,7 @@ def test_wide_ratio_drafts() -> None:
     assert decision.policy == "draft"
     assert (
         decision.reason
-        == "Draft first: full quality (720) costs more than 3× the draft (192)"
+        == "Full quality (720) costs more than 3× the draft (192)"
     )
 
 
@@ -37,7 +37,7 @@ def test_zero_reroll_rate_skips() -> None:
     decision = decide_draft(1, 1000, 0.0)
     assert decision.policy == "direct"
     assert (
-        decision.reason == "Skip draft: no re-rolls expected, so a draft can't pay off"
+        decision.reason == "No re-rolls expected, so a draft can't pay off"
     )
 
 

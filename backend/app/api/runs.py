@@ -13,7 +13,7 @@ from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app.api.schemas import (
     CreateRun,
@@ -135,15 +135,33 @@ def _job_url(session: Session, settings: Settings, job_id: str | None) -> str | 
     return _media_url(settings, job.video_path) if job else None
 
 
-def _charged_by_shot(session: Session, run_id: str) -> dict[str, int]:
-    """Real charges per shot, counted the way the ledger counts spent (succeeded jobs)."""
+def _charges_by_shot(session: Session, run_id: str) -> dict[str, list[int]]:
+    """Real charges per shot, in render order, counted the way the ledger counts spent
+    (succeeded jobs only)."""
     jobs = session.exec(
-        select(Job).where(Job.run_id == run_id, Job.state == JobState.SUCCEEDED)
+        select(Job)
+        .where(Job.run_id == run_id, Job.state == JobState.SUCCEEDED)
+        .order_by(col(Job.created_at))
     ).all()
-    charged: dict[str, int] = {}
+    charges: dict[str, list[int]] = {}
     for job in jobs:
-        charged[job.shot_id] = charged.get(job.shot_id, 0) + (job.charged or 0)
-    return charged
+        charges.setdefault(job.shot_id, []).append(job.charged or 0)
+    return charges
+
+
+def _spent_formula(charges: list[int]) -> str:
+    """Group equal charges: [192, 192, 720] -> "2 × 192 + 1 × 720 = 1,104"; [] -> "0".
+
+    Grouped by the amount really charged (not the quote), so the line always adds up to
+    the shot's spent, even if a provider charged a different price for one render.
+    """
+    if not charges:
+        return "0"
+    counts: dict[int, int] = {}
+    for amount in charges:  # dicts keep first-seen order: drafts before the final
+        counts[amount] = counts.get(amount, 0) + 1
+    terms = " + ".join(f"{count} × {amount:,}" for amount, count in counts.items())
+    return f"{terms} = {sum(charges):,}"
 
 
 def _pause_out(run: Run, run_tally: Tally | None) -> PauseOut | None:
@@ -177,7 +195,7 @@ def to_run_out(service: RunService, run: Run) -> RunOut:
         if run.plan_json
         else {}
     )
-    charged = _charged_by_shot(session, run.id)
+    charges = _charges_by_shot(session, run.id)
     shots = [
         ShotOut(
             id=row.id, index=row.index, description=row.description, prompt=row.prompt,
@@ -186,7 +204,8 @@ def to_run_out(service: RunService, run: Run) -> RunOut:
             draft_attempts=row.draft_attempts,
             draft_url=_job_url(session, settings, row.draft_job_id),
             final_url=_job_url(session, settings, row.final_job_id),
-            spent=charged.get(row.id, 0),
+            spent=sum(charges.get(row.id, [])),
+            spent_formula=_spent_formula(charges.get(row.id, [])),
         )
         for row in sorted(rows, key=lambda row: row.index)
     ]

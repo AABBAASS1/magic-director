@@ -14,7 +14,7 @@
 | V0.2 | 2026-12-12 | Savings baseline, re-roll assumption and preset list decided |
 | V0.3 | 2026-12-12 | Savings itemized by source; near-zero default case documented; premium preset defaults allowed with disclosure |
 | V0.4 | 2026-12-12 | Per-shot draft policy (skip drafts that can't pay off); premium presets use 3 shots with their own stated budget |
-| V0.5 | 2026-12-13 | After the run the tally adds an actual baseline, so `baseline (actual) − spent = saved` checks by hand; a budget pause offers "cover the next render" and "cover the rest" |
+| V0.5 | 2026-12-13 | After the run the tally adds an actual baseline, so `baseline (actual) − spent = saved` checks by hand; a budget pause offers "cover the next render" and "cover the rest"; forecast figures carry backend formulas, UI formulas avoid glyphs the font lacks (Σ, ≈, →) |
 
 ## 2. Background
 
@@ -146,6 +146,8 @@ Fixes prompts that usually cause re-rolls before anything is rendered.
 - [ ] Expected re-rolls use a **50% re-roll rate on drafts**, labeled "assumption" in the UI. Once **10 or more runs** are logged, the rate is replaced by the observed rate from logged data (and the label says so).
 - [ ] **Baseline** = every shot rendered at full quality, with the same re-roll rate applied at full-quality prices: `Σ shots (full_quality_cost × (1 + reroll_rate))`. Savings are measured against it and **itemized by source** (see "Savings by source" below).
 - [ ] The tally panel shows each savings line with its formula and inputs, so every number can be checked by hand. Before the run, values are labeled **estimate**; after the run, **actual**.
+- [ ] The Plan screen's forecast table shows each figure's formula verbatim, built by the backend (V0.5), e.g. "re-rolls = 0.50 × (sum of drafts over drafted shots + sum of full quality over skipped-draft shots), rounded up = 0.50 × (192 + 576) = 384". A re-roll is defined in the UI as "a shot rendered again because it missed: at draft price if it was drafted, at full price if not".
+- [ ] Formulas shown in the UI spell sums as "sum of" and estimates as "(estimate)": the self-hosted Archivo subset has no Σ, ≈ or →, which would fall back to another font (V0.5). The maths notation in this spec is unchanged.
 - [ ] If the forecast exceeds the budget, the screen warns and offers concrete cuts with their new totals (lower final resolution, cheaper model, fewer or shorter shots).
 - [ ] Nothing is rendered until the user explicitly approves the forecast and budget.
 
@@ -184,7 +186,7 @@ So the code decides per shot, in one tested function, before the forecast:
 - **Draft first** when `f_s > k × d_s`.
 - **Skip the draft** (render directly at full quality, reviewed the same way) when `f_s ≤ k × d_s`, or when `r = 0`.
 
-- [ ] Each shot shows its decision and a one-line reason with the numbers (e.g. "Skip draft: full quality (288) costs at most 3× the draft (96), so a draft can't pay off").
+- [ ] Each shot shows its decision and a one-line reason with the numbers (e.g. "Full quality (288) costs at most 3× the draft (96), so a draft can't pay off"; the decision label beside it already says "Draft first" or "Full quality, draft skipped", so the reason does not repeat it).
 - [ ] The decision is re-made when the final resolution or the shot's model changes, and frozen when the user approves.
 - [ ] A skipped shot's re-rolls are counted at full price in the forecast; it adds 0 to "Drafts caught".
 - [ ] A property test proves the **estimated** savings never go below zero, for any shots, models, resolutions and `r` in (0, 1].

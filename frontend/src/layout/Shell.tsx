@@ -39,8 +39,13 @@ export function Shell() {
           </Link>
           <StepNav />
           {demoMode && (
-            <span className="topbar__demo" title="Fake providers: nothing is charged">
-              Demo mode
+            // The meaning is in the words, not a tooltip; narrow screens show "Demo" and
+            // keep the full sentence for screen readers.
+            <span className="topbar__demo">
+              <span className="topbar__demo-long">Demo: nothing is charged</span>
+              <span className="topbar__demo-short" aria-hidden="true">
+                Demo
+              </span>
             </span>
           )}
         </div>

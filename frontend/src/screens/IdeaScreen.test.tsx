@@ -93,6 +93,25 @@ describe("IdeaScreen", () => {
     );
   });
 
+  it("a finished run opens on Final, where its video plays", async () => {
+    listRunsMock.mockResolvedValue([
+      {
+        id: "run-7",
+        idea: "Finished ad",
+        status: "FINAL_READY",
+        budget: 2500,
+        spent: 1680,
+        created_at: "2026-12-11T10:00:00Z",
+      },
+    ]);
+    renderIdea();
+
+    expect(await screen.findByRole("link", { name: "Finished ad" })).toHaveAttribute(
+      "href",
+      "/runs/run-7/final",
+    );
+  });
+
   it("says so when there are no runs yet", async () => {
     renderIdea();
     expect(await screen.findByText(/No runs yet/)).toBeInTheDocument();

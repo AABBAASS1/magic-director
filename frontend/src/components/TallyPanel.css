@@ -278,6 +278,7 @@
 
 .meter__caption {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-12);
@@ -311,6 +312,13 @@
   height: 10px;
   outline: 1px solid var(--color-ink);
   outline-offset: -1px;
+}
+
+/* One line under the legend that says what "headroom after forecast" means. */
+.meter__gloss {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-ink-muted);
 }
 
 .meter__cap-label {

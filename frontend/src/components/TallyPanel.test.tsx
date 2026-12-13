@@ -38,24 +38,28 @@ describe("TallyPanel", () => {
     expect(screen.queryByText("Dropped shots")).not.toBeInTheDocument();
   });
 
-  it("shows predicted, spent, saved and what is not yet committed", () => {
+  it("shows predicted, spent, saved and what is left in the budget", () => {
     render(<TallyPanel tally={makeTally({ spent: 480, remaining: 2020 })} budget={2500} />);
 
     expect(screen.getByRole("row", { name: /predicted/i })).toHaveTextContent("1,872");
     expect(screen.getByRole("row", { name: /^spent/i })).toHaveTextContent("480");
     expect(screen.getByRole("row", { name: /^saved/i })).toHaveTextContent("72");
-    expect(screen.getByRole("row", { name: /not yet committed/i })).toHaveTextContent("2,020");
+    expect(screen.getByRole("row", { name: /left in budget/i })).toHaveTextContent("2,020");
+    expect(screen.queryByRole("row", { name: /not yet committed/i })).not.toBeInTheDocument();
   });
 
   it("names the two 'left' figures so they cannot be confused", () => {
     render(<TallyPanel tally={makeTally({ spent: 480, reserved: 192 })} budget={2500} />);
 
     // The table figure says what it is and how it is worked out...
-    const row = screen.getByRole("row", { name: /not yet committed/i });
+    const row = screen.getByRole("row", { name: /left in budget/i });
     expect(row).toHaveTextContent("budget − spent − held");
     expect(screen.queryByRole("row", { name: /^remaining/i })).not.toBeInTheDocument();
-    // ...and the meter's figure says it also takes the forecast off.
-    expect(screen.getByText(/Headroom after forecast/)).toBeInTheDocument();
+    // ...and the meter's figure, only in its legend, says it also takes the forecast off.
+    expect(screen.getByText("Headroom after forecast")).toBeInTheDocument();
+    expect(
+      screen.getByText("Headroom after forecast: what stays unspent if the forecast holds."),
+    ).toBeInTheDocument();
   });
 
   it("labels each figure with its own basis", () => {
@@ -129,7 +133,7 @@ describe("TallyPanel", () => {
   it("explains the re-roll rate and the baseline in plain words", () => {
     render(<TallyPanel tally={makeTally()} budget={2500} />);
 
-    expect(screen.getByText(/how often a draft is expected to be rendered again/i)).toBeInTheDocument();
+    expect(screen.getByText(/how often a shot is expected to be rendered again/i)).toBeInTheDocument();
     expect(screen.getByText(/what the run would cost without drafts/i)).toBeInTheDocument();
   });
 
@@ -198,6 +202,15 @@ describe("TallyPanel", () => {
     expect(legend).not.toHaveTextContent("1,104");
   });
 
+  it("keys a positive saving with the green saved swatch, and only then", () => {
+    const { rerender } = render(<TallyPanel tally={makeTally()} budget={2500} />);
+    const saved = screen.getByRole("row", { name: /^saved/i });
+    expect(saved.querySelector(".swatch--saved")).not.toBeNull();
+
+    rerender(<TallyPanel tally={makeTally({ saved: -192 })} budget={2500} />);
+    expect(screen.getByRole("row", { name: /^saved/i }).querySelector(".swatch--saved")).toBeNull();
+  });
+
   it("labels spend past the cap honestly in the meter legend", () => {
     render(<TallyPanel tally={makeTally({ spent: 1600, reserved: 0, overrun: 100 })} budget={1500} />);
 
@@ -226,7 +239,7 @@ describe("TallyPanel", () => {
 
   it("after the run, shows baseline (actual) − spent = saved as one subtraction", () => {
     const formula =
-      "baseline (actual) = Σ full-quality cost × review renders = 288 × 1 + 720 × 2 + 288 × 1 = 2,016";
+      "baseline (actual) = sum of (full-quality cost × review renders) = 288 × 1 + 720 × 2 + 288 × 1 = 2,016";
     render(
       <TallyPanel
         tally={makeTally({

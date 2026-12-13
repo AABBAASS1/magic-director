@@ -24,7 +24,8 @@ const STEP_FOR_STATUS: Record<RunStatus, StepSlug> = {
   PAUSED_BUDGET: "drafts",
   FAILED: "drafts",
   FINALIZING: "final",
-  FINAL_READY: "export",
+  // A finished run opens on Final, where its video plays; Export is one click on.
+  FINAL_READY: "final",
 };
 
 export function runStepPath(id: string, status: RunStatus): string {

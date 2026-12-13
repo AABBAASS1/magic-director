@@ -79,7 +79,7 @@ def test_create_run_plans_and_forecasts(service: RunService, session: Session) -
     shots = shots_of(session, run.id)
     assert [shot.policy for shot in shots] == ["direct", "draft", "direct"]
     assert all(shot.status == ShotStatus.PENDING for shot in shots)
-    assert shots[1].policy_reason.startswith("Draft first")
+    assert shots[1].policy_reason.startswith("Full quality (720) costs more than")
     assert run.forecast_json is not None
     assert tally(session, run, service.gate).predicted == 1872
 

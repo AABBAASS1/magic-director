@@ -51,6 +51,8 @@ class ShotOut(BaseModel):
     final_url: str | None
     # Credits really charged for this shot (drafts, re-rolls and its final): the receipt.
     spent: int
+    # The same charges as count × unit price, in render order: "2 × 192 + 1 × 720 = 1,104".
+    spent_formula: str
 
 
 class PauseOut(BaseModel):

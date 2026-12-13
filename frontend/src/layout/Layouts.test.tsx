@@ -61,6 +61,29 @@ describe("RunLayout", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
   });
+
+  it("an unknown run says it doesn't exist and links to the recent runs", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ detail: "Run not found" }, 404)),
+    );
+    render(
+      <MemoryRouter initialEntries={["/runs/nope/plan"]}>
+        <Routes>
+          <Route path="/runs/:id" element={<RunLayout />}>
+            <Route path="plan" element={<p>plan screen</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    await advance(0);
+
+    expect(screen.getByText("This run doesn't exist or was deleted.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "See your recent runs" })).toHaveAttribute(
+      "href",
+      "/#recent",
+    );
+  });
 });
 
 describe("Shell and IdeaLayout", () => {
@@ -85,6 +108,12 @@ describe("Shell and IdeaLayout", () => {
       </MemoryRouter>,
     );
   }
+
+  it("the demo chip says what demo means, in words", async () => {
+    renderIdeaPage();
+    const chip = await screen.findByText("Demo: nothing is charged");
+    expect(chip.closest(".topbar__demo")).not.toBeNull();
+  });
 
   it("offers a skip link to the work area", () => {
     renderIdeaPage();

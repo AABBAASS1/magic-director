@@ -6,8 +6,12 @@ import { ApiError, approveRun, updatePlan } from "../api/client";
 import type { RunOut } from "../api/types";
 import type { RunContext } from "../layout/runContext";
 import {
+  DRAFTS_FORMULA,
   DRAFT_FIRST_REASON,
+  FINALS_FORMULA,
+  REROLLS_FORMULA,
   SKIP_DRAFT_REASON,
+  TOTAL_FORMULA,
   makeForecast,
   makeRun,
   makeShots,
@@ -68,7 +72,7 @@ describe("PlanScreen", () => {
     expect(within(rows[0]).getByText(SKIP_DRAFT_REASON)).toBeInTheDocument();
     expect(screen.getByText(/expected re-rolls/i)).toHaveTextContent("0.50");
     expect(screen.getByText(/expected re-rolls/i)).toHaveTextContent("assumption");
-    expect(screen.getByRole("row", { name: /^Total [0-9]/ })).toHaveTextContent("1,872");
+    expect(screen.getByRole("row", { name: /^Total total =/ })).toHaveTextContent("1,872");
   });
 
   it("forecast over budget requires explicit checkbox", async () => {
@@ -160,8 +164,8 @@ describe("PlanScreen", () => {
     await act(async () => {
       answer({ ...run, final_resolution: "480p", forecast: makeForecast({ total: 576 }) });
     });
-    expect(await screen.findByText("Total 1,872 → 576")).toBeInTheDocument();
-    expect(screen.getByText("Total 1,872 → 576").closest("[aria-live]")).toHaveAttribute(
+    expect(await screen.findByText("Total changed from 1,872 to 576")).toBeInTheDocument();
+    expect(screen.getByText("Total changed from 1,872 to 576").closest("[aria-live]")).toHaveAttribute(
       "aria-live",
       "polite",
     );
@@ -190,7 +194,7 @@ describe("PlanScreen", () => {
 
     await waitFor(() => expect(updatePlanMock).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByText("Re-pricing…")).not.toBeInTheDocument());
-    expect(screen.queryByText(/→/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Total changed/)).not.toBeInTheDocument();
   });
 
   it("puts the amount on Approve and says what starts now", () => {
@@ -279,7 +283,20 @@ describe("PlanScreen", () => {
     renderPlan(plannedRun());
 
     expect(screen.getByRole("row", { name: /^Total length/ })).toHaveTextContent("12 s");
-    expect(screen.getByText(/a draft rendered again because it missed/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "A re-roll is a shot rendered again because it missed: at draft price if it was drafted, at full price if not.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("shows every forecast figure's formula verbatim, from the backend", () => {
+    renderPlan(plannedRun());
+    const table = screen.getByRole("table", { name: /Forecast at 1080p/ });
+
+    for (const formula of [DRAFTS_FORMULA, REROLLS_FORMULA, FINALS_FORMULA, TOTAL_FORMULA]) {
+      expect(within(table).getByText(formula)).toBeInTheDocument();
+    }
   });
 
   it("explains an invalid monthly credits value inline", () => {

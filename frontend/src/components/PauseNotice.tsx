@@ -55,6 +55,7 @@ export function PauseNotice({
           needed={pause.needed ?? 0}
           coverNext={pause.cover_next_budget ?? 0}
           coverRest={pause.cover_rest_budget ?? 0}
+          toFinish={pause.to_finish ?? 0}
           onResumed={onResumed}
         />
       )}
@@ -69,6 +70,7 @@ function RaiseForm({
   needed,
   coverNext,
   coverRest,
+  toFinish,
   onResumed,
 }: {
   run: RunOut;
@@ -77,6 +79,8 @@ function RaiseForm({
   coverNext: number;
   /** Budget that covers the rest of the plan as forecast (backend). */
   coverRest: number;
+  /** Forecast credits still to spend from now (backend); coverRest = committed + this. */
+  toFinish: number;
   onResumed: (resumed: RunOut) => Promise<void> | void;
 }) {
   // Covering the rest is the default: covering only the next render tends to pause again.
@@ -93,6 +97,8 @@ function RaiseForm({
   const amount = choice === "rest" ? coverRest : choice === "next" ? coverNext : typed;
   const valid = choice !== "other" || otherValid;
   const remaining = run.tally?.remaining ?? 0;
+  const spent = run.tally?.spent ?? 0;
+  const held = run.tally?.reserved ?? 0;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -129,7 +135,7 @@ function RaiseForm({
     <form className="pause__form" onSubmit={submit} noValidate>
       <p className="pause__need">
         The next render needs <span className="num">{formatCredits(needed)}</span> credits;{" "}
-        <span className="num">{formatCredits(remaining)}</span> remain in the{" "}
+        <span className="num">{formatCredits(remaining)}</span> left in the{" "}
         <span className="num">{formatCredits(run.budget)}</span> budget.
       </p>
       <fieldset className="pause__choices" disabled={sending}>
@@ -144,7 +150,12 @@ function RaiseForm({
           <span>
             Cover the rest of the plan: <span className="num">{formatCredits(coverRest)}</span>
             <span className="pause__choice-hint">
-              The forecast's remaining credits, so the run should not stop again.
+              New budget {formatCredits(coverRest)} = {formatCredits(spent)} spent
+              {held > 0 && <> + {formatCredits(held)} held</>} + {formatCredits(toFinish)} still
+              forecast.
+            </span>
+            <span className="pause__choice-hint">
+              If the forecast holds, the run does not stop again.
             </span>
           </span>
         </label>

@@ -3,10 +3,10 @@
 import type { Forecast, RunOut, ShotOut, Tally } from "../api/types";
 
 export const DRAFTS_CAUGHT_ESTIMATE_FORMULA =
-  "drafts caught ≈ 0.50 × Σ(full − draft) − Σ draft, over drafted shots = 264 − 192 = 72";
+  "drafts caught (estimate) = 0.50 × sum of (full − draft) − sum of draft, over drafted shots = 264 − 192 = 72";
 export const DRAFTS_CAUGHT_ACTUAL_FORMULA =
-  "drafts caught = Σ re-rolls × (full − draft) − Σ draft, over drafted shots = 0 − 192 = −192";
-export const BASELINE_FORMULA = "baseline = Σ full-quality cost × (1 + 0.50) = 1,944";
+  "drafts caught = sum of (re-rolls × (full − draft)) − sum of draft, over drafted shots = 0 − 192 = −192";
+export const BASELINE_FORMULA = "baseline = sum of full-quality cost × (1 + 0.50) = 1,944";
 
 export function makeTally(overrides: Partial<Tally> = {}): Tally {
   const tally: Tally = {
@@ -46,9 +46,16 @@ export function makeTally(overrides: Partial<Tally> = {}): Tally {
 }
 
 export const SKIP_DRAFT_REASON =
-  "Skip draft: full quality (288) costs at most 3× the draft (96), so a draft can't pay off";
+  "Full quality (288) costs at most 3× the draft (96), so a draft can't pay off";
 export const DRAFT_FIRST_REASON =
-  "Draft first: full quality (720) costs more than 3× the draft (192)";
+  "Full quality (720) costs more than 3× the draft (192)";
+
+export const DRAFTS_FORMULA = "drafts = sum of draft prices over drafted shots = 192";
+export const REROLLS_FORMULA =
+  "re-rolls = 0.50 × (sum of drafts over drafted shots + sum of full quality over skipped-draft shots), rounded up = 0.50 × (192 + 576) = 384";
+export const FINALS_FORMULA =
+  "full quality = sum of full-quality prices over all shots = 288 + 720 + 288 = 1,296";
+export const TOTAL_FORMULA = "total = drafts + re-rolls + full quality = 192 + 384 + 1,296 = 1,872";
 
 /** The demo plan's forecast at 1080p: 3 shots, only shot 1 drafts. */
 export function makeForecast(overrides: Partial<Forecast> = {}): Forecast {
@@ -64,6 +71,10 @@ export function makeForecast(overrides: Partial<Forecast> = {}): Forecast {
     reroll_source: "assumption",
     final_resolution: "1080p",
     finalize_cost: 720,
+    drafts_formula: DRAFTS_FORMULA,
+    rerolls_formula: REROLLS_FORMULA,
+    finals_formula: FINALS_FORMULA,
+    total_formula: TOTAL_FORMULA,
     shots: [
       { index: 0, draft: 0, final: 288, policy: "direct", reason: SKIP_DRAFT_REASON },
       { index: 1, draft: 192, final: 720, policy: "draft", reason: DRAFT_FIRST_REASON },
@@ -91,6 +102,7 @@ function makeShot(index: number, overrides: Partial<ShotOut>): ShotOut {
     draft_url: null,
     final_url: null,
     spent: 0,
+    spent_formula: "0",
     ...overrides,
   };
 }

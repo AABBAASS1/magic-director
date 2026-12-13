@@ -45,7 +45,8 @@ def test_forecast_fake_plan_1080p() -> None:
     assert line.basis == "estimate"
     assert line.credits == 72
     assert line.formula == (
-        "drafts caught ≈ 0.50 × Σ(full − draft) − Σ draft, over drafted shots = 264 − 192 = 72"
+        "drafts caught (estimate) = 0.50 × sum of (full − draft) − sum of draft, "
+        "over drafted shots = 264 − 192 = 72"
     )
 
 
@@ -74,7 +75,8 @@ def test_actual_can_be_negative() -> None:
     assert line.credits == -192
     assert line.basis == "actual"
     assert line.formula == (
-        "drafts caught = Σ re-rolls × (full − draft) − Σ draft, over drafted shots = 0 − 192 = -192"
+        "drafts caught = sum of (re-rolls × (full − draft)) − sum of draft, "
+        "over drafted shots = 0 − 192 = -192"
     )
 
 
@@ -160,3 +162,41 @@ def test_finalize_cost_is_the_full_price_of_drafted_shots() -> None:
     assert result.finalize_cost == 720
     # Survives the JSON round trip the run table stores it through.
     assert type(result).model_validate_json(result.model_dump_json()).finalize_cost == 720
+
+
+# ---- Task 17 fixes (critique F1, G1): every forecast figure carries its formula --------
+
+
+def test_forecast_formulas_fake_plan_1080p() -> None:
+    result = forecast(_fake_shots(), CATALOG, "1080p", 0.5, "assumption")
+    assert result.drafts_formula == "drafts = sum of draft prices over drafted shots = 192"
+    assert result.rerolls_formula == (
+        "re-rolls = 0.50 × (sum of drafts over drafted shots + sum of full quality "
+        "over skipped-draft shots), rounded up = 0.50 × (192 + 576) = 384"
+    )
+    assert result.finals_formula == (
+        "full quality = sum of full-quality prices over all shots = 288 + 720 + 288 = 1,296"
+    )
+    assert result.total_formula == (
+        "total = drafts + re-rolls + full quality = 192 + 384 + 1,296 = 1,872"
+    )
+
+
+def test_rerolls_formula_shows_the_round_up() -> None:
+    third = forecast([_shot(0, "ltx-2.5", 1)], CATALOG, "1080p", 0.3, "assumption")
+    assert third.rerolls_formula == (
+        "re-rolls = 0.30 × (sum of drafts over drafted shots + sum of full quality "
+        "over skipped-draft shots), rounded up = 0.30 × (0 + 72) = 22"
+    )
+
+
+def test_formula_strings_use_only_glyphs_the_font_has() -> None:
+    """The self-hosted Archivo subset has no Σ, ≈ or →; they would fall back to another font."""
+    result = forecast(_fake_shots(), CATALOG, "1080p", 0.5, "assumption")
+    texts = [
+        result.drafts_formula, result.rerolls_formula, result.finals_formula,
+        result.total_formula, *(line.formula for line in result.savings),
+        *(shot.reason for shot in result.shots),
+    ]
+    for text in texts:
+        assert not set(text) & {"Σ", "≈", "→"}, text

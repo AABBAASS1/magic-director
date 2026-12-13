@@ -10,9 +10,14 @@ const RUN_ID = "3f2a9c41-7d0e-4b8a-9c11-000000000000";
 /** The demo run after regenerating shot 2 once: spent 1,680, saved 336 actual. */
 function finishedRun(): RunOut {
   const shots = makeShots().map((shot) => ({ ...shot, status: "FINAL_READY" as const }));
-  shots[0] = { ...shots[0], draft_attempts: 1, spent: 288 };
-  shots[1] = { ...shots[1], draft_attempts: 2, spent: 192 * 2 + 720 };
-  shots[2] = { ...shots[2], draft_attempts: 1, spent: 288 };
+  shots[0] = { ...shots[0], draft_attempts: 1, spent: 288, spent_formula: "1 × 288 = 288" };
+  shots[1] = {
+    ...shots[1],
+    draft_attempts: 2,
+    spent: 192 * 2 + 720,
+    spent_formula: "2 × 192 + 1 × 720 = 1,104",
+  };
+  shots[2] = { ...shots[2], draft_attempts: 1, spent: 288, spent_formula: "1 × 288 = 288" };
   return makeRun({
     id: RUN_ID,
     status: "FINAL_READY",
@@ -48,12 +53,20 @@ describe("ExportScreen", () => {
     const receipt = screen.getByRole("table", { name: "Credits by shot" });
     const rows = within(receipt).getAllByRole("row");
 
-    expect(rows[1]).toHaveTextContent("Shot 1Full quality, draft skipped1 full-quality render288");
-    expect(rows[2]).toHaveTextContent("Shot 2Draft first2 drafts, 1 full-quality render1,104");
-    expect(rows[3]).toHaveTextContent("Shot 3Full quality, draft skipped1 full-quality render288");
+    expect(rows[1]).toHaveTextContent(
+      "Shot 1Full quality, draft skipped1 full-quality render 1 × 288 = 288288",
+    );
+    // Unit prices from the backend's real charges (critique F24).
+    expect(rows[2]).toHaveTextContent(
+      "Shot 2Draft first2 drafts, 1 full-quality render 2 × 192 + 1 × 720 = 1,1041,104",
+    );
+    expect(within(rows[2]).getByText("2 × 192 + 1 × 720 = 1,104")).toBeInTheDocument();
+    expect(rows[3]).toHaveTextContent(
+      "Shot 3Full quality, draft skipped1 full-quality render 1 × 288 = 288288",
+    );
     expect(within(receipt).getByRole("row", { name: /Spent/ })).toHaveTextContent("1,680");
-    expect(within(receipt).getByRole("row", { name: /Forecast at approval/ })).toHaveTextContent(
-      "1,872",
+    expect(screen.getByText(/actual vs/)).toHaveTextContent(
+      "1,680 actual vs 1,872 forecast: 192 under",
     );
     expect(screen.getByText(/baseline \(actual\) −/)).toHaveTextContent(
       "2,016 baseline (actual) − 1,680 spent = 336 saved",

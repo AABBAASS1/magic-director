@@ -57,6 +57,11 @@ export interface Forecast {
   shots: ShotForecast[];
   /** What "Render full quality" costs: the full price of every drafted shot. */
   finalize_cost: number;
+  /** Each figure's formula with its numbers filled in, shown verbatim. */
+  drafts_formula: string;
+  rerolls_formula: string;
+  finals_formula: string;
+  total_formula: string;
 }
 
 export interface Tally {
@@ -99,6 +104,8 @@ export interface ShotOut {
   final_url: string | null;
   /** Credits really charged for this shot: drafts, re-rolls and its final. */
   spent: number;
+  /** The same charges as count × unit price: "2 × 192 + 1 × 720 = 1,104". */
+  spent_formula: string;
 }
 
 export interface PauseOut {

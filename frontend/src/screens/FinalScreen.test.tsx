@@ -17,10 +17,10 @@ vi.mock("../api/client", async (importOriginal) => ({
 const raiseBudgetMock = vi.mocked(raiseBudget);
 
 const ACTUAL_FORMULA =
-  "drafts caught = Σ re-rolls × (full − draft) − Σ draft, over drafted shots = 528 − 192 = 336";
+  "drafts caught = sum of (re-rolls × (full − draft)) − sum of draft, over drafted shots = 528 − 192 = 336";
 
 const BASELINE_ACTUAL_FORMULA =
-  "baseline (actual) = Σ full-quality cost × review renders = 288 × 1 + 720 × 2 + 288 × 1 = 2,016";
+  "baseline (actual) = sum of (full-quality cost × review renders) = 288 × 1 + 720 × 2 + 288 × 1 = 2,016";
 
 function shotsWith(status: ShotStatus): ShotOut[] {
   return makeShots().map((shot) => ({ ...shot, status }));
@@ -111,6 +111,19 @@ describe("FinalScreen", () => {
     );
     expect(within(main).getByText(/baseline \(actual\) −/)).toHaveTextContent(
       "2,016 baseline (actual) − 1,680 spent = 336 saved",
+    );
+    // Actual against forecast in one line (critique F2): both figures from the tally.
+    expect(within(main).getByText(/actual vs/)).toHaveTextContent(
+      "1,680 actual vs 1,872 forecast: 192 under",
+    );
+  });
+
+  it("says when the run went over its forecast", () => {
+    const run = finishedRun();
+    run.tally = { ...run.tally!, spent: 2016, predicted: 1872 };
+    renderStep("final", <FinalScreen />, run);
+    expect(screen.getByText(/actual vs/)).toHaveTextContent(
+      "2,016 actual vs 1,872 forecast: 144 over",
     );
   });
 

@@ -18,6 +18,24 @@ export function BaselineCheck({ tally, className }: { tally: Tally; className?: 
   );
 }
 
+/**
+ * "1,680 actual vs 1,872 forecast: 192 under" (critique F2). Both figures are the
+ * backend's (tally.spent and tally.predicted, the forecast at approval); the difference
+ * is one display-only subtraction of the two, so it can be checked at a glance.
+ */
+export function ForecastCheck({ tally, className }: { tally: Tally; className?: string }) {
+  const difference = tally.spent - tally.predicted;
+  let verdict = "on forecast";
+  if (difference < 0) verdict = `${formatCredits(-difference)} under`;
+  if (difference > 0) verdict = `${formatCredits(difference)} over`;
+  return (
+    <p className={className ?? "money-check"}>
+      <span className="num">{formatCredits(tally.spent)}</span> actual vs{" "}
+      <span className="num">{formatCredits(tally.predicted)}</span> forecast: {verdict}
+    </p>
+  );
+}
+
 /** The sentence and the subtraction together, as a labelled region of a screen. */
 export function MoneyStory({ tally, shots }: { tally: Tally; shots: ShotOut[] }) {
   const sentence = moneySentence(tally, shots);
@@ -29,6 +47,7 @@ export function MoneyStory({ tally, shots }: { tally: Tally; shots: ShotOut[] })
       </h2>
       <p className="money__sentence">{sentence}</p>
       <BaselineCheck tally={tally} className="money__check" />
+      <ForecastCheck tally={tally} className="money__check" />
     </section>
   );
 }

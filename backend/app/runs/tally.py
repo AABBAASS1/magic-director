@@ -73,7 +73,7 @@ def tally(session: Session, run: Run, gate: SpendGate) -> Tally:
         reserved=ledger.reserved_total,
         remaining=ledger.available,
         baseline=baseline,
-        baseline_formula=f"baseline = Σ full-quality cost × (1 + {rate:.2f}) = {baseline:,}",
+        baseline_formula=f"baseline = sum of full-quality cost × (1 + {rate:.2f}) = {baseline:,}",
         savings=savings,
         saved=sum(line.credits for line in savings),
         basis=basis,
@@ -110,7 +110,7 @@ def _actual_drafts_caught(stored: Forecast, attempts: dict[int, int]) -> Savings
 
 
 def _actual_baseline(stored: Forecast, attempts: dict[int, int]) -> tuple[int, str]:
-    """What this run's outcome would have cost with no drafts: Σ full price × review renders.
+    """What this run's outcome would have cost with no drafts: sum of full price × review renders.
 
     A drafted shot's every draft attempt would have been a full-quality render instead
     (the re-rolls happen either way, just at full price). A direct shot's review renders
@@ -122,7 +122,7 @@ def _actual_baseline(stored: Forecast, attempts: dict[int, int]) -> tuple[int, s
     total = sum(full * count for full, count in terms)
     spelled = " + ".join(f"{full:,} × {count}" for full, count in terms)
     formula = (
-        f"baseline (actual) = Σ full-quality cost × review renders = {spelled} = {total:,}"
+        f"baseline (actual) = sum of (full-quality cost × review renders) = {spelled} = {total:,}"
     )
     return total, formula
 

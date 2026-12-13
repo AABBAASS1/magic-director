@@ -34,7 +34,7 @@ function startsNow(forecast: Forecast): string {
   return `Starts now: ${parts.join(", ")}.`;
 }
 
-/** How long "Total 1,872 → 576" stays on screen after a setting is re-priced. */
+/** How long "Total changed from 1,872 to 576" stays on screen after a setting is re-priced. */
 const REPRICED_MS = 5000;
 
 /** The re-pricing note beside the total: busy, or the total before and after. */
@@ -102,7 +102,7 @@ function PlanDetails({ run, forecast }: { run: RunOut; forecast: Forecast }) {
       const updated = await updatePlan(run.id, settings);
       await refresh();
       const after = updated.forecast?.total;
-      // A budget change leaves the total alone; "1,872 → 1,872" would only be noise.
+      // A budget change leaves the total alone; "from 1,872 to 1,872" would only be noise.
       setPricing(
         after === undefined || after === before ? null : { kind: "repriced", before, after },
       );
@@ -189,7 +189,7 @@ function DecisionBar({
   let pricingText = "";
   if (pricing?.kind === "saving") pricingText = "Re-pricing…";
   if (pricing?.kind === "repriced") {
-    pricingText = `Total ${formatCredits(pricing.before)} → ${formatCredits(pricing.after)}`;
+    pricingText = `Total changed from ${formatCredits(pricing.before)} to ${formatCredits(pricing.after)}`;
   }
 
   return (
@@ -545,7 +545,10 @@ function CostSection({
   );
 }
 
-/** The forecast's own breakdown: drafts, expected re-rolls (with their rate), finals, total. */
+/**
+ * The forecast's own breakdown: drafts, expected re-rolls (with their rate), finals, total.
+ * Each figure carries the backend's formula verbatim, so it can be checked by hand.
+ */
 function ForecastTable({ forecast }: { forecast: Forecast }) {
   return (
     <table className="breakdown">
@@ -554,7 +557,8 @@ function ForecastTable({ forecast }: { forecast: Forecast }) {
         <tr>
           <th scope="row">
             <span className="swatch swatch--drafts" />
-            Drafts
+            Drafts{" "}
+            <span className="breakdown__formula">{forecast.drafts_formula}</span>
           </th>
           <td className="num">{formatCredits(forecast.drafts)}</td>
         </tr>
@@ -562,23 +566,28 @@ function ForecastTable({ forecast }: { forecast: Forecast }) {
           <th scope="row">
             <span className="swatch swatch--reroll" />
             Expected re-rolls at rate {formatRate(forecast.reroll_rate)}{" "}
-            <span className="breakdown__source">({forecast.reroll_source})</span>
+            <span className="breakdown__source">({forecast.reroll_source})</span>{" "}
             <span className="breakdown__definition">
-              A re-roll is a draft rendered again because it missed; the rate is how often
-              that is expected.
-            </span>
+              A re-roll is a shot rendered again because it missed: at draft price if it was
+              drafted, at full price if not.
+            </span>{" "}
+            <span className="breakdown__formula">{forecast.rerolls_formula}</span>
           </th>
           <td className="num">{formatCredits(forecast.rerolls)}</td>
         </tr>
         <tr>
           <th scope="row">
             <span className="swatch swatch--full-quality" />
-            Full quality
+            Full quality{" "}
+            <span className="breakdown__formula">{forecast.finals_formula}</span>
           </th>
           <td className="num">{formatCredits(forecast.finals)}</td>
         </tr>
         <tr className="breakdown__total">
-          <th scope="row">Total</th>
+          <th scope="row">
+            Total{" "}
+            <span className="breakdown__formula">{forecast.total_formula}</span>
+          </th>
           <td className="num">{formatCredits(forecast.total)}</td>
         </tr>
       </tbody>

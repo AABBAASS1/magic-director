@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import type { ShotOut } from "../api/types";
 import { videoUrl } from "../api/client";
-import { BaselineCheck } from "../components/MoneyStory";
+import { BaselineCheck, ForecastCheck } from "../components/MoneyStory";
 import { useRunContext } from "../layout/runContext";
 import { formatCredits } from "../lib/format";
 import { runStepLabel, runStepPath } from "../steps";
@@ -22,7 +22,8 @@ function plural(count: number, one: string, many: string): string {
 
 /**
  * What a shot rendered, in words: a drafted shot's drafts plus its full-quality render;
- * a shot that skipped the draft only ever rendered at full quality. Counts, not money.
+ * a shot that skipped the draft only ever rendered at full quality. Counts, not money:
+ * the money is the backend's spent_formula beside it.
  */
 function rendersText(shot: ShotOut): string {
   const full = plural(1, "full-quality render", "full-quality renders");
@@ -86,7 +87,10 @@ export function ExportScreen() {
                 />
                 {shot.policy === "draft" ? "Draft first" : "Full quality, draft skipped"}
               </td>
-              <td>{rendersText(shot)}</td>
+              <td>
+                {rendersText(shot)}{" "}
+                <span className="receipt__formula">{shot.spent_formula}</span>
+              </td>
               <td className="receipt__credits num">{formatCredits(shot.spent)}</td>
             </tr>
           ))}
@@ -99,17 +103,12 @@ export function ExportScreen() {
               </th>
               <td className="receipt__credits num">{formatCredits(tally.spent)}</td>
             </tr>
-            <tr>
-              <th scope="row" colSpan={3}>
-                Forecast at approval
-              </th>
-              <td className="receipt__credits num">{formatCredits(tally.predicted)}</td>
-            </tr>
           </tfoot>
         )}
       </table>
 
       {tally && <BaselineCheck tally={tally} className="export__check" />}
+      {tally && <ForecastCheck tally={tally} className="export__check" />}
 
       <p className="export__new">
         <Link to="/">Start a new run</Link>

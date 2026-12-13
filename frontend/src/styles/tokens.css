@@ -63,3 +63,10 @@
   --rail-width: 360px;
   --topbar-height: 56px;
 }
+
+/* The top bar wraps to two rows on narrow screens (layout/Shell.css). */
+@media (max-width: 720px) {
+  :root {
+    --topbar-height: 80px;
+  }
+}

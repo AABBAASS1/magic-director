@@ -130,6 +130,39 @@ describe("DraftsScreen", () => {
     expect(await screen.findByText("final screen")).toBeInTheDocument();
   });
 
+  it("with shots left to approve, approve-the-rest is the one primary and render waits out of sight", () => {
+    renderStep("drafts", <DraftsScreen />, draftsRun(["APPROVED", "DRAFT_READY", "DRAFT_READY"]));
+
+    const approveRest = screen.getByRole("button", {
+      name: "Approve the remaining 2 and render full quality, 720 credits",
+    });
+    expect(approveRest).toHaveClass("button--primary");
+    expect(approveRest).toBeEnabled();
+    expect(screen.queryByRole("button", { name: RENDER_FULL })).not.toBeInTheDocument();
+  });
+
+  it("once every shot is approved, Render full quality is the primary", () => {
+    renderStep("drafts", <DraftsScreen />, draftsRun(["APPROVED", "APPROVED", "APPROVED"]));
+
+    expect(screen.getByRole("button", { name: "Render full quality, 720 credits" })).toHaveClass(
+      "button--primary",
+    );
+    expect(screen.queryByRole("button", { name: /^Approve the remaining/ })).not.toBeInTheDocument();
+  });
+
+  it("a finished run's cards say full quality was rendered, not that it is next", () => {
+    renderStep(
+      "drafts",
+      <DraftsScreen />,
+      draftsRun(["FINAL_READY", "FINAL_READY", "FINAL_READY"], { status: "FINAL_READY" }),
+    );
+    const card = screen.getAllByRole("article")[1];
+    expect(within(card).getByText(/Full quality rendered/)).toHaveTextContent(
+      "Full quality rendered: 720",
+    );
+    expect(screen.queryByText(/Full quality next/)).not.toBeInTheDocument();
+  });
+
   it("after approving a shot, focus moves to the next Approve and the change is announced", async () => {
     const run = draftsRun(["DRAFT_READY", "DRAFT_READY", "DRAFT_READY"]);
     approveShotMock.mockResolvedValueOnce(run);
@@ -304,12 +337,16 @@ describe("DraftsScreen", () => {
     const notice = screen.getByRole("region", { name: "Paused at the budget cap during drafts" });
 
     expect(within(notice).getByText(/needs/)).toHaveTextContent(
-      "The next render needs 192 credits; 12 remain in the 300 budget.",
+      "The next render needs 192 credits; 12 left in the 300 budget.",
     );
     // Two explicit choices, worked out by the backend; covering the rest is the default.
     const rest = within(notice).getByRole("radio", { name: /Cover the rest of the plan: 1,872/ });
     const next = within(notice).getByRole("radio", { name: /Cover the next render: 480/ });
     expect(rest).toBeChecked();
+    // The rest-of-plan budget spelled out from the backend's own figures (critique F11).
+    expect(
+      within(notice).getByText("New budget 1,872 = 288 spent + 1,584 still forecast."),
+    ).toBeInTheDocument();
     expect(within(notice).getByText(/may pause again/)).toBeInTheDocument();
     expect(
       within(notice).getByRole("button", { name: "Raise budget to 1,872 and continue" }),

@@ -59,17 +59,16 @@ export function TallyPanel({ tally, budget, monthlyCredits }: TallyPanelProps) {
             credits={tally.predicted}
           />
           <FigureRow label="Spent" basis="actual" credits={tally.spent} />
-          <FigureRow label="Saved" basis={tally.basis} credits={tally.saved} />
-          {tally.closed ? (
-            // A closed run commits nothing new, but a final with an unknown outcome stays held.
-            <FigureRow label="Left in budget" formula="budget − spent − held" credits={tally.remaining} />
-          ) : (
-            <FigureRow
-              label="Not yet committed"
-              formula="budget − spent − held"
-              credits={tally.remaining}
-            />
-          )}
+          {/* Green is the saved hue; a zero or negative saving gets no swatch. */}
+          <FigureRow
+            label="Saved"
+            basis={tally.basis}
+            credits={tally.saved}
+            swatch={tally.saved > 0 ? "saved" : undefined}
+          />
+          {/* One name in every state (critique F4). A closed run commits nothing new,
+              but a final with an unknown outcome stays held. */}
+          <FigureRow label="Left in budget" formula="budget − spent − held" credits={tally.remaining} />
         </tbody>
       </table>
 
@@ -149,7 +148,7 @@ export function TallyPanel({ tally, budget, monthlyCredits }: TallyPanelProps) {
               </tbody>
             </table>
             <p className="tally__hint">
-              How often a draft is expected to be rendered again because it missed. An
+              How often a shot is expected to be rendered again because it missed. An
               assumption is a starting guess until 10 runs have finished.
             </p>
           </div>
@@ -164,9 +163,12 @@ function FigureRow({
   credits,
   basis,
   formula,
+  swatch,
 }: {
   label: string;
   credits: number;
+  /** A colour key before the label, for a figure that has a hue (saved). */
+  swatch?: "saved";
   /** The figure's basis; a closed run's forecast reads "forecast at approval". */
   basis?: Basis | "forecast at approval";
   formula?: string;
@@ -175,6 +177,7 @@ function FigureRow({
     <tr>
       <th scope="row">
         <span className="tally__figure-label">
+          {swatch && <span className={`swatch swatch--${swatch}`} />}
           {label}
           {basis && <span className="tally__line-basis">{basis}</span>}
         </span>
@@ -253,6 +256,11 @@ export function BudgetMeter({ tally, budget }: { tally: MeterFigures; budget: nu
             <span className="meter__spill-label">+{formatCredits(segments.overCap)}</span>
           )}
         </span>
+        {!closed && segments.overCap === 0 && (
+          <p className="meter__gloss">
+            Headroom after forecast: what stays unspent if the forecast holds.
+          </p>
+        )}
       </figcaption>
     </figure>
   );

@@ -303,6 +303,18 @@
   color: var(--color-ink-muted);
 }
 
+/* The backend's formula under each figure, verbatim: smaller, muted, tabular. */
+.breakdown__formula {
+  display: block;
+  margin-top: 2px;
+  max-width: 28rem;
+  font-size: var(--text-12);
+  font-weight: 400;
+  line-height: var(--leading-snug);
+  color: var(--color-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .breakdown__total th,
 .breakdown__total td {
   border-top: 1px solid var(--color-ink);

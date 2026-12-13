@@ -24,7 +24,7 @@ def test_tally_before_spend_is_the_forecast_estimate(service: RunService, sessio
 def test_tally_formula_strings(service: RunService, session: Session) -> None:
     run = service.create_run(IDEA, None)
     assert tally(session, run, service.gate).baseline_formula == (
-        "baseline = Σ full-quality cost × (1 + 0.50) = 1,944")
+        "baseline = sum of full-quality cost × (1 + 0.50) = 1,944")
 
     service.approve(run.id)
     service.render_drafts(run.id)
@@ -42,7 +42,8 @@ def test_tally_formula_strings(service: RunService, session: Session) -> None:
     result = tally(session, run, service.gate)
     assert result.basis == "actual"
     assert [line.formula for line in result.savings] == [
-        "drafts caught = Σ re-rolls × (full − draft) − Σ draft, over drafted shots = 528 − 192 = 336"
+        "drafts caught = sum of (re-rolls × (full − draft)) − sum of draft, "
+        "over drafted shots = 528 − 192 = 336"
     ]
     assert result.saved == 336
     assert result.spent == 1488 + 192
@@ -79,7 +80,7 @@ def test_actual_baseline_without_rerolls(service: RunService, session: Session) 
     assert (result.baseline_actual, result.spent, result.saved) == (1296, 1488, -192)
     assert result.baseline_actual - result.spent == result.saved
     assert result.baseline_actual_formula == (
-        "baseline (actual) = Σ full-quality cost × review renders "
+        "baseline (actual) = sum of (full-quality cost × review renders) "
         "= 288 × 1 + 720 × 1 + 288 × 1 = 1,296"
     )
     # The estimate baseline stays, as the secondary line.
@@ -92,7 +93,7 @@ def test_actual_baseline_after_one_reroll(service: RunService, session: Session)
     assert (result.baseline_actual, result.spent, result.saved) == (2016, 1680, 336)
     assert result.baseline_actual - result.spent == result.saved
     assert result.baseline_actual_formula == (
-        "baseline (actual) = Σ full-quality cost × review renders "
+        "baseline (actual) = sum of (full-quality cost × review renders) "
         "= 288 × 1 + 720 × 2 + 288 × 1 = 2,016"
     )
 

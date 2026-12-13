@@ -61,6 +61,20 @@ export function RunLayout() {
   const { run, error, refresh } = useRun(id);
   const [monthlyCredits, setMonthlyCredits] = useMonthlyCredits();
 
+  if (error && !run && error.status === 404) {
+    return (
+      <Workspace>
+        <div className="screen">
+          <h1 className="screen__title">Run not found</h1>
+          <p>This run doesn't exist or was deleted.</p>
+          <p>
+            <Link to="/#recent">See your recent runs</Link>
+          </p>
+        </div>
+      </Workspace>
+    );
+  }
+
   if (error && !run) {
     return (
       <Workspace>

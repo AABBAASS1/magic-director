@@ -59,7 +59,7 @@ def drafts_caught(
             credits=net,
             basis="estimate",
             formula=(
-                f"drafts caught ≈ {reroll_rate:.2f} × Σ(full − draft) − Σ draft, "
+                f"drafts caught (estimate) = {reroll_rate:.2f} × sum of (full − draft) − sum of draft, "
                 f"over drafted shots = {gross:,} − {draft_sum:,} = {net:,}"
             ),
         )
@@ -70,7 +70,7 @@ def drafts_caught(
         credits=net,
         basis="actual",
         formula=(
-            f"drafts caught = Σ re-rolls × (full − draft) − Σ draft, "
+            f"drafts caught = sum of (re-rolls × (full − draft)) − sum of draft, "
             f"over drafted shots = {gross:,} − {draft_sum:,} = {net:,}"
         ),
     )
@@ -107,6 +107,48 @@ class Forecast(BaseModel):
         forecasts saved before this field existed still report it.
         """
         return sum(shot.final for shot in self.shots if shot.policy == "draft")
+
+    # The formulas below are computed from the stored figures, like finalize_cost, so a
+    # forecast saved before they existed still shows them. The UI prints them verbatim.
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def drafts_formula(self) -> str:
+        drafted = [shot.draft for shot in self.shots if shot.policy == "draft"]
+        return f"drafts = sum of draft prices over drafted shots = {_spell_sum(drafted)}"
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def rerolls_formula(self) -> str:
+        """Same sum as forecast(): drafts, plus the full price of every skipped-draft shot."""
+        direct = sum(shot.final for shot in self.shots if shot.policy == "direct")
+        rate = f"{self.reroll_rate:.2f}"
+        return (
+            f"re-rolls = {rate} × (sum of drafts over drafted shots + sum of full quality "
+            f"over skipped-draft shots), rounded up = {rate} × ({self.drafts:,} + {direct:,}) "
+            f"= {self.rerolls:,}"
+        )
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def finals_formula(self) -> str:
+        fulls = [shot.final for shot in self.shots]
+        return f"full quality = sum of full-quality prices over all shots = {_spell_sum(fulls)}"
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def total_formula(self) -> str:
+        return (
+            f"total = drafts + re-rolls + full quality = {self.drafts:,} + {self.rerolls:,} "
+            f"+ {self.finals:,} = {self.total:,}"
+        )
+
+
+def _spell_sum(values: list[int]) -> str:
+    """One term as itself (192); several spelled out (288 + 720 + 288 = 1,296); none as 0."""
+    if len(values) <= 1:
+        return f"{sum(values):,}"
+    return " + ".join(f"{value:,}" for value in values) + f" = {sum(values):,}"
 
 
 def forecast(
