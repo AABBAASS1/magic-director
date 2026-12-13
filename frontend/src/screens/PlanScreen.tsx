@@ -195,21 +195,14 @@ function DecisionBar({
   return (
     <section className="verdict" aria-label="Decision">
       <div className="verdict__summary">
-        <dl className="verdict__figures">
-          <div className="verdict__figure">
-            <dt>Total</dt>
-            <dd>
-              <span className="num verdict__total">{formatCredits(forecast.total)}</span>
-              {overBudget && <span className="verdict__over">Over budget</span>}
-            </dd>
-          </div>
-          <div className="verdict__figure">
-            <dt>Budget</dt>
-            <dd>
-              <span className="num">{formatCredits(run.budget)}</span>
-            </dd>
-          </div>
-        </dl>
+        {/* One body-size line, no hero number: the total against the cap it must fit. */}
+        <p className="verdict__total">
+          <span>
+            <span className="num">{formatCredits(forecast.total)}</span> of{" "}
+            <span className="num">{formatCredits(run.budget)}</span> budget
+          </span>
+          {overBudget && <span className="verdict__over">Over budget</span>}
+        </p>
         {/* Always in the page, so screen readers hear each change to it. */}
         <p className="verdict__pricing" aria-live="polite">
           {pricingText}

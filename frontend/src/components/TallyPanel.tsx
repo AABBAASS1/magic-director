@@ -3,7 +3,6 @@ import type { Basis, SavingsSource, Tally } from "../api/types";
 import { NARROW_QUERY, useMediaQuery } from "../hooks/useMediaQuery";
 import { formatCredits, formatRate } from "../lib/format";
 import { type MeterFigures, meterDescription, meterSegments, shareOfBudget } from "./budgetMeter";
-import { BaselineCheck } from "./MoneyStory";
 import "./TallyPanel.css";
 
 export interface TallyPanelProps {
@@ -58,7 +57,8 @@ export function TallyPanel({ tally, budget, monthlyCredits }: TallyPanelProps) {
             basis={tally.closed ? "forecast at approval" : "estimate"}
             credits={tally.predicted}
           />
-          <FigureRow label="Spent" basis="actual" credits={tally.spent} />
+          {/* Ink, as in the meter legend: spent is the strip's first segment. */}
+          <FigureRow label="Spent" basis="actual" credits={tally.spent} swatch="spent" />
           {/* Green is the saved hue; a zero or negative saving gets no swatch. */}
           <FigureRow
             label="Saved"
@@ -71,8 +71,6 @@ export function TallyPanel({ tally, budget, monthlyCredits }: TallyPanelProps) {
           <FigureRow label="Left in budget" formula="budget − spent − held" credits={tally.remaining} />
         </tbody>
       </table>
-
-      <BaselineCheck tally={tally} className="tally__check" />
 
       {showMonthlyShare && (
         <p className="tally__budget">
@@ -167,8 +165,8 @@ function FigureRow({
 }: {
   label: string;
   credits: number;
-  /** A colour key before the label, for a figure that has a hue (saved). */
-  swatch?: "saved";
+  /** A colour key before the label, for a figure that has a hue (spent, saved). */
+  swatch?: "spent" | "saved";
   /** The figure's basis; a closed run's forecast reads "forecast at approval". */
   basis?: Basis | "forecast at approval";
   formula?: string;
@@ -177,7 +175,10 @@ function FigureRow({
     <tr>
       <th scope="row">
         <span className="tally__figure-label">
-          {swatch && <span className={`swatch swatch--${swatch}`} />}
+          {/* A fixed slot, filled or empty, so every label starts at the same left edge. */}
+          <span className="tally__swatch-slot" aria-hidden="true">
+            {swatch && <span className={`swatch swatch--${swatch}`} />}
+          </span>
           {label}
           {basis && <span className="tally__line-basis">{basis}</span>}
         </span>
@@ -224,6 +225,13 @@ export function BudgetMeter({ tally, budget }: { tally: MeterFigures; budget: nu
         </div>
       </div>
       <figcaption className="meter__caption" aria-hidden="true">
+        {/* Its own line, right edge under the red cap; a spill's size sits past the edge. */}
+        <p className="meter__cap-line">
+          <span className="meter__cap-label">Cap {formatCredits(budget)}</span>
+          {segments.overCap > 0 && (
+            <span className="meter__spill-label">+{formatCredits(segments.overCap)}</span>
+          )}
+        </p>
         <ul className="meter__legend">
           <LegendItem
             kind="spent"
@@ -250,12 +258,6 @@ export function BudgetMeter({ tally, budget }: { tally: MeterFigures; budget: nu
             />
           )}
         </ul>
-        <span className="meter__cap-label">
-          Cap {formatCredits(budget)}
-          {segments.overCap > 0 && (
-            <span className="meter__spill-label">+{formatCredits(segments.overCap)}</span>
-          )}
-        </span>
         {!closed && segments.overCap === 0 && (
           <p className="meter__gloss">
             Headroom after forecast: what stays unspent if the forecast holds.

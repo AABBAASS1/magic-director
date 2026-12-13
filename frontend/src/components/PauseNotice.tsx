@@ -218,7 +218,7 @@ function RaiseForm({
         </button>
       </div>
       <p className="field__hint" id="raise-hint">
-        Credits. Rendering resumes at once and still stops at the new cap.
+        Amounts are in credits. Rendering resumes at once and still stops at the new cap.
       </p>
       {error && (
         <p className="field__error" id="raise-error" role="alert">

@@ -40,6 +40,13 @@
     padding: var(--space-16);
   }
 
+  /* Idea: no run yet, so the task (textarea and Plan it) leads and the empty tally follows. */
+  .workspace--main-first {
+    grid-template-areas:
+      "main"
+      "rail";
+  }
+
   .workspace__rail {
     position: static;
   }

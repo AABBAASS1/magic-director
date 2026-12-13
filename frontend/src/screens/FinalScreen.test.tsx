@@ -222,6 +222,11 @@ describe("FinalScreen", () => {
     expect(
       screen.getByRole("region", { name: "Paused at the budget cap during full quality" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Amounts are in credits. Rendering resumes at once and still stops at the new cap.",
+      ),
+    ).toBeInTheDocument();
     await user.click(
       screen.getByRole("button", { name: "Raise budget to 2,160 and continue" }),
     );

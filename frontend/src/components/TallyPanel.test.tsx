@@ -211,6 +211,26 @@ describe("TallyPanel", () => {
     expect(screen.getByRole("row", { name: /^saved/i }).querySelector(".swatch--saved")).toBeNull();
   });
 
+  it("gives every figure row one leading swatch slot so the labels share a left edge", () => {
+    render(<TallyPanel tally={makeTally()} budget={2500} />);
+    for (const name of [/^predicted/i, /^spent/i, /^saved/i, /^left in budget/i]) {
+      const row = screen.getByRole("row", { name });
+      expect(row.querySelectorAll(".tally__swatch-slot")).toHaveLength(1);
+    }
+    // Spent wears the ink swatch, as in the meter legend; forecasts and what is left none.
+    expect(screen.getByRole("row", { name: /^spent/i }).querySelector(".swatch--spent")).not.toBeNull();
+    for (const name of [/^predicted/i, /^left in budget/i]) {
+      expect(screen.getByRole("row", { name }).querySelector(".swatch")).toBeNull();
+    }
+  });
+
+  it("puts the cap label on its own line, apart from the legend", () => {
+    render(<TallyPanel tally={makeTally()} budget={2500} />);
+    const cap = screen.getByText(/^Cap 2,500/);
+    expect(cap.closest(".meter__legend")).toBeNull();
+    expect(cap.closest(".meter__cap-line")).not.toBeNull();
+  });
+
   it("labels spend past the cap honestly in the meter legend", () => {
     render(<TallyPanel tally={makeTally({ spent: 1600, reserved: 0, overrun: 100 })} budget={1500} />);
 
@@ -237,7 +257,7 @@ describe("TallyPanel", () => {
     expect(screen.queryByText(/Headroom after forecast/)).not.toBeInTheDocument();
   });
 
-  it("after the run, shows baseline (actual) − spent = saved as one subtraction", () => {
+  it("after the run, keeps Saved and the actual baseline formula, not the subtraction", () => {
     const formula =
       "baseline (actual) = sum of (full-quality cost × review renders) = 288 × 1 + 720 × 2 + 288 × 1 = 2,016";
     render(
@@ -255,9 +275,10 @@ describe("TallyPanel", () => {
       />,
     );
 
-    expect(screen.getByText(/baseline \(actual\) −/)).toHaveTextContent(
-      "2,016 baseline (actual) − 1,680 spent = 336 saved",
-    );
+    // The subtraction lives once, in the main panel's money story (finish review); the
+    // rail keeps Saved and the baseline formula it comes from.
+    expect(screen.queryByText(/baseline \(actual\) −/)).not.toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /^saved/i })).toHaveTextContent("336");
     expect(screen.getByText(formula)).toBeInTheDocument();
     // The forecast's baseline stays as the secondary line, labelled as such.
     expect(screen.getByText(BASELINE_FORMULA)).toBeInTheDocument();

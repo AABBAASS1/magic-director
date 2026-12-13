@@ -8,9 +8,18 @@ import type { ShellContext } from "./Shell";
 import "./Layouts.css";
 
 /** Two columns: the step's work on the left, the tally rail on the right. */
-function Workspace({ rail, children }: { rail?: ReactNode; children: ReactNode }) {
+function Workspace({
+  rail,
+  mainFirst = false,
+  children,
+}: {
+  rail?: ReactNode;
+  /** Narrow screens show the work before the tally (Idea: nothing to tally yet). */
+  mainFirst?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <div className="workspace">
+    <div className={mainFirst ? "workspace workspace--main-first" : "workspace"}>
       {/* The skip link's target; tabIndex lets it take focus without being a tab stop. */}
       <main className="workspace__main" id="work" tabIndex={-1}>
         {children}
@@ -37,6 +46,7 @@ export function IdeaLayout() {
 
   return (
     <Workspace
+      mainFirst
       rail={
         <RailMessage>
           <h2 className="rail-message__title">Tally</h2>

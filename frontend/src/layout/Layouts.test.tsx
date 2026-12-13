@@ -115,6 +115,14 @@ describe("Shell and IdeaLayout", () => {
     expect(chip.closest(".topbar__demo")).not.toBeNull();
   });
 
+  it("puts the task before the empty tally, so narrow screens lead with Plan it", () => {
+    renderIdeaPage();
+    const main = screen.getByRole("main");
+    const rail = screen.getByRole("complementary", { name: "Credits tally" });
+    expect(main.compareDocumentPosition(rail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(main.closest(".workspace")).toHaveClass("workspace--main-first");
+  });
+
   it("offers a skip link to the work area", () => {
     renderIdeaPage();
     const skip = screen.getByRole("link", { name: "Skip to work area" });

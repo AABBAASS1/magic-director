@@ -346,39 +346,15 @@
   gap: var(--space-8) var(--space-32);
 }
 
-.verdict__figures {
+/* The total against the budget as one body-size line; the decision is the button. */
+.verdict__total {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-8) var(--space-32);
+  gap: var(--space-4) var(--space-8);
   margin: 0;
-}
-
-.verdict__figure {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-8);
-}
-
-.verdict__figure dt {
-  font-size: var(--text-14);
+  font-size: var(--text-16);
   font-weight: 600;
-  color: var(--color-ink-muted);
-}
-
-.verdict__figure dd {
-  margin: 0;
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-8);
-  font-size: var(--text-20);
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-
-.verdict__total {
-  font-size: var(--text-28);
-  letter-spacing: -0.02em;
 }
 
 /* Words, not only colour, say the forecast is over the budget. */

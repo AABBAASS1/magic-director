@@ -220,9 +220,8 @@ describe("PlanScreen", () => {
       approve.compareDocumentPosition(shotsHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     const bar = screen.getByRole("region", { name: "Decision" });
-    expect(within(bar).getByText("Total")).toBeInTheDocument();
-    expect(bar).toHaveTextContent("1,872");
-    expect(bar).toHaveTextContent("2,500");
+    // One body-size line, not a hero number (finish review).
+    expect(bar).toHaveTextContent("1,872 of 2,500 budget");
   });
 
   it("shows a dash, never 'skipped', for a shot with no draft cost", () => {
