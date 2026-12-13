@@ -117,9 +117,54 @@ def test_constructor_does_not_alias_reserved_dict() -> None:
     assert stored == {"a": 10}
 
 
+def test_release_while_frozen_frees_the_credits_and_stays_frozen() -> None:
+    ledger = BudgetLedger(budget=1000)
+    ledger.reserve("a", 100)
+    ledger.reserve("b", 200)
+    ledger.settle("a", 150)  # overcharged: frozen
+
+    ledger.release("b")  # a job that never ran still gives its credits back
+
+    assert ledger.reserved_total == 0
+    assert ledger.spent == 150
+    assert ledger.frozen
+    with pytest.raises(BudgetFrozen):
+        ledger.reserve("c", 1)
+
+
+def test_error_precedence_frozen_beats_exceeded() -> None:
+    """Frozen is the more important news: raising the budget would not help."""
+    ledger = BudgetLedger(budget=100)
+    ledger.reserve("a", 100)
+    ledger.settle("a", 101)
+
+    with pytest.raises(BudgetFrozen):
+        ledger.reserve("b", 10_000)
+
+
+def test_error_precedence_duplicate_beats_frozen_and_exceeded() -> None:
+    """A reused job id is a bug in our code, so it is reported before any budget news."""
+    ledger = BudgetLedger(budget=100)
+    ledger.reserve("a", 50)
+    ledger.reserve("b", 50)
+    ledger.settle("b", 60)  # frozen, and nothing left anyway
+
+    with pytest.raises(ValueError, match="already has a reservation"):
+        ledger.reserve("a", 10_000)
+
+
+def test_error_precedence_bad_amount_beats_everything() -> None:
+    ledger = BudgetLedger(budget=100)
+    ledger.reserve("a", 100)
+    ledger.settle("a", 101)
+
+    with pytest.raises(ValueError, match="positive"):
+        ledger.reserve("a", 0)
+
+
 _ops = st.lists(
     st.tuples(
-        st.sampled_from(["reserve", "settle", "release"]),
+        st.sampled_from(["reserve", "settle", "release", "set_budget"]),
         st.integers(min_value=0, max_value=5),
         st.integers(min_value=0, max_value=3000),
     ),
@@ -138,6 +183,9 @@ def test_never_exceeds_budget(budget: int, ops: list[tuple[str, int, int]]) -> N
             if op == "reserve":
                 ledger.reserve(job_id, amount)
                 reserved[job_id] = amount
+            elif op == "set_budget":
+                # amount around the current budget, so both raises and cuts are tried.
+                ledger.set_budget(ledger.budget + amount - 1500)
             elif op == "settle":
                 # Charge at most the reservation; overcharge has its own test.
                 charged = min(amount, reserved.get(job_id, 0))
