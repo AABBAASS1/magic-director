@@ -161,6 +161,26 @@ class GateMachine(RuleBasedStateMachine):
         assert honest <= honest_then  # only in-flight jobs settle or free up
 
 
+    @invariant()
+    def never_over_the_cap_by_the_rows(self) -> None:
+        """The same cap, summed straight from the Job rows, not through the gate's ledger.
+
+        The gate's own ledger is the code under test, so a gate that forgot to hold some
+        job state would fool never_over_the_cap. Counting rows independently catches that.
+        """
+        self.session.expire_all()
+        run = self.session.get(Run, self.run.id)
+        assert run is not None
+        jobs = self.session.exec(select(Job).where(Job.run_id == run.id)).all()
+        spent = sum(job.charged or 0 for job in jobs if job.state == JobState.SUCCEEDED)
+        held = sum(
+            job.quote
+            for job in jobs
+            if job.state in (JobState.RESERVED, JobState.SUBMITTING, JobState.SUBMITTED)
+        )
+        assert spent + held <= run.budget + run.overrun
+
+
 GateMachine.TestCase.settings = settings(max_examples=60, stateful_step_count=30,
                                          deadline=None)
 test_gate_money_proof = GateMachine.TestCase

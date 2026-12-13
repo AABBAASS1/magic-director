@@ -287,6 +287,19 @@ describe("PlanScreen", () => {
     expect(approveRunMock).toHaveBeenCalledTimes(1);
   });
 
+  it("reloads the run when the approved numbers were stale", async () => {
+    const user = userEvent.setup();
+    approveRunMock.mockRejectedValueOnce(
+      new ApiError(409, "The plan changed. Check the new numbers and approve again."),
+    );
+    const ctx = renderPlan(plannedRun());
+
+    await user.click(screen.getByRole("button", { name: APPROVE }));
+
+    expect(await screen.findByText(/The plan was not approved/)).toBeInTheDocument();
+    expect(ctx.refresh).toHaveBeenCalled();
+  });
+
   it("shows the total length and defines re-rolls in plain words", () => {
     renderPlan(plannedRun());
 

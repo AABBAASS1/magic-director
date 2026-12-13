@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { approveRun, updatePlan } from "../api/client";
+import { ApiError, approveRun, updatePlan } from "../api/client";
 import type {
   FinalResolution,
   Forecast,
@@ -183,6 +183,8 @@ function DecisionBar({
       setApproveError(`The plan was not approved. ${sentence(errorText(caught))}`);
       setApproving(false);
       approveSent.current = false;
+      // A 409 means the plan changed under us: show the current numbers before a retry.
+      if (caught instanceof ApiError && caught.status === 409) void refresh();
     }
   }
 
