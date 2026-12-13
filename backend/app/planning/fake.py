@@ -1,8 +1,16 @@
 """Deterministic planner for tests and demo mode: no network, no randomness."""
 
+import re
+
 from app.planning.schema import Plan, PlanResult, RouteResult, Shot
 
 _LONG_FORM_WORDS = ("documentary", "feature film", "episode", "minutes", "hour-long", "podcast")
+# The word plus a leading article or count ("a documentary", "10 minutes"), so the
+# suggestion still reads as a sentence once it is removed.
+_LONG_FORM_PATTERN = re.compile(
+    r"(?:\b(?:an?|the|\d+)\s+)?(?:" + "|".join(re.escape(w) for w in _LONG_FORM_WORDS) + r")",
+    re.IGNORECASE,
+)
 _TITLE_CHARS = 60
 # Ideas can be 4,000 chars but prompts max out at 1,000, so quote only a slice.
 _IDEA_IN_PROMPT_CHARS = 300
@@ -12,7 +20,9 @@ class FakePlanner:
     def route(self, idea: str) -> RouteResult:
         lowered = idea.lower()
         if any(word in lowered for word in _LONG_FORM_WORDS):
-            return RouteResult(recipe=None, suggestion=f"A 30-second Short teaser: {idea}")
+            # Strip the long-form words so the suggestion itself routes to a Short.
+            topic = " ".join(_LONG_FORM_PATTERN.sub(" ", idea).split()) or "your idea"
+            return RouteResult(recipe=None, suggestion=f"A 30-second Short teaser: {topic}")
         return RouteResult(recipe="shorts_ugc")
 
     def plan(self, idea: str, preset: str | None) -> PlanResult:

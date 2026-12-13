@@ -12,7 +12,19 @@ def test_routes_short_idea() -> None:
 def test_routes_long_form_to_coming_soon_with_suggestion(idea: str) -> None:
     result = FakePlanner().route(idea)
     assert result.recipe is None
-    assert result.suggestion == f"A 30-second Short teaser: {idea}"
+    assert result.suggestion is not None
+    assert result.suggestion.startswith("A 30-second Short teaser: ")
+
+
+@pytest.mark.parametrize(
+    "idea", ["A Documentary about bees", "10 MINUTES of calm", "my podcast", "documentary"]
+)
+def test_suggestion_routes_to_a_short(idea: str) -> None:
+    """Pressing "Make this Short instead" must not land on coming soon again."""
+    planner = FakePlanner()
+    suggestion = planner.route(idea).suggestion
+    assert suggestion is not None
+    assert planner.route(suggestion).recipe == "shorts_ugc"
 
 
 def test_fake_plan_is_valid_and_deterministic() -> None:
