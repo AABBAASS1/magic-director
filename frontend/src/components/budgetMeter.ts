@@ -47,9 +47,19 @@ export function meterSegments(tally: Tally, budget: number): MeterSegments {
   };
 }
 
-export function meterDescription(segments: MeterSegments, budget: number): string {
+/**
+ * spentPastCap: true when real spend itself passed the budget, so the drawn "spent"
+ * part is only the share under the cap and must not be read as the whole spend.
+ */
+export function meterDescription(
+  segments: MeterSegments,
+  budget: number,
+  spentPastCap = false,
+): string {
   const parts = [
-    `${formatCredits(segments.spent)} spent`,
+    spentPastCap
+      ? `${formatCredits(segments.spent)} spent under the cap`
+      : `${formatCredits(segments.spent)} spent`,
     `${formatCredits(segments.reserved)} reserved`,
     segments.overCap > 0
       ? `${formatCredits(segments.forecastLeft)} forecast under the cap`

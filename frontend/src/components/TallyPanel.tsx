@@ -130,6 +130,8 @@ function FigureRow({ label, credits }: { label: string; credits: number }) {
  */
 function BudgetMeter({ tally, budget }: { tally: Tally; budget: number }) {
   const segments = meterSegments(tally, budget);
+  // Real spend past the cap is only drawn up to the cap; say so instead of a smaller "Spent".
+  const spentPastCap = tally.spent > segments.spent;
   // With no budget at all, everything is over the cap: draw the full spill.
   const overflowStyle = {
     "--over-share": budget > 0 ? `${(segments.overCap / budget) * 100}%` : "100%",
@@ -138,7 +140,7 @@ function BudgetMeter({ tally, budget }: { tally: Tally; budget: number }) {
   return (
     <figure className="meter">
       <div className="meter__frame">
-        <div className="meter__track" role="img" aria-label={meterDescription(segments, budget)}>
+        <div className="meter__track" role="img" aria-label={meterDescription(segments, budget, spentPastCap)}>
           <span
             className="meter__segment meter__segment--spent"
             style={{ width: shareOfBudget(segments.spent, budget) }}
@@ -157,7 +159,11 @@ function BudgetMeter({ tally, budget }: { tally: Tally; budget: number }) {
       </div>
       <figcaption className="meter__caption" aria-hidden="true">
         <ul className="meter__legend">
-          <LegendItem kind="spent" label="Spent" credits={segments.spent} />
+          <LegendItem
+            kind="spent"
+            label={spentPastCap ? "Spent under cap" : "Spent"}
+            credits={segments.spent}
+          />
           <LegendItem kind="reserved" label="Reserved" credits={segments.reserved} />
           <LegendItem
             kind="forecast"

@@ -133,4 +133,11 @@ describe("TallyPanel", () => {
     expect(legend).toHaveTextContent("Over cap 372");
     expect(legend).not.toHaveTextContent("1,104");
   });
+
+  it("labels spend past the cap honestly in the meter legend", () => {
+    render(<TallyPanel tally={makeTally({ spent: 1600, reserved: 0, overrun: 100 })} budget={1500} />);
+
+    expect(screen.getByText("Spent under cap")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /1,500 spent under the cap/ })).toBeInTheDocument();
+  });
 });
