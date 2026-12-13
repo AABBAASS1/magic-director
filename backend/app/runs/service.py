@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
 
 from sqlalchemy import ColumnElement, CursorResult, Update, update
 from sqlmodel import Session, col, select
@@ -39,7 +39,7 @@ from app.runs.models import (
     utc_now,
 )
 from app.runs.tally import tally
-from app.spend.gate import SpendGate, UnapprovedRun, UnvalidatedPlan
+from app.spend.gate import HOLDING_STATES, SpendGate, UnapprovedRun, UnvalidatedPlan
 
 logger = logging.getLogger(__name__)
 
@@ -135,6 +135,14 @@ class RunSummary:
 
 
 @dataclass(frozen=True)
+class PendingRender:
+    """A render pass the app must start after a restart to carry a run on."""
+
+    run_id: str
+    kind: Literal["drafts", "finals"]
+
+
+@dataclass(frozen=True)
 class Transition:
     """A run after a state-changing call, and whether THIS call made the change.
 
@@ -186,6 +194,68 @@ class RunService:
             )
             for run in runs
         ]
+
+    # ---- after a restart ---------------------------------------------------------
+
+    def recover_after_restart(self) -> list[PendingRender]:
+        """Carry on the runs a restart caught mid-render; return the passes to start.
+
+        Called once at startup, after SpendGate.reconcile and before any request.
+        A render pass lives in the process, so after a restart nothing would ever move a
+        run out of DRAFTING or FINALIZING. For each shot caught mid-render:
+
+        - no job holding credits (it never reached the provider, or reconcile released
+          it): the shot goes back to PENDING (review render) or APPROVED (final), so the
+          next pass renders it again;
+        - a job still SUBMITTING / SUBMITTED: the provider may still charge for it and
+          we can't ask it how it ended (the demo provider forgets its jobs), so the shot
+          FAILS with its credits held. They are never released here.
+
+        Then a DRAFTING run either becomes DRAFTS_READY (the user can act) or gets a new
+        drafts pass; a FINALIZING run gets a new finals pass, or FAILS if a final's
+        outcome is unknown, exactly as render_finals does when it meets one.
+        """
+        pending: list[PendingRender] = []
+        stuck_runs = self.session.exec(
+            select(Run).where(col(Run.status).in_((RunStatus.DRAFTING, RunStatus.FINALIZING)))
+        ).all()
+        for run in stuck_runs:
+            jobs = self.session.exec(select(Job).where(Job.run_id == run.id)).all()
+            held = {job.shot_id: job for job in jobs if job.state in HOLDING_STATES}
+            unknown_final: ShotRow | None = None
+            for shot in self._shots(run.id):
+                if shot.status not in (ShotStatus.DRAFTING, ShotStatus.FINALIZING):
+                    continue
+                job = held.get(shot.id)
+                if job is None:
+                    shot.status = (
+                        ShotStatus.PENDING if shot.status == ShotStatus.DRAFTING
+                        else ShotStatus.APPROVED
+                    )
+                    continue
+                if shot.status == ShotStatus.FINALIZING and unknown_final is None:
+                    unknown_final = shot
+                shot.status = ShotStatus.FAILED
+                job.error = "outcome unknown after restart, credits held"
+                logger.warning("Shot %s of run %s: job %s outcome unknown after restart "
+                               "(credits held)", shot.index + 1, run.id, job.id)
+            self.session.commit()
+
+            if run.status == RunStatus.DRAFTING:
+                self._mark_drafts_ready_if_done(run)
+                if run.status == RunStatus.DRAFTING:
+                    pending.append(PendingRender(run.id, "drafts"))
+            elif unknown_final is not None:
+                run.status = RunStatus.FAILED
+                run.pause_reason = (
+                    f"Shot {unknown_final.index + 1}'s final render was interrupted by a "
+                    "restart and its outcome is unknown, so the run stopped. Its credits "
+                    "stay held until the provider settles it."
+                )
+                self.session.commit()
+            else:
+                pending.append(PendingRender(run.id, "finals"))
+        return pending
 
     # ---- Plan screen -------------------------------------------------------------
 

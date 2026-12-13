@@ -79,7 +79,7 @@ def get_service(request: Request, session: Session = Depends(get_session)) -> Ru
     return build_service(request.app, session)
 
 
-def _schedule_render(app: FastAPI, run_id: str, kind: RenderKind) -> None:
+def schedule_render(app: FastAPI, run_id: str, kind: RenderKind) -> None:
     """The background task: hand the render to the scheduler (one task per run)."""
     app.state.scheduler.request(run_id, kind, lambda: _render_pass(app, run_id, kind))
 
@@ -274,7 +274,7 @@ def approve(
     result = service.approve(run_id, budget=body.budget, forecast_total=body.forecast_total)
     # Only the call that moved PLANNED -> DRAFTING starts renders; a double click does not.
     if result.changed:
-        background.add_task(_schedule_render, request.app, run_id, "drafts")
+        background.add_task(schedule_render, request.app, run_id, "drafts")
     return to_run_out(service, result.run)
 
 
@@ -296,7 +296,7 @@ def reject_shot(
     run = service.reject_shot(run_id, shot_id)
     # A second reject of the same shot is refused (409) by the service. Each accepted
     # reject asks for a pass; the scheduler folds requests made mid-pass into one rerun.
-    background.add_task(_schedule_render, request.app, run_id, "drafts")
+    background.add_task(schedule_render, request.app, run_id, "drafts")
     return to_run_out(service, run)
 
 
@@ -312,9 +312,9 @@ def raise_budget(
     run = result.run
     # Only the call that resumed a paused run restarts its interrupted render.
     if result.changed and run.status == RunStatus.DRAFTING:
-        background.add_task(_schedule_render, request.app, run_id, "drafts")
+        background.add_task(schedule_render, request.app, run_id, "drafts")
     elif result.changed and run.status == RunStatus.FINALIZING:
-        background.add_task(_schedule_render, request.app, run_id, "finals")
+        background.add_task(schedule_render, request.app, run_id, "finals")
     return to_run_out(service, run)
 
 
@@ -327,7 +327,7 @@ def finalize(
 ) -> RunOut:
     result = service.finalize(run_id)
     if result.changed:
-        background.add_task(_schedule_render, request.app, run_id, "finals")
+        background.add_task(schedule_render, request.app, run_id, "finals")
     return to_run_out(service, result.run)
 
 

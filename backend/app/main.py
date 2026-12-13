@@ -1,18 +1,22 @@
 """FastAPI application factory."""
 
+import threading
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session
 
-from app.api.runs import install_error_handlers, router
+from app.api.runs import build_service, install_error_handlers, router, schedule_render
 from app.catalog.catalog import Catalog
 from app.config import Settings
 from app.db import init_db, make_engine
 from app.planning.fake import FakePlanner
 from app.providers.fake import FakeVideoProvider
 from app.runs.scheduler import RenderScheduler
+from app.runs.service import PendingRender
 from app.spend.gate import SpendGate
 
 
@@ -21,6 +25,22 @@ def _sqlite_parent_dir(database_url: str) -> Path | None:
     if database_url.startswith(prefix) and database_url != prefix + ":memory:":
         return Path(database_url[len(prefix) :]).parent
     return None
+
+
+@asynccontextmanager
+async def _resume_recovered_runs(app: FastAPI) -> AsyncIterator[None]:
+    """Start the render passes recover_after_restart asked for, once the app is up.
+
+    Each runs in its own thread through the scheduler, like a background task would,
+    so startup doesn't wait for renders to finish.
+    """
+    passes: list[PendingRender] = app.state.recovered_passes
+    for pending in passes:
+        threading.Thread(
+            target=schedule_render, args=(app, pending.run_id, pending.kind),
+            name=f"resume-{pending.kind}-{pending.run_id[:8]}", daemon=True,
+        ).start()
+    yield
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -34,12 +54,8 @@ def create_app(settings: Settings) -> FastAPI:
 
     engine = make_engine(settings.database_url)
     init_db(engine)
-    # Free credits held by jobs that a crash stopped before they reached the
-    # provider. Runs before the app serves any request, so nothing can race it.
-    with Session(engine) as session:
-        SpendGate.reconcile(session)
 
-    app = FastAPI(title="Imagine Engine")
+    app = FastAPI(title="Imagine Engine", lifespan=_resume_recovered_runs)
     app.state.settings = settings
     app.state.engine = engine
     # One of each, shared by every request. The SpendGate in particular must be a single
@@ -50,6 +66,13 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.gate = SpendGate(FakeVideoProvider(catalog))
     # Also one per app: it keeps each run down to one render task at a time.
     app.state.scheduler = RenderScheduler()
+
+    # Before the app serves any request, so nothing can race it: free credits held by
+    # jobs a crash stopped before they reached the provider, then put runs caught
+    # mid-render back into a state that can move on. Their passes start in the lifespan.
+    with Session(engine) as session:
+        SpendGate.reconcile(session)
+        app.state.recovered_passes = build_service(app, session).recover_after_restart()
 
     @app.get("/api/health")
     def health() -> dict[str, str | bool | int]:
