@@ -54,6 +54,7 @@ no in-app agent — only an MCP and saved workflows. This one **plans before it 
 - More recipes beyond Shorts/UGC.
 - MCP server.
 - Ad / hook variations; full UGC variation batch (8–12); public model comparison tool.
+- Per-shot plan edits before approval (drop a shot, change its model or length).
 
 ## Prerequisites
 
