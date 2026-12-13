@@ -1,0 +1,459 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-13T23:01:40+00:00",
+  "title": "Design System: Imagine Engine",
+  "extensions": {
+    "colorMeta": {
+      "ground": {
+        "role": "neutral",
+        "displayName": "Ground",
+        "canonical": "#f1f1ee",
+        "tonalRamp": [
+          "#262624",
+          "#3f3f3c",
+          "#5c5c57",
+          "#7c7c76",
+          "#a0a09a",
+          "#c4c4be",
+          "#e2e2dd",
+          "#f1f1ee"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Panel White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#262626",
+          "#404040",
+          "#5e5e5e",
+          "#7f7f7f",
+          "#a3a3a3",
+          "#c7c7c7",
+          "#e6e6e6",
+          "#ffffff"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "canonical": "#d5d5d0",
+        "tonalRamp": [
+          "#262624",
+          "#3f3f3c",
+          "#5c5c57",
+          "#7c7c76",
+          "#a0a09a",
+          "#bcbcb6",
+          "#d5d5d0",
+          "#efefec"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#121212",
+        "tonalRamp": [
+          "#121212",
+          "#2b2b2b",
+          "#474747",
+          "#666666",
+          "#8a8a8a",
+          "#b0b0b0",
+          "#d6d6d6",
+          "#f2f2f2"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Ink Muted",
+        "canonical": "#55554f",
+        "tonalRamp": [
+          "#232320",
+          "#3a3a36",
+          "#55554f",
+          "#73736c",
+          "#93938c",
+          "#b5b5af",
+          "#d6d6d1",
+          "#f1f1ee"
+        ]
+      },
+      "on-ink": {
+        "role": "neutral",
+        "displayName": "On-Ink",
+        "canonical": "#ffffff"
+      },
+      "on-ink-muted": {
+        "role": "neutral",
+        "displayName": "On-Ink Muted",
+        "canonical": "#b9b9b3"
+      },
+      "on-ink-unavailable": {
+        "role": "neutral",
+        "displayName": "On-Ink Unavailable",
+        "canonical": "#85857f"
+      },
+      "reserved-yellow": {
+        "role": "secondary",
+        "displayName": "Reserved Yellow",
+        "canonical": "#e3c800",
+        "tonalRamp": [
+          "#2e2800",
+          "#4d4300",
+          "#6f6100",
+          "#958300",
+          "#bca600",
+          "#e3c800",
+          "#f0dc5c",
+          "#faf3c4"
+        ]
+      },
+      "drafts-cyan": {
+        "role": "secondary",
+        "displayName": "Drafts Cyan",
+        "canonical": "#00a9ba",
+        "tonalRamp": [
+          "#00272b",
+          "#004048",
+          "#005d67",
+          "#007c89",
+          "#00a9ba",
+          "#47c6d3",
+          "#94dfe7",
+          "#dcf5f8"
+        ]
+      },
+      "saved-green": {
+        "role": "secondary",
+        "displayName": "Saved Green",
+        "canonical": "#2e9e4c",
+        "tonalRamp": [
+          "#0d2a15",
+          "#164324",
+          "#205f33",
+          "#2a7e43",
+          "#2e9e4c",
+          "#5fbd77",
+          "#9dd8ab",
+          "#e0f3e5"
+        ]
+      },
+      "reroll-magenta": {
+        "role": "secondary",
+        "displayName": "Re-roll Magenta",
+        "canonical": "#b8168f",
+        "tonalRamp": [
+          "#2e0623",
+          "#4b0b3a",
+          "#6c1054",
+          "#911470",
+          "#b8168f",
+          "#d150b0",
+          "#e597d0",
+          "#f7e0f1"
+        ]
+      },
+      "full-quality-blue": {
+        "role": "primary",
+        "displayName": "Full-Quality Blue",
+        "canonical": "#1f4fd1",
+        "tonalRamp": [
+          "#0b1a45",
+          "#122a6f",
+          "#163a9b",
+          "#1a43b3",
+          "#1f4fd1",
+          "#5a7fe0",
+          "#9fb4ee",
+          "#e2e9fb"
+        ]
+      },
+      "primary-hover": {
+        "role": "primary",
+        "displayName": "Primary Hover",
+        "canonical": "#1a43b3"
+      },
+      "primary-active": {
+        "role": "primary",
+        "displayName": "Primary Active",
+        "canonical": "#163a9b"
+      },
+      "cap-red": {
+        "role": "tertiary",
+        "displayName": "Cap Red",
+        "canonical": "#d62828",
+        "tonalRamp": [
+          "#360a0a",
+          "#5a1111",
+          "#821818",
+          "#b01f1f",
+          "#d62828",
+          "#e46464",
+          "#f0a8a8",
+          "#fbeaea"
+        ]
+      },
+      "cap-text": {
+        "role": "tertiary",
+        "displayName": "Cap Text",
+        "canonical": "#b01f1f"
+      },
+      "cap-tint": {
+        "role": "tertiary",
+        "displayName": "Cap Tint",
+        "canonical": "#fbeaea"
+      },
+      "forecast-grey": {
+        "role": "neutral",
+        "displayName": "Forecast Grey",
+        "canonical": "#bfbfbf",
+        "tonalRamp": [
+          "#262626",
+          "#404040",
+          "#5e5e5e",
+          "#7f7f7f",
+          "#a1a1a1",
+          "#bfbfbf",
+          "#dcdcdc",
+          "#f3f3f3"
+        ]
+      },
+      "field-border": {
+        "role": "neutral",
+        "displayName": "Field Border",
+        "canonical": "#8a8a84"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Screen titles only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section titles, the Tally title, pause and failure titles."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "The tally's headline credit figures, tabular."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text, field values, the idea textarea."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Buttons, field labels, step tabs, 14px tables."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Table headers, basis tags, status, the demo chip, meter legend."
+      },
+      "formula": {
+        "displayName": "Formula",
+        "purpose": "Backend formulas verbatim under the figure they produce, Ink Muted."
+      }
+    },
+    "shadows": [
+      {
+        "name": "meter-frame",
+        "value": "inset 0 0 0 1px #121212",
+        "purpose": "Budget meter ink frame drawn over its segments."
+      },
+      {
+        "name": "field-invalid",
+        "value": "inset 0 0 0 1px #d62828",
+        "purpose": "Doubles an invalid field's red border to a 2px edge."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "The only easing: button fills, chevron turn, progress, render bar."
+      },
+      {
+        "name": "duration-control",
+        "value": "120ms",
+        "purpose": "Button background change."
+      },
+      {
+        "name": "duration-disclosure",
+        "value": "160ms",
+        "purpose": "Tally disclosure chevron turn."
+      },
+      {
+        "name": "duration-progress",
+        "value": "400ms",
+        "purpose": "Full-quality progress bar width."
+      },
+      {
+        "name": "render-loop",
+        "value": "1.4s infinite",
+        "purpose": "4px render-hue bar along a rendering frame's foot; static under reduced motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "plan-fields-2col",
+        "value": "1100px"
+      },
+      {
+        "name": "takes-1col",
+        "value": "1080px"
+      },
+      {
+        "name": "workspace-stack",
+        "value": "900px"
+      },
+      {
+        "name": "topbar-wrap",
+        "value": "720px"
+      },
+      {
+        "name": "compact",
+        "value": "560px"
+      }
+    ],
+    "layout": {
+      "maxWidth": "1280px",
+      "railWidth": "360px",
+      "topbarHeight": "56px",
+      "topbarHeightNarrow": "80px"
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one primary action per decision; blue is full quality. Carries its price after a white-outlined swatch.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Approve 1,872 credits and start rendering</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;font:inherit;font-family:Archivo,system-ui,sans-serif;font-size:14px;font-weight:600;line-height:1.2;color:#121212;background:#fff;border:1px solid #121212;border-radius:2px;cursor:pointer;transition:background-color 120ms cubic-bezier(0.16,1,0.3,1);} .ds-btn:hover{background:#f1f1ee;} .ds-btn:active{background:#d5d5d0;} .ds-btn:focus-visible{outline:2px solid #1f4fd1;outline-offset:2px;} .ds-swatch{display:inline-block;width:10px;height:10px;margin-right:8px;outline:1px solid #121212;outline-offset:-1px;} .ds-btn-primary{color:#fff;background:#1f4fd1;border-color:#1f4fd1;} .ds-btn-primary:hover{background:#1a43b3;} .ds-btn-primary:active{background:#163a9b;}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Every other action: white, 1px ink border. Shown priced with the re-roll key.",
+      "html": "<button class=\"ds-btn\">Regenerate<span style=\"display:inline-flex;align-items:center;margin-left:8px;font-weight:700\"><span class=\"ds-swatch\" style=\"background:#b8168f;margin-right:4px\"></span>192</span></button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;font:inherit;font-family:Archivo,system-ui,sans-serif;font-size:14px;font-weight:600;line-height:1.2;color:#121212;background:#fff;border:1px solid #121212;border-radius:2px;cursor:pointer;transition:background-color 120ms cubic-bezier(0.16,1,0.3,1);} .ds-btn:hover{background:#f1f1ee;} .ds-btn:active{background:#d5d5d0;} .ds-btn:focus-visible{outline:2px solid #1f4fd1;outline-offset:2px;} .ds-swatch{display:inline-block;width:10px;height:10px;margin-right:8px;outline:1px solid #121212;outline-offset:-1px;}"
+    },
+    {
+      "name": "Disabled Button",
+      "kind": "button",
+      "refersTo": "button-disabled",
+      "description": "Unavailable action: ground fill, rule border, muted text.",
+      "html": "<button class=\"ds-btn\" disabled>Render full quality</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;font:inherit;font-family:Archivo,system-ui,sans-serif;font-size:14px;font-weight:600;line-height:1.2;color:#121212;background:#fff;border:1px solid #121212;border-radius:2px;cursor:pointer;transition:background-color 120ms cubic-bezier(0.16,1,0.3,1);} .ds-btn:hover{background:#f1f1ee;} .ds-btn:active{background:#d5d5d0;} .ds-btn:focus-visible{outline:2px solid #1f4fd1;outline-offset:2px;} .ds-swatch{display:inline-block;width:10px;height:10px;margin-right:8px;outline:1px solid #121212;outline-offset:-1px;} .ds-btn:disabled,.ds-btn:disabled:hover{color:#55554f;background:#f1f1ee;border-color:#d5d5d0;cursor:not-allowed;}"
+    },
+    {
+      "name": "Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Labelled input with hint; hover inks the edge, invalid doubles a red edge.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Budget</span><input class=\"ds-input\" value=\"2500\"><span class=\"ds-field-hint\">Credits. The hard cap: spending stops here.</span></label>",
+      "css": ".ds-field{display:flex;flex-direction:column;gap:4px;font-family:Archivo,system-ui,sans-serif;color:#121212;max-width:16rem;} .ds-field-label{font-size:14px;font-weight:600;} .ds-field-hint{font-size:12px;line-height:1.35;color:#55554f;} .ds-input{min-height:44px;padding:8px 12px;font:inherit;font-size:16px;font-variant-numeric:tabular-nums;color:#121212;background:#fff;border:1px solid #8a8a84;border-radius:2px;} .ds-input:hover{border-color:#121212;} .ds-input:focus-visible{outline:2px solid #1f4fd1;outline-offset:2px;} .ds-input[aria-invalid=\"true\"]{border-color:#d62828;box-shadow:inset 0 0 0 1px #d62828;}"
+    },
+    {
+      "name": "Top Bar",
+      "kind": "nav",
+      "refersTo": "topbar",
+      "description": "Black bar: product name, five plain step tabs with the current one underlined, outlined demo chip.",
+      "html": "<header class=\"ds-topbar\"><a class=\"ds-topbar-name\" href=\"#\">Imagine Engine</a><nav class=\"ds-steps\"><a class=\"ds-step\" href=\"#\">Idea</a><a class=\"ds-step\" aria-current=\"page\" href=\"#\">Plan</a><span class=\"ds-step ds-step-off\">Drafts</span><span class=\"ds-step ds-step-off\">Final</span><span class=\"ds-step ds-step-off\">Export</span></nav><span class=\"ds-demo\">Demo: nothing is charged</span></header>",
+      "css": ".ds-topbar{display:flex;align-items:center;gap:32px;min-height:56px;padding:0 24px;background:#121212;color:#fff;font-family:Archivo,system-ui,sans-serif;} .ds-topbar-name{font-size:16px;font-weight:700;letter-spacing:-0.01em;color:#fff;text-decoration:none;} .ds-steps{display:flex;align-self:stretch;} .ds-step{display:flex;align-items:center;padding:0 12px;font-size:14px;font-weight:500;color:#b9b9b3;text-decoration:none;border-top:2px solid transparent;border-bottom:2px solid transparent;} a.ds-step:hover{color:#fff;} .ds-step[aria-current=\"page\"]{color:#fff;font-weight:700;border-bottom-color:#fff;} .ds-step-off{color:#85857f;} .ds-topbar :focus-visible{outline:2px solid #fff;outline-offset:-2px;} .ds-demo{margin-left:auto;padding:4px 8px;border:1px solid #b9b9b3;border-radius:2px;font-size:12px;font-weight:600;line-height:1.2;}"
+    },
+    {
+      "name": "Budget Meter",
+      "kind": "custom",
+      "refersTo": "budget-meter",
+      "description": "Signature strip: width is the budget; spent, reserved, forecast, headroom; red 2px cap edge; overrun spills past it.",
+      "html": "<div class=\"ds-meter\"><div class=\"ds-meter-frame\"><div class=\"ds-meter-track\"><span style=\"width:30%;background:#121212\"></span><span style=\"width:8%;background:#e3c800\"></span><span style=\"width:44%;background:#bfbfbf\"></span><i class=\"ds-meter-cap\"></i></div></div><p class=\"ds-meter-capline\">Cap 2,500</p><ul class=\"ds-meter-legend\"><li><span class=\"ds-swatch\" style=\"background:#121212\"></span>Spent <b>768</b></li><li><span class=\"ds-swatch\" style=\"background:#e3c800\"></span>Reserved <b>192</b></li><li><span class=\"ds-swatch\" style=\"background:#bfbfbf\"></span>Forecast <b>1,104</b></li><li><span class=\"ds-swatch\" style=\"background:#fff\"></span>Headroom after forecast <b>436</b></li></ul></div>",
+      "css": ".ds-meter{display:flex;flex-direction:column;gap:8px;max-width:310px;font-family:Archivo,system-ui,sans-serif;font-size:12px;line-height:1.35;color:#121212;font-variant-numeric:tabular-nums;} .ds-meter-frame{padding:4px 24px 4px 0;overflow:hidden;} .ds-meter-track{position:relative;display:flex;height:28px;background:#fff;} .ds-meter-track::after{content:\"\";position:absolute;inset:0;box-shadow:inset 0 0 0 1px #121212;pointer-events:none;} .ds-meter-track>span{flex:none;height:100%;} .ds-meter-cap{position:absolute;top:-4px;bottom:-4px;right:-1px;width:2px;background:#d62828;} .ds-meter-capline{margin:0 24px 0 0;text-align:right;font-weight:700;color:#b01f1f;} .ds-meter-legend{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 12px;color:#55554f;} .ds-meter-legend li{display:inline-flex;align-items:center;} .ds-meter-legend b{margin-left:4px;color:#121212;font-weight:600;} .ds-swatch{display:inline-block;width:10px;height:10px;margin-right:4px;outline:1px solid #121212;outline-offset:-1px;}"
+    },
+    {
+      "name": "Tally Figures",
+      "kind": "card",
+      "refersTo": "tally-panel",
+      "description": "Tally panel figure rows: swatch slot, label, basis tag, formula beneath, 20px tabular figure right.",
+      "html": "<section class=\"ds-tally\"><h2 class=\"ds-tally-title\">Tally</h2><table class=\"ds-figs\"><tr><th><span class=\"ds-slot\"></span>Predicted <small>estimate</small></th><td>1,872</td></tr><tr><th><span class=\"ds-slot\"><span class=\"ds-swatch\" style=\"background:#121212\"></span></span>Spent <small>actual</small></th><td>768</td></tr><tr><th><span class=\"ds-slot\"><span class=\"ds-swatch\" style=\"background:#2e9e4c\"></span></span>Saved <small>estimate</small></th><td>72</td></tr><tr><th><span class=\"ds-slot\"></span>Left in budget<em>budget − spent − held</em></th><td>1,732</td></tr></table></section>",
+      "css": ".ds-tally{display:flex;flex-direction:column;gap:24px;width:312px;padding:24px;background:#fff;border:1px solid #d5d5d0;border-radius:2px;font-family:Archivo,system-ui,sans-serif;color:#121212;} .ds-tally-title{margin:0;font-size:20px;font-weight:700;letter-spacing:-0.01em;line-height:1.2;} .ds-figs{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;} .ds-figs th,.ds-figs td{padding:8px 0;border-top:1px solid #d5d5d0;vertical-align:baseline;} .ds-figs tr:last-child>*{border-bottom:1px solid #d5d5d0;} .ds-figs th{text-align:left;font-weight:500;} .ds-figs td{text-align:right;font-size:20px;font-weight:600;letter-spacing:-0.01em;} .ds-figs small{margin-left:8px;font-size:12px;font-weight:600;color:#55554f;} .ds-figs em{display:block;margin:2px 0 0 24px;font-style:normal;font-size:12px;font-weight:500;color:#55554f;} .ds-slot{display:inline-flex;width:16px;margin-right:8px;vertical-align:middle;} .ds-swatch{display:inline-block;width:10px;height:10px;outline:1px solid #121212;outline-offset:-1px;}"
+    },
+    {
+      "name": "Cap Message",
+      "kind": "custom",
+      "refersTo": "cap-message",
+      "description": "Error, over-budget and overrun message: cap tint, 1px cap red border.",
+      "html": "<p class=\"ds-cap-msg\">The forecast is 312 credits over the budget. Lower the plan or raise the budget before approving.</p>",
+      "css": ".ds-cap-msg{margin:0;max-width:60ch;padding:12px;font-family:Archivo,system-ui,sans-serif;font-size:14px;line-height:1.35;color:#121212;background:#fbeaea;border:1px solid #d62828;border-radius:2px;}"
+    },
+    {
+      "name": "Pause Notice",
+      "kind": "custom",
+      "description": "Run stopped at the hard cap: a flat band under a 2px red rule, never a card in the panel.",
+      "html": "<section class=\"ds-pause\"><h2 class=\"ds-pause-title\">Paused at the budget cap</h2><p class=\"ds-pause-need\">The next render needs 288 credits; 96 left in the budget.</p></section>",
+      "css": ".ds-pause{display:flex;flex-direction:column;gap:12px;max-width:40rem;padding:16px 0;border-top:2px solid #d62828;border-bottom:1px solid #d5d5d0;font-family:Archivo,system-ui,sans-serif;font-size:14px;color:#121212;} .ds-pause-title{margin:0;font-size:20px;font-weight:700;letter-spacing:-0.01em;color:#b01f1f;} .ds-pause-need{margin:0;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Broadcast Test Card",
+    "overview": "The run screen is an instrument, and money is what it measures. The world is a broadcast colour-bar test card: a light neutral ground, white work panels held by hairline rules, a near-black bar across the top, and a fixed set of saturated bar hues that each mean exactly one thing about credits. Nothing is decorative. A hue appears only as a fill (a meter segment, a 10px key, a render-progress bar) with ink words beside it, so colour is a key to the numbers, never a mood.\n\nThe signature is the budget meter: a single strip whose full width is the budget, filled left to right with spent (ink), reserved (yellow), forecast still to spend (75% grey) and headroom (white), closed by a red 2px hard-cap edge labelled with the budget. A forecast over budget spills past that edge in red and writes its size. Everything else in the system is quieter than the meter: tables with plain rules, tabular figures, formulas set small and verbatim under the numbers they produce.\n\nThe system refuses the category default: a grey SaaS card grid with one blue accent, big hero numbers, soft shadows and rounded cards. Panels are flat and ruled, corners are 2px, and the biggest type on any screen is a 28px screen title.",
+    "keyCharacteristics": [
+      "Light ground, white ruled panels, black top bar: three surfaces, no shadows.",
+      "Seven bar hues, one meaning each, shown only as fills keyed by ink words.",
+      "Every credit figure in tabular numerals, with its basis (estimate or actual) and its formula beside it.",
+      "One typeface, Archivo, at six sizes; weight carries hierarchy, not scale.",
+      "A sticky 360px tally rail on every screen, led by the budget meter."
+    ],
+    "rules": [
+      {
+        "name": "The One Hue, One Meaning Rule",
+        "body": "Each colour-bar hue owns a single credit meaning and appears only where that meaning is shown. Blue is the one shared hue: full quality and the primary action are the same decision. If a new state needs a colour, it gets words, not a hue already taken.",
+        "section": "colors"
+      },
+      {
+        "name": "The Fill Not Text Rule",
+        "body": "Bar hues are fills with ink labels (meter segments, 10px swatches with a 1px ink outline, progress bars). The only coloured text is Cap Text red for errors and the cap label.",
+        "section": "colors"
+      },
+      {
+        "name": "The Demo Is Words Rule",
+        "body": "Demo mode is an outlined chip on the black bar (1px On-Ink Muted outline, no fill) reading \"Demo: nothing is charged\" (\"Demo\" on narrow screens, full sentence kept for screen readers). Yellow cannot mark demo mode because yellow means reserved credits.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "Every credit number is set in tabular figures (`.num`, every `table`, every `.input`), so columns of credits line up by digit.",
+        "section": "typography"
+      },
+      {
+        "name": "The Subset Rule",
+        "body": "Only characters inside the self-hosted Archivo subset are used. Words replace the summation, approximately and arrow signs (\"sum of\", \"about\", \"to\"); the minus sign (U+2212) and multiplication sign are covered and stay.",
+        "section": "typography"
+      },
+      {
+        "name": "The Ruled Not Raised Rule",
+        "body": "Separation comes from 1px rules and a heavier 1px Ink rule that opens a decision band (verdict, finalize, export file, each take). A notice inside a panel is a band between a 2px Cap Red top rule and a 1px Rule bottom, never a card inside a card.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** draw money as fills against the budget: spent Ink, reserved #e3c800, forecast #bfbfbf, headroom white, cap a 2px #d62828 edge.",
+      "**Do** set every credit figure in tabular numerals and print its basis and its backend formula beside it, verbatim.",
+      "**Do** key every hue with words: a 10px square swatch with a 1px Ink outline followed by an Ink label.",
+      "**Do** use Full-Quality Blue (#1f4fd1) for the one primary action per decision and for focus rings (2px, 2px offset).",
+      "**Do** separate with 1px #d5d5d0 rules and a 1px Ink rule over decision bands; keep the 2px radius everywhere.",
+      "**Do** keep controls at a 44px minimum target.",
+      "**Do** honour `prefers-reduced-motion`: the chevron turns instantly and the render bar stops moving."
+    ],
+    "donts": [
+      "**Don't** give a bar hue a second meaning, and don't use yellow for anything but reserved credits (and text selection); demo mode is an outlined chip with words.",
+      "**Don't** use bar hues as text colour, backgrounds of large areas or decoration; Cap Text #b01f1f is the only coloured text.",
+      "**Don't** add drop shadows, rounded cards, gradients or a card inside a panel.",
+      "**Don't** set hero-size numbers; the largest figure is 20px and the largest type is the 28px screen title.",
+      "**Don't** use characters outside the Archivo subset (summation, approximately, arrow signs) or icon glyphs; write the word or draw the shape in CSS.",
+      "**Don't** introduce a second typeface or a system display face."
+    ]
+  }
+}
