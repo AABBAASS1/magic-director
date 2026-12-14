@@ -88,6 +88,22 @@ export interface Tally {
   baseline_actual_formula: string | null;
 }
 
+export interface ItemVerdictOut {
+  id: string;
+  state: "seen" | "missing" | "unclear";
+  note: string;
+}
+
+/** The on-brief check of a shot's latest draft. A flag only proposes; it never blocks. */
+export interface BriefVerdictOut {
+  flagged: boolean;
+  /** "On brief", "Logo missing" or "Not checked". */
+  label: string;
+  score: number | null;
+  items: ItemVerdictOut[];
+  avoid_seen: ItemVerdictOut[];
+}
+
 export interface ShotOut {
   id: string;
   index: number;
@@ -107,6 +123,8 @@ export interface ShotOut {
   spent: number;
   /** The same charges as count × unit price: "2 × 192 + 1 × 720 = 1,104". */
   spent_formula: string;
+  /** null until a draft has been checked, and on runs made before Phase 2. */
+  check?: BriefVerdictOut | null;
 }
 
 export interface PauseOut {

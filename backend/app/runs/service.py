@@ -11,7 +11,7 @@ when the gate says no). The LLM (the Planner) only plans; it never touches spend
 import json
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -123,6 +123,8 @@ class CheckResult:
     flagged: bool
     label: str
     score: float | None
+    # What the check stores on the shot (ShotRow.check_json); None stores nothing.
+    details_json: str | None = None
 
 
 class DraftCheck(Protocol):
@@ -202,6 +204,7 @@ class RunService:
         settings: Settings,
         checks: Sequence[DraftCheck] | None = None,
         poll_interval: float = 0.0,
+        check_factory: Callable[[Run], Sequence[DraftCheck]] | None = None,
     ) -> None:
         self.session = session
         self.planner = planner
@@ -211,6 +214,8 @@ class RunService:
         # None instead of a [] default: a mutable default is shared by every instance.
         self.checks: list[DraftCheck] = list(checks) if checks is not None else []
         self.poll_interval = poll_interval
+        # Per-run checks (the on-brief check needs the run's brief), added to `checks`.
+        self.check_factory = check_factory
 
     def get_run(self, run_id: str) -> Run:
         """Public lookup for the API layer. Raises RunNotFound."""
@@ -1193,11 +1198,26 @@ class RunService:
         self.session.commit()
 
     def _run_checks(self, shot: ShotRow, job: Job) -> None:
-        """Run the automatic draft checks. Phase 1 has none; storing results comes with them."""
+        """Run the automatic draft checks and store the outcome on the shot.
+
+        A check only reports: it never blocks, spends or re-renders. Whatever goes wrong
+        inside one is logged, and the shot stays DRAFT_READY and approvable.
+        """
         if job.video_path is None:
             return
-        for draft_check in self.checks:
-            draft_check.check(shot, Path(job.video_path))
+        shot.check_json = None  # a re-roll must not keep the old draft's verdict
+        try:
+            run = self.session.get(Run, shot.run_id)
+            checks = list(self.checks)
+            if self.check_factory is not None and run is not None:
+                checks.extend(self.check_factory(run))
+            for draft_check in checks:
+                result = draft_check.check(shot, Path(job.video_path))
+                if result.details_json is not None:
+                    shot.check_json = result.details_json
+        except Exception:
+            logger.exception("Draft check failed for shot %s; leaving it unchecked", shot.id)
+        self.session.commit()
 
     def _mark_drafts_ready_if_done(self, run: Run) -> None:
         """DRAFTING -> DRAFTS_READY once no shot still owes a review render.

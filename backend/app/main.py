@@ -1,7 +1,7 @@
 """FastAPI application factory."""
 
 import threading
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -18,6 +18,12 @@ from app.api.runs import (
     upload_router,
 )
 from app.catalog.catalog import Catalog
+from app.checks.brief_check import (
+    BriefChecker,
+    FakeBriefChecker,
+    OpenRouterBriefChecker,
+    check_factory,
+)
 from app.config import Settings
 from app.db import init_db, make_engine
 from app.llm.openrouter import OpenRouterClient
@@ -78,18 +84,24 @@ def create_app(settings: Settings) -> FastAPI:
     catalog = Catalog.load()
     app.state.catalog = catalog
     planner: Planner
+    checker_for_run: Callable[[str], BriefChecker]
     app.state.http_client = None
     if settings.llm_enabled:
         # The planner logs each LLM attempt in its own short session on this engine.
         http_client = httpx.Client()
         app.state.http_client = http_client  # closed on shutdown by the lifespan
-        planner = OpenRouterPlanner(
-            OpenRouterClient(settings.openrouter_api_key.strip(), http_client),
-            lambda: Session(engine), settings, catalog,
-        )
+        llm = OpenRouterClient(settings.openrouter_api_key.strip(), http_client)
+        planner = OpenRouterPlanner(llm, lambda: Session(engine), settings, catalog)
+
+        def checker_for_run(run_id: str) -> BriefChecker:
+            return OpenRouterBriefChecker(llm, lambda: Session(engine), settings, run_id)
     else:
         planner = FakePlanner()
+
+        def checker_for_run(run_id: str) -> BriefChecker:
+            return FakeBriefChecker()
     app.state.planner = planner
+    app.state.check_factory = check_factory(checker_for_run)
     app.state.gate = SpendGate(FakeVideoProvider(catalog))
     # Also one per app: it keeps each run down to one render task at a time.
     app.state.scheduler = RenderScheduler()

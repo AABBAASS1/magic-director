@@ -21,7 +21,9 @@ from sqlmodel import Session
 from app.anchor.upload import InvalidUpload
 from app.api.schemas import (
     ApproveRun,
+    BriefVerdictOut,
     CreateRun,
+    ItemVerdictOut,
     PauseOut,
     PlanSettings,
     RaiseBudget,
@@ -29,6 +31,7 @@ from app.api.schemas import (
     RunSummaryOut,
     ShotOut,
 )
+from app.checks.brief_check import StoredCheck
 from app.config import Settings
 from app.db import get_session, read_snapshot
 from app.planning.schema import Brief
@@ -75,12 +78,25 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(PlannerUnavailable, bad_gateway)
 
 
+def _check_out(check_json: str | None) -> BriefVerdictOut | None:
+    if check_json is None:
+        return None
+    stored = StoredCheck.model_validate_json(check_json)
+    verdict = stored.verdict
+    return BriefVerdictOut(
+        flagged=stored.flagged, label=stored.label, score=stored.score,
+        items=[ItemVerdictOut(**i.model_dump()) for i in verdict.items] if verdict else [],
+        avoid_seen=[ItemVerdictOut(**i.model_dump()) for i in verdict.avoid_seen] if verdict else [],
+    )
+
+
 def build_service(app: FastAPI, session: Session) -> RunService:
     """One RunService per session, sharing the app's planner, catalog and SpendGate."""
     state = app.state
     return RunService(
         session, state.planner, state.catalog, state.gate, state.settings,
         poll_interval=state.settings.poll_interval,
+        check_factory=state.check_factory,
     )
 
 
@@ -188,6 +204,7 @@ def to_run_out(service: RunService, run: Run) -> RunOut:
             final_url=_media_url(settings, shot.final_video_path),
             spent=sum(shot.charges),
             spent_formula=_spent_formula(shot.charges),
+            check=_check_out(shot.row.check_json),
         )
         for shot in view.shots
     ]

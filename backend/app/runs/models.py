@@ -115,6 +115,9 @@ class ShotRow(SQLModel, table=True):
     final_job_id: str | None = None
     # Brief must_show ids this shot covers, as a JSON list; "[]" on Phase 1 rows.
     covers_json: str = "[]"
+    # The latest on-brief check as JSON (app.checks.brief_check.StoredCheck); None until a
+    # draft has been checked and on Phase 1 rows.
+    check_json: str | None = None
 
 
 class Job(SQLModel, table=True):

@@ -647,3 +647,17 @@ def test_budget_above_ten_million_is_422_not_500(client: TestClient) -> None:
     )
 
     assert (plan.status_code, raised.status_code, at_cap.status_code) == (422, 422, 200)
+
+
+def test_demo_drafts_flag_one_shot_without_changing_credits(client: TestClient) -> None:
+    run = make_run(client)
+    approve_run(client, run["id"])
+    body = wait_for_drafts(client, run["id"])
+    checks = [shot["check"] for shot in body["shots"]]
+    assert [c["flagged"] for c in checks] == [False, True, False]
+    assert checks[1]["label"] == "the product in use missing"
+    assert checks[1]["items"][0]["note"] == "Product not shown in use"
+    assert body["forecast"]["total"] == 1877  # a flag never changes the money
+    # Flagged or not, the shot can still be approved.
+    flagged = body["shots"][1]
+    assert client.post(f"/api/runs/{run['id']}/shots/{flagged['id']}/approve").status_code == 200

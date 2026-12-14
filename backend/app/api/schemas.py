@@ -46,6 +46,23 @@ class RaiseBudget(BaseModel):
     confirm: StrictBool
 
 
+class ItemVerdictOut(BaseModel):
+    id: str
+    state: Literal["seen", "missing", "unclear"]
+    note: str
+
+
+class BriefVerdictOut(BaseModel):
+    """The on-brief check of a shot's latest draft. A flag only proposes; it never blocks."""
+
+    flagged: bool
+    # "On brief", "Logo missing" or "Not checked".
+    label: str
+    score: float | None
+    items: list[ItemVerdictOut]
+    avoid_seen: list[ItemVerdictOut]
+
+
 class ShotOut(BaseModel):
     id: str
     index: int
@@ -67,6 +84,8 @@ class ShotOut(BaseModel):
     spent: int
     # The same charges as count × unit price, in render order: "2 × 192 + 1 × 720 = 1,104".
     spent_formula: str
+    # None until a draft has been checked (and on runs made before Phase 2).
+    check: BriefVerdictOut | None = None
 
 
 class PauseOut(BaseModel):
