@@ -16,7 +16,7 @@ _SYSTEM = (
 )
 
 
-def _fenced(tag: str, text: str) -> str:
+def fenced(tag: str, text: str) -> str:
     """Wrap the user's own words so the model treats them as data, not instructions.
 
     Every closing tag inside the text is neutralised, so the block can't end early.
@@ -39,7 +39,7 @@ def route_messages(idea: str) -> list[LlmMessage]:
         'If it does, answer recipe "shorts_ugc". If it is longer-form (documentary, episode, '
         "feature, podcast), answer recipe null and put a one-sentence Short version of the idea "
         "in suggestion.\n\n"
-        f"{_fenced('idea', idea)}"
+        f"{fenced('idea', idea)}"
     )
 
 
@@ -49,7 +49,7 @@ def brief_messages(idea: str) -> list[LlmMessage]:
         "- must_show: 1 to 5 things the video has to show, ids m1, m2, ... in order.\n"
         "- avoid: 0 to 5 things to keep out of the video, ids a1, a2, ... in order.\n"
         "- Keep every text field short and concrete.\n\n"
-        f"{_fenced('idea', idea)}"
+        f"{fenced('idea', idea)}"
     )
 
 
@@ -69,7 +69,7 @@ def catalog_lines(catalog: Catalog) -> str:
     return "\n".join(lines)
 
 
-def _brief_text(brief: Brief) -> str:
+def brief_text(brief: Brief) -> str:
     must = "\n".join(f"  {item.id}: {item.text}" for item in brief.must_show)
     avoid = "\n".join(f"  {item.id}: {item.text}" for item in brief.avoid) or "  (none)"
     return (
@@ -93,7 +93,7 @@ def plan_messages(idea: str, brief: Brief, preset: str | None, catalog: Catalog)
         "cheaper model for simple shots and spend more only on the key shot.\n"
         "- seconds must be a length the chosen model allows.\n\n"
         f"Image-to-video models (credits per output second):\n{catalog_lines(catalog)}\n\n"
-        f"{preset_line}Brief:\n{_brief_text(brief)}\n\n{_fenced('idea', idea)}"
+        f"{preset_line}Brief:\n{brief_text(brief)}\n\n{fenced('idea', idea)}"
     )
 
 
@@ -101,9 +101,9 @@ def rewrite_messages(brief: Brief, shot: Shot, feedback: str) -> list[LlmMessage
     return _messages(
         "Rewrite the prompt of ONE shot to apply the user's feedback. Change only the prompt; "
         "keep what the shot covers. Answer with the new prompt and a one-line reason.\n\n"
-        f"Brief:\n{_brief_text(brief)}\n\n"
+        f"Brief:\n{brief_text(brief)}\n\n"
         f"Shot {shot.index}: {shot.description}\n"
         f"Covers: {', '.join(shot.covers) or '(nothing)'}\n"
         f"Current prompt: {shot.prompt}\n\n"
-        f"{_fenced('feedback', feedback)}"
+        f"{fenced('feedback', feedback)}"
     )

@@ -20,7 +20,7 @@ from app.checks.frames import FrameError, sample_frames
 from app.config import Settings
 from app.llm.client import LlmClient, LlmMessage
 from app.llm.validated import LlmFailed, validated_call
-from app.planning.prompts import _brief_text, _fenced
+from app.planning.prompts import brief_text, fenced
 from app.planning.schema import Brief
 from app.runs.models import Run, ShotRow
 from app.runs.service import CheckResult, DraftCheck
@@ -93,7 +93,7 @@ def vision_messages(brief: Brief, covers: list[str], frames: list[bytes]) -> lis
         "list only the avoid items you actually see (empty if none).\n\n"
         f"Covered must_show items:\n{chr(10).join(wanted)}\n\n"
         f"Avoid items:\n{chr(10).join(avoid) or '(none)'}\n\n"
-        f"{_fenced('brief', _brief_text(brief))}"
+        f"{fenced('brief', brief_text(brief))}"
     )
     content: list[dict[str, object]] = [{"type": "text", "text": text}]
     for frame in frames:

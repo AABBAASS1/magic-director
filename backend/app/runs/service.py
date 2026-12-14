@@ -660,6 +660,7 @@ class RunService:
             previous_status = shot.status
             # Committed before submitting so a concurrent call skips this shot.
             shot.status = ShotStatus.DRAFTING
+            shot.check_json = None  # a re-roll never shows the previous draft's verdict
             self.session.commit()
 
             if shot.policy == "draft":
@@ -733,7 +734,7 @@ class RunService:
             update(ShotRow)
             .where(col(ShotRow.id) == shot.id)
             .where(col(ShotRow.status).in_((ShotStatus.DRAFT_READY, ShotStatus.FAILED)))
-            .values(status=ShotStatus.REJECTED)
+            .values(status=ShotStatus.REJECTED, check_json=None)  # old verdict goes too
         )
         if self._execute(run_back_to_drafting) != 1 or self._execute(shot_rejected) != 1:
             self.session.rollback()
@@ -1205,18 +1206,24 @@ class RunService:
         """
         if job.video_path is None:
             return
-        shot.check_json = None  # a re-roll must not keep the old draft's verdict
+        # No write may be pending while the checks run: ffmpeg and the vision call take
+        # seconds, and an open write transaction would lock SQLite for every other writer,
+        # including the checker's own LlmCall log. Read what we need, end the transaction,
+        # check, then write the verdict in a short transaction of its own.
+        details: str | None = None
         try:
             run = self.session.get(Run, shot.run_id)
             checks = list(self.checks)
             if self.check_factory is not None and run is not None:
                 checks.extend(self.check_factory(run))
+            self.session.commit()  # nothing pending; releases any lock before slow work
             for draft_check in checks:
                 result = draft_check.check(shot, Path(job.video_path))
                 if result.details_json is not None:
-                    shot.check_json = result.details_json
+                    details = result.details_json
         except Exception:
             logger.exception("Draft check failed for shot %s; leaving it unchecked", shot.id)
+        shot.check_json = details
         self.session.commit()
 
     def _mark_drafts_ready_if_done(self, run: Run) -> None:

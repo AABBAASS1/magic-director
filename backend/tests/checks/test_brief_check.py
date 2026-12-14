@@ -308,3 +308,69 @@ def test_frames_go_as_data_url_images_and_brief_is_fenced(
         assert part["image_url"]["url"] == (
             "data:image/jpeg;base64," + base64.b64encode(frame).decode()
         )
+
+
+def test_check_runs_without_holding_the_write_lock(
+    session: Session, catalog: Catalog, gate: SpendGate, settings: Settings
+) -> None:
+    """The real checker logs LlmCall rows on the SAME database while the pass is checking.
+
+    If the render pass held a write transaction across ffmpeg and the vision call, these
+    writes (and every other writer) would wait on SQLite's lock and the check would end
+    "Not checked". So a writer with a short busy timeout must succeed mid-check.
+    """
+    engine = session.get_bind()
+    wrote: list[bool] = []
+
+    class WritesMidCheck:
+        def check(
+            self, brief: Brief, covers: list[str], frames: list[bytes], attempt: int
+        ) -> BriefVerdict:
+            with engine.connect() as conn:  # type: ignore[union-attr]
+                conn.exec_driver_sql("PRAGMA busy_timeout = 100")
+                conn.exec_driver_sql("BEGIN IMMEDIATE")
+                conn.exec_driver_sql("ROLLBACK")
+            wrote.append(True)
+            return BriefVerdict(
+                items=[ItemVerdict(id=c, state="seen", note="n") for c in covers], avoid_seen=[]
+            )
+
+    service = service_with(session, catalog, gate, settings, lambda _id: WritesMidCheck())
+    run = service.create_run(IDEA, None)
+    approve_and_accept(service, run.id)
+    service.render_drafts(run.id)
+    assert wrote == [True, True, True]
+    checks = [StoredCheck.model_validate_json(s.check_json or "") for s in shots(session, run.id)]
+    assert [c.label for c in checks] == ["On brief"] * 3
+
+
+def test_a_reroll_never_shows_the_old_drafts_verdict(
+    session: Session, catalog: Catalog, gate: SpendGate, settings: Settings
+) -> None:
+    """Shot 1's first draft is flagged; if the re-roll's check fails, no verdict is shown."""
+    attempts: list[int] = []
+
+    class FlagsThenExplodes:
+        def check(
+            self, brief: Brief, covers: list[str], frames: list[bytes], attempt: int
+        ) -> BriefVerdict:
+            attempts.append(attempt)
+            if attempt > 1:
+                raise RuntimeError("vision down")
+            return FakeBriefChecker().check(brief, covers, frames, attempt)
+
+    service = service_with(session, catalog, gate, settings, lambda _id: FlagsThenExplodes())
+    run = service.create_run(IDEA, None)
+    approve_and_accept(service, run.id)
+    service.render_drafts(run.id)
+    flagged = shots(session, run.id)[1]
+    assert StoredCheck.model_validate_json(flagged.check_json or "").flagged
+
+    service.reject_shot(run.id, flagged.id)
+    session.refresh(flagged)
+    assert flagged.check_json is None  # cleared as soon as the shot goes back for a re-roll
+    service.render_drafts(run.id)
+    session.refresh(flagged)
+    assert flagged.draft_attempts == 2
+    stored = StoredCheck.model_validate_json(flagged.check_json or "")
+    assert (stored.flagged, stored.label) == (False, "Not checked")
