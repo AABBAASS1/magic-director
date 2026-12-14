@@ -1,6 +1,14 @@
 // Thin wrappers over the /api routes. Every call goes through request(), so a non-2xx
 // answer always surfaces as one error type the screens can show.
-import type { ApproveShown, Health, PlanSettings, RunOut, RunSummary } from "./types";
+import type {
+  ApproveShown,
+  Brief,
+  Health,
+  PlanSettings,
+  PromptChangeOut,
+  RunOut,
+  RunSummary,
+} from "./types";
 
 /** A non-2xx response. `message` is the server's detail, ready to show to the user. */
 export class ApiError extends Error {
@@ -32,9 +40,12 @@ function detailMessage(status: number, detail: unknown): string {
 
 /** Exported for tests; screens use the named calls below. */
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  // Start from the caller's headers so none are lost; every body we send is JSON.
+  // Start from the caller's headers so none are lost. A string body is our JSON; a
+  // FormData body (an upload) must get no content type, so the browser adds the boundary.
   const headers = new Headers(init.headers);
-  if (init.body && !headers.has("content-type")) headers.set("content-type", "application/json");
+  if (typeof init.body === "string" && !headers.has("content-type")) {
+    headers.set("content-type", "application/json");
+  }
   const response = await fetch(path, { ...init, headers });
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
@@ -100,6 +111,52 @@ export function raiseBudget(id: string, budget: number, confirm: boolean): Promi
 
 export function finalizeRun(id: string): Promise<RunOut> {
   return post<RunOut>(`${runPath(id)}/finalize`);
+}
+
+/** Replace the brief before approval; the backend remakes the plan and forecast from it. */
+export function editBrief(id: string, brief: Brief): Promise<RunOut> {
+  return request<RunOut>(`${runPath(id)}/brief`, { method: "PUT", body: JSON.stringify(brief) });
+}
+
+/** The user's own PNG/JPEG becomes the anchor (free). The multipart field is "file". */
+export function uploadAnchor(id: string, file: File): Promise<RunOut> {
+  const form = new FormData();
+  form.append("file", file);
+  return request<RunOut>(`${runPath(id)}/anchor`, { method: "POST", body: form });
+}
+
+/** One more generated anchor, allowed once before the first draft starts. */
+export function regenerateAnchor(id: string): Promise<RunOut> {
+  return post<RunOut>(`${runPath(id)}/anchor/regenerate`);
+}
+
+/** The user likes the anchor: only now are the drafts bought. */
+export function acceptAnchor(id: string): Promise<RunOut> {
+  return post<RunOut>(`${runPath(id)}/anchor/accept`);
+}
+
+const shotPath = (id: string, shotId: string) => `${runPath(id)}/shots/${encodeURIComponent(shotId)}`;
+
+/** One LLM call, zero credits: proposes a rewrite of this shot's prompt. */
+export function proposeFeedback(id: string, shotId: string, feedback: string): Promise<PromptChangeOut> {
+  return post<PromptChangeOut>(`${shotPath(id, shotId)}/feedback`, { feedback });
+}
+
+/** `quote` is the re-roll price the user was shown; a changed price answers 409. */
+export function confirmFeedback(
+  id: string,
+  shotId: string,
+  changeId: string,
+  quote: number,
+): Promise<RunOut> {
+  return post<RunOut>(`${shotPath(id, shotId)}/feedback/${encodeURIComponent(changeId)}/confirm`, {
+    quote,
+  });
+}
+
+/** The backend answers 204 with no body. */
+export async function cancelFeedback(id: string, shotId: string, changeId: string): Promise<void> {
+  await post<null>(`${shotPath(id, shotId)}/feedback/${encodeURIComponent(changeId)}/cancel`);
 }
 
 /** The download link for the finished MP4 (served only once the run is FINAL_READY). */

@@ -88,6 +88,29 @@ export interface Tally {
   baseline_actual_formula: string | null;
 }
 
+export interface MustShow {
+  id: "m1" | "m2" | "m3" | "m4" | "m5";
+  text: string;
+}
+
+export interface AvoidItem {
+  id: "a1" | "a2" | "a3" | "a4" | "a5";
+  text: string;
+}
+
+/** The editable brief: 1 to 5 must_show items, 0 to 5 avoid items (backend planning/schema.py). */
+export interface Brief {
+  subject: string;
+  product: string | null;
+  setting: string;
+  style: string;
+  hook: string;
+  must_show: MustShow[];
+  avoid: AvoidItem[];
+}
+
+export type AnchorSource = "generated" | "uploaded";
+
 export interface ItemVerdictOut {
   id: string;
   state: "seen" | "missing" | "unclear";
@@ -139,12 +162,14 @@ export interface ShotOut {
   spent: number;
   /** The same charges as count × unit price: "2 × 192 + 1 × 720 = 1,104". */
   spent_formula: string;
+  /** Brief must_show ids this shot covers. */
+  covers: string[];
   /** null until a draft has been checked, and on runs made before Phase 2. */
-  check?: BriefVerdictOut | null;
+  check: BriefVerdictOut | null;
   /** The rewrite waiting for the user's confirm, if any. */
-  proposal?: PromptChangeOut | null;
+  proposal: PromptChangeOut | null;
   /** Applied and cancelled rewrites, newest first. */
-  history?: PromptChangeOut[];
+  history: PromptChangeOut[];
 }
 
 export interface PauseOut {
@@ -166,10 +191,19 @@ export interface RunOut {
   status: RunStatus;
   idea: string;
   coming_soon_suggestion: string | null;
+  /** null for COMING_SOON runs, failed plans and runs made before Phase 2. */
+  brief: Brief | null;
+  /** Why a FAILED run failed; null otherwise. */
+  failure_reason: string | null;
   budget: number;
   final_resolution: string;
   forecast: Forecast | null;
   tally: Tally | null;
+  /** The anchor image every shot renders from; null until it exists. */
+  anchor_url: string | null;
+  anchor_source: AnchorSource;
+  /** True only between the anchor being made and the first draft starting, once. */
+  anchor_can_regenerate: boolean;
   shots: ShotOut[];
   pause: PauseOut | null;
   video_url: string | null;
