@@ -93,4 +93,13 @@ describe("FeedbackBox", () => {
     expect(before).toHaveTextContent("A hand holds a red cup near the window");
     expect(after).toHaveTextContent("A hand holds a blue cup near the window with the product in frame");
   });
+
+  it("names a check-made fix plainly in the history, not by its raw flag text", () => {
+    const history = [
+      makeProposal({ id: "c3", status: "applied", source: "check", feedback: "the product in use missing: Not shown" }),
+    ];
+    render(<FeedbackBox shot={{ ...shot(), history }} enabled onPropose={vi.fn()} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    expect(screen.getByText("Changed: the suggested fix")).toBeInTheDocument();
+    expect(screen.queryByText(/Not shown/)).not.toBeInTheDocument();
+  });
 });

@@ -192,7 +192,7 @@ function Receipt({ shots }: { shots: ShotOut[] }) {
             <ul className="receipt__changes">
               {changes.map((change) => (
                 <li key={change.id} className="receipt__change">
-                  <p className="receipt__asked">{change.feedback}</p>
+                  <p className="receipt__asked">{change.source === "check" ? "Suggested fix from the check" : change.feedback}</p>
                   <p className="receipt__why">{change.reason}</p>
                   <details className="receipt__prompts">
                     <summary>See the prompt before and after</summary>

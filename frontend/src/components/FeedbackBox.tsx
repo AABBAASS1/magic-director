@@ -45,7 +45,8 @@ function History({ history }: { history: PromptChangeOut[] }) {
     <ul className="fb__history" aria-label="Earlier changes to this shot">
       {done.map((change) => (
         <li key={change.id}>
-          {change.status === "applied" ? "Changed" : "Kept the old prompt"}: {change.feedback}
+          {change.status === "applied" ? "Changed" : "Kept the old prompt"}:{" "}
+          {change.source === "check" ? "the suggested fix" : change.feedback}
         </li>
       ))}
     </ul>
