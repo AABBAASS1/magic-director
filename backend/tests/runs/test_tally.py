@@ -5,7 +5,7 @@ from sqlmodel import Session, select
 from app.runs.models import RunStatus, ShotRow, ShotStatus
 from app.runs.service import RunService
 from app.runs.tally import Tally, raise_options, tally
-from tests.runs.helpers import approve_as_shown
+from tests.runs.helpers import approve_and_accept
 
 IDEA = "A 30-second ad for a reusable water bottle"
 
@@ -27,7 +27,7 @@ def test_tally_formula_strings(service: RunService, session: Session) -> None:
     assert tally(session, run, service.gate).baseline_formula == (
         "baseline = sum of full-quality cost × (1 + 0.50) + anchor image 5 = 1,949")
 
-    approve_as_shown(service, run.id)
+    approve_and_accept(service, run.id)
     service.render_drafts(run.id)
     shots = sorted(session.exec(select(ShotRow).where(ShotRow.run_id == run.id)).all(),
                    key=lambda shot: shot.index)
@@ -57,7 +57,7 @@ def test_tally_formula_strings(service: RunService, session: Session) -> None:
 def _finished_tally(service: RunService, session: Session, rejects: int) -> Tally:
     """Approve and render a fake run; reject the drafted shot (shot 2) `rejects` times."""
     run = service.create_run(IDEA, None)
-    approve_as_shown(service, run.id)
+    approve_and_accept(service, run.id)
     service.render_drafts(run.id)
     shots = sorted(session.exec(select(ShotRow).where(ShotRow.run_id == run.id)).all(),
                    key=lambda shot: shot.index)
@@ -110,7 +110,7 @@ def test_open_run_has_forecast_left_to_spend(service: RunService, session: Sessi
     result = tally(session, run, service.gate)
     assert (result.forecast_left, result.closed) == (1877, False)
 
-    approve_as_shown(service, run.id)
+    approve_and_accept(service, run.id)
     service.render_drafts(run.id)
     result = tally(session, run, service.gate)
     # 5 for the anchor image and 288 + 192 + 288 of review renders are spent; the rest of

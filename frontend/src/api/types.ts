@@ -5,6 +5,7 @@ export type RunStatus =
   | "COMING_SOON"
   | "PLANNED"
   | "DRAFTING"
+  | "ANCHOR_READY"
   | "DRAFTS_READY"
   | "FINALIZING"
   | "FINAL_READY"

@@ -17,7 +17,7 @@ from app.forecast.forecast import Forecast
 from app.runs import service as service_module
 from app.runs.models import BudgetChange, Job, Run, RunStatus, ShotRow, ShotStatus
 from app.runs.service import InvalidSettings, InvalidState, RunService
-from tests.runs.helpers import approve_as_shown
+from tests.runs.helpers import approve_and_accept, approve_as_shown
 
 IDEA = "A 30-second ad for a reusable water bottle"
 
@@ -120,7 +120,7 @@ def test_two_concurrent_raises_never_lower_the_budget(
     service: RunService, session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = service.create_run(IDEA, None)
-    approve_as_shown(service, run.id)
+    approve_and_accept(service, run.id)
     service.render_drafts(run.id)
     run_id = run.id
     both_read = threading.Barrier(2, timeout=0.5)
@@ -174,7 +174,7 @@ def test_reject_racing_finalize_is_409_and_no_rejected_shot_gets_a_final(
     service: RunService, session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = service.create_run(IDEA, None)
-    approve_as_shown(service, run.id)
+    approve_and_accept(service, run.id)
     service.render_drafts(run.id)
     shots = shots_of(session, run.id)
     for shot in shots[:2]:

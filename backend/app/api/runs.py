@@ -278,8 +278,23 @@ def regenerate_anchor(
     service: RunService = Depends(get_service),
 ) -> RunOut:
     result = service.regenerate_anchor(run_id)
-    # Only an accepted call (the one regenerate) starts the pass that pays for the new image.
+    # Only an accepted call (the one regenerate) starts the pass that pays for the new
+    # image; that pass stops in ANCHOR_READY again and buys no draft.
     background.add_task(schedule_render, request.app, run_id, "drafts")
+    return to_run_out(service, result.run)
+
+
+@router.post("/runs/{run_id}/anchor/accept", status_code=202)
+def accept_anchor(
+    run_id: str,
+    request: Request,
+    background: BackgroundTasks,
+    service: RunService = Depends(get_service),
+) -> RunOut:
+    """The user is happy with the anchor: only now are the drafts bought."""
+    result = service.accept_anchor(run_id)
+    if result.changed:  # a repeat click starts nothing
+        background.add_task(schedule_render, request.app, run_id, "drafts")
     return to_run_out(service, result.run)
 
 

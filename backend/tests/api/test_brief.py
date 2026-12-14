@@ -22,7 +22,7 @@ from app.providers.fake import FakeVideoProvider
 from app.runs.models import Job, LlmCall, Run, RunStatus, ShotRow
 from app.runs.service import FAILED_PLANNER_REASON, InvalidState, RunService
 from app.spend.gate import SpendGate
-from tests.api.test_runs_api import approve_run, make_run, wait_for_status
+from tests.api.test_runs_api import approve_run, make_run, wait_for_drafts
 
 Json = dict[str, Any]
 IDEA = "A 30-second ad for a reusable bottle"
@@ -118,7 +118,7 @@ def test_edit_brief_resets_approved_at(client: TestClient, app: FastAPI) -> None
 def test_brief_edit_after_approval_conflicts(client: TestClient) -> None:
     run = make_run(client)
     assert approve_run(client, run["id"]).status_code == 202
-    wait_for_status(client, run["id"], "DRAFTS_READY")
+    wait_for_drafts(client, run["id"])
     before = client.get(f"/api/runs/{run['id']}").json()
     response = client.put(
         f"/api/runs/{run['id']}/brief", json=edited(run["brief"], hook="A different hook")

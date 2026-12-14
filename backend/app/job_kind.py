@@ -14,6 +14,7 @@ class JobKind(str, Enum):
     ANCHOR = "ANCHOR"
 
 
-# Job.shot_id is required, and the anchor belongs to the run, not to a shot. Anchor jobs
-# carry this marker instead, so they never count towards any shot's receipt.
+# Job.shot_id is NOT NULL and can't be relaxed on existing SQLite databases, so the run's
+# anchor job (it belongs to the run, not to a shot) carries this marker instead of a shot id.
+# It never counts towards any shot's receipt.
 ANCHOR_SHOT_ID = "anchor"

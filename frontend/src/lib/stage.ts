@@ -75,6 +75,12 @@ export function nowNext(run: RunOut, here: StepSlug): NowNext {
         next: here === "drafts" ? { kind: "none", label: "Then you review each clip" } : goToStage,
       };
     }
+    case "ANCHOR_READY":
+      return {
+        activity: "waiting",
+        now: "Your anchor image is ready. Check it before any clip is made",
+        next: goToStage,
+      };
     case "DRAFTS_READY": {
       const approved = count("APPROVED");
       return {

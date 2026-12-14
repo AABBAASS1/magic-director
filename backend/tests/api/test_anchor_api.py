@@ -1,10 +1,7 @@
 """The anchor routes: upload (multipart), regenerate, and what GET shows."""
 
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlmodel import Session
 
-from app.runs.service import RunService
 from tests.anchor.test_anchor import JPEG, MB, PNG
 from tests.api.test_runs_api import approve_run, make_run, wait_for_status
 
@@ -56,39 +53,62 @@ def test_upload_without_a_file_is_422(client: TestClient) -> None:
 def test_upload_after_approval_is_409(client: TestClient) -> None:
     run = make_run(client)
     approve_run(client, run["id"])
-    wait_for_status(client, run["id"], "DRAFTS_READY")
+    wait_for_status(client, run["id"], "ANCHOR_READY")
     assert upload(client, run["id"], JPEG, "a.jpg", "image/jpeg").status_code == 409
 
 
-def test_a_generated_run_shows_its_anchor_and_cannot_regenerate_after_drafts(
+def test_approve_stops_at_the_anchor_and_accept_starts_the_drafts(client: TestClient) -> None:
+    run = make_run(client)
+    approve_run(client, run["id"])
+    waiting = wait_for_status(client, run["id"], "ANCHOR_READY")
+
+    assert waiting["anchor_url"].startswith(f"/api/media/{run['id']}/")
+    assert waiting["anchor_can_regenerate"] is True
+    assert waiting["tally"]["spent"] == 5
+    assert client.get(waiting["anchor_url"]).content.startswith(b"\x89PNG")
+
+    accepted = client.post(f"/api/runs/{run['id']}/anchor/accept")
+    assert accepted.status_code == 202
+    assert accepted.json()["status"] == "DRAFTING"
+    done = wait_for_status(client, run["id"], "DRAFTS_READY")
+    assert done["anchor_can_regenerate"] is False
+    assert done["tally"]["spent"] == 5 + 192 + 288 + 288
+    # A repeat changes nothing and does not buy anything twice.
+    assert client.post(f"/api/runs/{run['id']}/anchor/accept").status_code == 202
+    assert client.get(f"/api/runs/{run['id']}").json()["tally"]["spent"] == 5 + 192 + 288 + 288
+    assert client.post(f"/api/runs/{run['id']}/anchor/regenerate").status_code == 409
+
+
+def test_accept_before_the_anchor_exists_is_409(client: TestClient) -> None:
+    run = make_run(client)
+    assert client.post(f"/api/runs/{run['id']}/anchor/accept").status_code == 409
+
+
+def test_regenerate_runs_once_at_the_checkpoint_and_the_second_call_is_409(
     client: TestClient,
 ) -> None:
     run = make_run(client)
     approve_run(client, run["id"])
-    done = wait_for_status(client, run["id"], "DRAFTS_READY")
-
-    assert done["anchor_url"].startswith(f"/api/media/{run['id']}/")
-    assert done["anchor_can_regenerate"] is False
-    assert client.get(done["anchor_url"]).content.startswith(b"\x89PNG")
-    assert client.post(f"/api/runs/{run['id']}/anchor/regenerate").status_code == 409
-
-
-def test_regenerate_runs_once_in_the_window_and_the_second_call_is_409(
-    app: FastAPI, client: TestClient
-) -> None:
-    run = make_run(client)
-    # Reach the window (anchor made, no draft started) without the background drafts pass.
-    with Session(app.state.engine) as session:
-        service = RunService(session, app.state.planner, app.state.catalog, app.state.gate,
-                             app.state.settings)
-        stored = service.get_run(run["id"])
-        service.approve(run["id"], budget=stored.budget, forecast_total=1877)
-        service.render_anchor(run["id"])
-    window = client.get(f"/api/runs/{run['id']}").json()
-    assert window["anchor_can_regenerate"] is True
+    wait_for_status(client, run["id"], "ANCHOR_READY")
 
     first = client.post(f"/api/runs/{run['id']}/anchor/regenerate")
     assert first.status_code == 202
+    again = wait_for_regenerated(client, run["id"])
+    assert again["status"] == "ANCHOR_READY"
+    assert again["tally"]["spent"] == 10
+    assert again["anchor_can_regenerate"] is False
+    assert client.post(f"/api/runs/{run['id']}/anchor/regenerate").status_code == 409
+    client.post(f"/api/runs/{run['id']}/anchor/accept")
     done = wait_for_status(client, run["id"], "DRAFTS_READY")
     assert done["tally"]["spent"] == 10 + 192 + 288 + 288
-    assert client.post(f"/api/runs/{run['id']}/anchor/regenerate").status_code == 409
+
+
+def wait_for_regenerated(client: TestClient, run_id: str) -> dict:  # type: ignore[type-arg]
+    import time
+
+    for _ in range(200):
+        body = client.get(f"/api/runs/{run_id}").json()
+        if body["status"] == "ANCHOR_READY" and body["tally"]["spent"] == 10:
+            return body  # type: ignore[no-any-return]
+        time.sleep(0.05)
+    raise AssertionError("the regenerated anchor never arrived")

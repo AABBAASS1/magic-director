@@ -18,6 +18,8 @@ class RunStatus(str, Enum):
     COMING_SOON = "COMING_SOON"
     PLANNED = "PLANNED"
     DRAFTING = "DRAFTING"
+    # The anchor image is made and the user has not yet accepted it; no draft is bought.
+    ANCHOR_READY = "ANCHOR_READY"
     DRAFTS_READY = "DRAFTS_READY"
     FINALIZING = "FINALIZING"
     FINAL_READY = "FINAL_READY"

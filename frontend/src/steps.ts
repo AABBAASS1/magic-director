@@ -20,6 +20,7 @@ const STEP_FOR_STATUS: Record<RunStatus, StepSlug> = {
   COMING_SOON: "plan",
   PLANNED: "plan",
   DRAFTING: "drafts",
+  ANCHOR_READY: "drafts",
   DRAFTS_READY: "drafts",
   PAUSED_BUDGET: "drafts",
   FAILED: "drafts",

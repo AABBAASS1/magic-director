@@ -19,6 +19,7 @@ export const STATUS_LABELS: Record<RunStatus, string> = {
   COMING_SOON: "Coming soon",
   PLANNED: "Planned, waiting for approval",
   DRAFTING: "Rendering drafts",
+  ANCHOR_READY: "Anchor image ready for your OK",
   DRAFTS_READY: "Drafts ready for review",
   FINALIZING: "Rendering full quality",
   FINAL_READY: "Final video ready",

@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 from app.runs.models import Job, JobKind, JobState, Run, RunStatus, ShotRow, ShotStatus
 from app.runs.service import PendingRender, RunService
 from app.spend.gate import SpendGate
-from tests.runs.helpers import approve_as_shown
+from tests.runs.helpers import approve_and_accept
 
 IDEA = "A 30-second ad for a reusable water bottle"
 
@@ -32,7 +32,7 @@ def held_job(session: Session, run: Run, shot: ShotRow, kind: JobKind, quote: in
 def crash_mid_drafts(service: RunService, session: Session) -> tuple[Run, list[ShotRow]]:
     """Approved, then the process died with every shot marked DRAFTING."""
     run = service.create_run(IDEA, None)
-    approve_as_shown(service, run.id)
+    approve_and_accept(service, run.id)
     shots = shots_of(session, run.id)
     for shot in shots:
         shot.status = ShotStatus.DRAFTING
@@ -43,7 +43,7 @@ def crash_mid_drafts(service: RunService, session: Session) -> tuple[Run, list[S
 def crash_mid_finals(service: RunService, session: Session) -> tuple[Run, list[ShotRow]]:
     """All shots approved, full quality started, then the process died on shot 2."""
     run = service.create_run(IDEA, None)
-    approve_as_shown(service, run.id)
+    approve_and_accept(service, run.id)
     service.render_drafts(run.id)
     shots = shots_of(session, run.id)
     for shot in shots:
@@ -127,7 +127,7 @@ def test_a_final_whose_outcome_is_unknown_fails_the_run_with_credits_held(
 def test_runs_that_need_nothing_are_left_alone(service: RunService, session: Session) -> None:
     planned = service.create_run(IDEA, None)
     ready = service.create_run(IDEA, None)
-    approve_as_shown(service, ready.id)
+    approve_and_accept(service, ready.id)
     service.render_drafts(ready.id)
 
     assert service.recover_after_restart() == []

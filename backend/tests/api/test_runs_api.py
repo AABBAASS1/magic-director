@@ -41,6 +41,19 @@ def wait_for_status(client: TestClient, run_id: str, status: str) -> Json:
     raise AssertionError(f"run never reached {status}; last status {body.get('status')}")
 
 
+def wait_for_drafts(client: TestClient, run_id: str) -> Json:
+    """Poll until DRAFTS_READY, accepting the anchor when the run waits for it."""
+    body: Json = {}
+    for _ in range(150):
+        body = client.get(f"/api/runs/{run_id}").json()
+        if body["status"] == "DRAFTS_READY":
+            return body
+        if body["status"] == "ANCHOR_READY":
+            client.post(f"/api/runs/{run_id}/anchor/accept")
+        time.sleep(0.1)
+    raise AssertionError(f"run never reached DRAFTS_READY; last status {body.get('status')}")
+
+
 def approve_run(client: TestClient, run_id: str) -> Any:
     """POST approve with the budget and forecast total the Plan screen shows right now."""
     shown = client.get(f"/api/runs/{run_id}").json()
@@ -85,7 +98,7 @@ def test_budget_validation(client: TestClient, budget: object) -> None:
 def test_budget_below_committed_credits_is_422_with_message(client: TestClient) -> None:
     run = make_run(client)
     approve_run(client, run["id"])
-    wait_for_status(client, run["id"], "DRAFTS_READY")  # drafts are now charged
+    wait_for_drafts(client, run["id"])  # drafts are now charged
 
     response = client.post(
         f"/api/runs/{run['id']}/budget", json={"budget": 10, "confirm": True}
@@ -121,7 +134,7 @@ def test_unsupported_resolution_is_422(client: TestClient) -> None:
 def test_raise_budget_without_confirm_is_422(client: TestClient) -> None:
     run = make_run(client)
     approve_run(client, run["id"])
-    wait_for_status(client, run["id"], "DRAFTS_READY")
+    wait_for_drafts(client, run["id"])
 
     response = client.post(
         f"/api/runs/{run['id']}/budget", json={"budget": 5000, "confirm": False}
@@ -162,7 +175,7 @@ def test_end_to_end_demo_download(client: TestClient) -> None:
 
     approve = approve_run(client, run_id)
     assert approve.status_code == 202
-    drafts = wait_for_status(client, run_id, "DRAFTS_READY")
+    drafts = wait_for_drafts(client, run_id)
 
     for shot in drafts["shots"]:
         assert shot["draft_url"] is not None
@@ -190,13 +203,13 @@ def test_end_to_end_demo_download(client: TestClient) -> None:
 def test_reject_rerenders_the_shot(client: TestClient) -> None:
     run = make_run(client)
     approve_run(client, run["id"])
-    drafts = wait_for_status(client, run["id"], "DRAFTS_READY")
+    drafts = wait_for_drafts(client, run["id"])
     drafted = drafts["shots"][1]  # the only shot that drafts
 
     response = client.post(f"/api/runs/{run['id']}/shots/{drafted['id']}/reject")
 
     assert response.status_code == 202
-    again = wait_for_status(client, run["id"], "DRAFTS_READY")
+    again = wait_for_drafts(client, run["id"])
     assert again["shots"][1]["draft_attempts"] == 2
 
 
@@ -247,7 +260,7 @@ def test_unknown_run_404(client: TestClient) -> None:
 def test_unknown_shot_404(client: TestClient) -> None:
     run = make_run(client)
     approve_run(client, run["id"])
-    wait_for_status(client, run["id"], "DRAFTS_READY")  # the run state check comes first
+    wait_for_drafts(client, run["id"])  # the run state check comes first
 
     assert client.post(f"/api/runs/{run['id']}/shots/nope/approve").status_code == 404
 
@@ -293,7 +306,7 @@ def jobs_by_shot(app: FastAPI, run_id: str, kind: JobKind | None = None) -> dict
 def run_to_drafts_approved(client: TestClient) -> Json:
     run = make_run(client)
     approve_run(client, run["id"])
-    drafts = wait_for_status(client, run["id"], "DRAFTS_READY")
+    drafts = wait_for_drafts(client, run["id"])
     for shot in drafts["shots"]:
         client.post(f"/api/runs/{run['id']}/shots/{shot['id']}/approve")
     return drafts
@@ -306,7 +319,7 @@ def test_approve_twice_renders_one_review_job_per_shot(client: TestClient, app: 
     second = approve_run(client, run["id"])
 
     assert (first.status_code, second.status_code) == (202, 202)
-    wait_for_status(client, run["id"], "DRAFTS_READY")
+    wait_for_drafts(client, run["id"])
     counts = jobs_by_shot(app, run["id"])
     assert counts.pop("anchor") == 1  # the anchor image, made once before the drafts
     assert len(counts) == 3
@@ -327,7 +340,7 @@ def test_second_approve_schedules_nothing(client: TestClient, app: FastAPI) -> N
 def test_reject_twice_second_is_409_and_one_render(client: TestClient, app: FastAPI) -> None:
     run = make_run(client)
     approve_run(client, run["id"])
-    drafts = wait_for_status(client, run["id"], "DRAFTS_READY")
+    drafts = wait_for_drafts(client, run["id"])
     scheduler = RecordingScheduler()
     app.state.scheduler = scheduler  # hold the re-render so the second click lands first
     shot_id = drafts["shots"][1]["id"]
@@ -391,8 +404,10 @@ def test_overlapping_approves_start_one_render(
             lambda _: approve_run(client, run["id"]), range(2)))
 
     assert [response.status_code for response in responses] == [202, 202]
-    wait_for_status(client, run["id"], "DRAFTS_READY")
-    assert render_calls == [run["id"]]
+    wait_for_status(client, run["id"], "ANCHOR_READY")
+    assert render_calls == [run["id"]]  # one approve, one pass (the anchor)
+    assert set(jobs_by_shot(app, run["id"]).values()) == {1}
+    wait_for_drafts(client, run["id"])
     assert set(jobs_by_shot(app, run["id"]).values()) == {1}
 
 
@@ -443,7 +458,7 @@ def test_media_refuses_path_traversal(client: TestClient, settings: Settings, pa
 def test_raise_budget_confirm_must_be_a_real_boolean(client: TestClient) -> None:
     run = make_run(client)
     approve_run(client, run["id"])
-    wait_for_status(client, run["id"], "DRAFTS_READY")
+    wait_for_drafts(client, run["id"])
 
     for confirm in ["true", 1, "yes"]:
         response = client.post(
@@ -526,6 +541,8 @@ def test_pause_offers_cover_next_and_cover_rest(client: TestClient) -> None:
     run = make_run(client)
     client.patch(f"/api/runs/{run['id']}/plan", json={"budget": 300})
     approve_run(client, run["id"])
+    wait_for_status(client, run["id"], "ANCHOR_READY")
+    client.post(f"/api/runs/{run['id']}/anchor/accept")
     paused = wait_for_status(client, run["id"], "PAUSED_BUDGET")
 
     pause = paused["pause"]
@@ -540,7 +557,7 @@ def test_pause_offers_cover_next_and_cover_rest(client: TestClient) -> None:
         json={"budget": pause["cover_rest_budget"], "confirm": True},
     )
     assert raised.status_code == 200
-    drafts = wait_for_status(client, run["id"], "DRAFTS_READY")
+    drafts = wait_for_drafts(client, run["id"])
     for shot in drafts["shots"]:
         client.post(f"/api/runs/{run['id']}/shots/{shot['id']}/approve")
     client.post(f"/api/runs/{run['id']}/finalize")
@@ -554,7 +571,7 @@ def test_forecast_and_shots_carry_finalize_cost_and_per_shot_spend(client: TestC
     assert [shot["spent"] for shot in run["shots"]] == [0, 0, 0]
 
     approve_run(client, run["id"])
-    drafts = wait_for_status(client, run["id"], "DRAFTS_READY")
+    drafts = wait_for_drafts(client, run["id"])
     for shot in drafts["shots"]:
         client.post(f"/api/runs/{run['id']}/shots/{shot['id']}/approve")
     client.post(f"/api/runs/{run['id']}/finalize")
@@ -573,9 +590,9 @@ def test_shot_spent_formula_spells_each_charge(client: TestClient) -> None:
     assert [shot["spent_formula"] for shot in run["shots"]] == ["0", "0", "0"]
 
     approve_run(client, run["id"])
-    drafts = wait_for_status(client, run["id"], "DRAFTS_READY")
+    drafts = wait_for_drafts(client, run["id"])
     client.post(f"/api/runs/{run['id']}/shots/{drafts['shots'][1]['id']}/reject")
-    drafts = wait_for_status(client, run["id"], "DRAFTS_READY")
+    drafts = wait_for_drafts(client, run["id"])
     for shot in drafts["shots"]:
         client.post(f"/api/runs/{run['id']}/shots/{shot['id']}/approve")
     client.post(f"/api/runs/{run['id']}/finalize")
@@ -621,7 +638,7 @@ def test_budget_above_ten_million_is_422_not_500(client: TestClient) -> None:
 
     plan = client.patch(f"/api/runs/{run['id']}/plan", json={"budget": 10_000_001})
     approve_run(client, run["id"])
-    wait_for_status(client, run["id"], "DRAFTS_READY")
+    wait_for_drafts(client, run["id"])
     raised = client.post(
         f"/api/runs/{run['id']}/budget", json={"budget": 10**30, "confirm": True}
     )

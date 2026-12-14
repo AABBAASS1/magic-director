@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Literal, Protocol
 from uuid import uuid4
 
-from sqlalchemy import ColumnElement, CursorResult, Update, exists, or_, update
+from sqlalchemy import ColumnElement, CursorResult, Update, update
 from sqlmodel import Session, col, select
 
 from app.anchor.prompt import anchor_prompt
@@ -67,6 +67,7 @@ _STILL_RENDERING = (ShotStatus.PENDING, ShotStatus.DRAFTING, ShotStatus.REJECTED
 # States in which the budget can be raised mid-run (PLANNED uses update_plan_settings).
 _IN_PROGRESS = (
     RunStatus.DRAFTING,
+    RunStatus.ANCHOR_READY,
     RunStatus.DRAFTS_READY,
     RunStatus.FINALIZING,
     RunStatus.PAUSED_BUDGET,
@@ -167,7 +168,7 @@ class RunView:
     shots: list[ShotView]
     forecast: Forecast | None
     tally: Tally | None
-    # True only in the short window after the anchor is made and before any draft starts.
+    # True only while the run waits at the anchor checkpoint and the one regenerate is unused.
     anchor_can_regenerate: bool = False
 
 
@@ -244,14 +245,10 @@ class RunService:
 
     def _anchor_can_regenerate(self, run: Run) -> bool:
         return (
-            run.status == RunStatus.DRAFTING
+            run.status == RunStatus.ANCHOR_READY
             and run.anchor_source == "generated"
             and run.anchor_path is not None
             and not run.anchor_regenerated
-            and all(
-                shot.status == ShotStatus.PENDING and shot.draft_attempts == 0
-                for shot in self._shots(run.id)
-            )
         )
 
     def _video_path(self, job_id: str | None) -> str | None:
@@ -626,17 +623,22 @@ class RunService:
         gets its FINAL at the run's resolution, which is reused if approved. One shot
         failing never stops the others; only a budget pause stops the loop.
         Does nothing unless the run is DRAFTING (e.g. a duplicate background call).
+
+        A run with no anchor yet (just approved, or its anchor was regenerated) renders
+        only the anchor and then stops in ANCHOR_READY: the user must accept it before any
+        draft is bought. A budget pause there resumes into this same step, never past it.
         """
         run = self._get_run(run_id)
         if run.status != RunStatus.DRAFTING:
             return
+        if run.anchor_path is None:
+            if self._ensure_anchor(run):
+                self._transition(run.id, RunStatus.DRAFTING, status=RunStatus.ANCHOR_READY)
+                self.session.refresh(run)
+            return
         for shot in self._shots(run.id):
             if shot.status not in _NEEDS_REVIEW_RENDER:
                 continue
-            # The anchor comes first, and again here if a regenerate cleared it between
-            # shots. False: the run paused or failed, so nothing more is rendered.
-            if not self._ensure_anchor(run):
-                return
             previous_status = shot.status
             # Committed before submitting so a concurrent call skips this shot.
             shot.status = ShotStatus.DRAFTING
@@ -841,27 +843,23 @@ class RunService:
         return finished[-1] if len(finished) >= expected else None
 
     def regenerate_anchor(self, run_id: str) -> Transition:
-        """Make a new anchor, once, and only before any draft starts. Priced through the gate.
+        """Make a new anchor, once, and only at the checkpoint (ANCHOR_READY).
 
-        This only clears the anchor and spends the one regenerate (one conditional UPDATE);
-        the caller schedules render_drafts, which pays for the new image through the gate
-        like any job, and pauses if it does not fit the budget.
+        This only clears the anchor, spends the one regenerate and puts the run back to
+        DRAFTING with no anchor (one conditional UPDATE); the caller schedules render_drafts,
+        which pays for the new image through the gate like any job and stops in
+        ANCHOR_READY again. A budget pause there resumes to this same step.
         """
         run = self._get_run(run_id)
         self.session.refresh(run)
-        draft_started = exists().where(
-            col(ShotRow.run_id) == run.id,
-            or_(col(ShotRow.status) != ShotStatus.PENDING, col(ShotRow.draft_attempts) > 0),
-        )
         statement = (
             update(Run)
             .where(col(Run.id) == run.id)
-            .where(col(Run.status) == RunStatus.DRAFTING)
+            .where(col(Run.status) == RunStatus.ANCHOR_READY)
             .where(col(Run.anchor_source) == "generated")
             .where(col(Run.anchor_path).is_not(None))
             .where(col(Run.anchor_regenerated).is_(False))
-            .where(~draft_started)
-            .values(anchor_path=None, anchor_regenerated=True)
+            .values(anchor_path=None, anchor_regenerated=True, status=RunStatus.DRAFTING)
         )
         if self._execute(statement) != 1:
             self.session.rollback()
@@ -871,6 +869,32 @@ class RunService:
         self.session.refresh(run)
         return Transition(run, True)
 
+    def accept_anchor(self, run_id: str) -> Transition:
+        """ANCHOR_READY -> DRAFTING: the user is happy with the anchor, so drafts may start.
+
+        Idempotent like approve: once the run is past the checkpoint a repeat changes
+        nothing. Before the anchor exists (or while it is being remade) it is refused.
+        """
+        run = self._get_run(run_id)
+        self.session.refresh(run)
+        past_checkpoint = (
+            RunStatus.DRAFTS_READY, RunStatus.FINALIZING, RunStatus.FINAL_READY,
+        )
+        if run.status in past_checkpoint or (
+            run.status == RunStatus.DRAFTING and run.anchor_path is not None
+        ):
+            return Transition(run, False)
+        if run.status != RunStatus.ANCHOR_READY:
+            raise InvalidState(
+                f"The anchor image can only be accepted once it is made; the run is "
+                f"{run.status.value}"
+            )
+        changed = self._transition(run_id, RunStatus.ANCHOR_READY, status=RunStatus.DRAFTING)
+        self.session.refresh(run)
+        if not changed and run.status == RunStatus.ANCHOR_READY:
+            raise InvalidState("The run changed while the anchor was accepted; reload and try again.")
+        return Transition(run, changed)
+
     @staticmethod
     def _why_no_regenerate(run: Run) -> str:
         if run.anchor_source == "uploaded":
@@ -879,7 +903,7 @@ class RunService:
             return "The anchor image can be regenerated once, and that was already used."
         if run.status == RunStatus.DRAFTING and run.anchor_path is None:
             return "The anchor image has not been made yet."
-        return "The anchor image can only be regenerated before the drafts start."
+        return "The anchor image can only be regenerated while it waits for your OK."
 
     def raise_budget(self, run_id: str, new_budget: int, confirm: bool) -> Transition:
         """Raise the budget mid-run (confirmed and logged, spec F6); resume a paused run.

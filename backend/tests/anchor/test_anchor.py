@@ -101,7 +101,13 @@ def test_anchor_rendered_once_before_drafts_through_gate(
     assert run.anchor_path is not None
     assert Path(run.anchor_path).read_bytes().startswith(b"\x89PNG")
     assert Path(run.anchor_path).parent == service.settings.media_dir / run.id
+    # The pass stops here: the user looks at the anchor before any draft is bought.
+    assert run.status == RunStatus.ANCHOR_READY
+    assert [s.kind for s in provider.submitted_specs] == [JobKind.ANCHOR]
+    assert tally(session, run, service.gate).spent == 5
     # Counted like any other job: it is in spent, and so in the tally.
+    service.accept_anchor(run.id)
+    service.render_drafts(run.id)
     assert tally(session, run, service.gate).spent == 5 + 192 + 288 + 288
 
 
@@ -110,6 +116,8 @@ def test_every_shot_uses_anchor_image(
 ) -> None:
     run = service.create_run(IDEA, None)
     approve_as_shown(service, run.id)
+    service.render_drafts(run.id)
+    service.accept_anchor(run.id)
     service.render_drafts(run.id)
     for shot in session.exec(select(ShotRow).where(ShotRow.run_id == run.id)).all():
         service.approve_shot(run.id, shot.id)
@@ -129,6 +137,8 @@ def test_actual_baseline_includes_the_anchor_so_the_subtraction_still_checks(
 ) -> None:
     run = service.create_run(IDEA, None)
     approve_as_shown(service, run.id)
+    service.render_drafts(run.id)
+    service.accept_anchor(run.id)
     service.render_drafts(run.id)
     for shot in session.exec(select(ShotRow).where(ShotRow.run_id == run.id)).all():
         service.approve_shot(run.id, shot.id)
@@ -191,11 +201,13 @@ def test_a_succeeded_anchor_job_is_adopted_not_bought_again(
     session.refresh(run)
     saved = run.anchor_path
     run.anchor_path = None  # the crash lost this write
+    run.status = RunStatus.DRAFTING  # and the move to ANCHOR_READY
     session.commit()
 
     service.render_drafts(run.id)
 
     session.refresh(run)
+    assert run.status == RunStatus.ANCHOR_READY
     assert run.anchor_path == saved
     assert len(anchor_jobs(session, run)) == 1
 
@@ -272,36 +284,95 @@ def test_settings_and_brief_edits_keep_the_uploaded_anchor_out_of_the_price(
     assert Forecast.model_validate_json(run.forecast_json or "").total == 1872
 
 
-# ---- regenerate -----------------------------------------------------------------------
+# ---- the anchor checkpoint ------------------------------------------------------------
+
+
+def to_anchor_ready(service: RunService, run: Run) -> None:
+    approve_as_shown(service, run.id)
+    service.render_drafts(run.id)
+    service.session.refresh(run)
+    assert run.status == RunStatus.ANCHOR_READY
+
+
+def test_approve_renders_only_the_anchor_then_waits_for_the_user(
+    service: RunService, session: Session, provider: FakeVideoProvider
+) -> None:
+    run = service.create_run(IDEA, None)
+    to_anchor_ready(service, run)
+
+    assert [s.kind for s in provider.submitted_specs] == [JobKind.ANCHOR]
+    assert all(shot.status == ShotStatus.PENDING
+               for shot in session.exec(select(ShotRow).where(ShotRow.run_id == run.id)))
+    service.render_drafts(run.id)  # a stray pass must not start drafts either
+    assert len(provider.submitted_specs) == 1
+    assert service.run_view(run).anchor_can_regenerate is True
+
+
+def test_accept_moves_to_drafting_once_and_the_drafts_pass_then_runs(
+    service: RunService, provider: FakeVideoProvider
+) -> None:
+    run = service.create_run(IDEA, None)
+    to_anchor_ready(service, run)
+
+    first = service.accept_anchor(run.id)
+    again = service.accept_anchor(run.id)  # a double click
+
+    assert (first.changed, first.run.status) == (True, RunStatus.DRAFTING)
+    assert again.changed is False
+    service.render_drafts(run.id)
+    service.session.refresh(run)
+    assert run.status == RunStatus.DRAFTS_READY
+    assert service.accept_anchor(run.id).changed is False  # still a no-op later
+    assert service.run_view(run).anchor_can_regenerate is False
+
+
+def test_accept_is_refused_when_there_is_no_anchor_to_accept(service: RunService) -> None:
+    run = service.create_run(IDEA, None)
+    with pytest.raises(InvalidState):  # PLANNED
+        service.accept_anchor(run.id)
+    approve_as_shown(service, run.id)
+    with pytest.raises(InvalidState):  # DRAFTING, anchor not made yet
+        service.accept_anchor(run.id)
 
 
 def test_regenerate_is_priced_through_the_gate_and_allowed_once(
     service: RunService, session: Session
 ) -> None:
     run = service.create_run(IDEA, None)
-    approve_as_shown(service, run.id)
-    service.render_anchor(run.id)  # the window: anchor made, no draft started yet
+    to_anchor_ready(service, run)
     first = (anchor_jobs(session, run)[0]).video_path
 
     result = service.regenerate_anchor(run.id)
     assert result.changed
-    service.render_drafts(run.id)
+    assert service.run_view(run).anchor_can_regenerate is False
+    service.render_drafts(run.id)  # re-renders the anchor and stops again
 
+    session.refresh(run)
+    assert run.status == RunStatus.ANCHOR_READY
     jobs = anchor_jobs(session, run)
     assert [job.state for job in jobs] == [JobState.SUCCEEDED, JobState.SUCCEEDED]
-    assert service.gate.ledger_for(session, run).spent == 10 + 192 + 288 + 288
-    session.refresh(run)
+    assert service.gate.ledger_for(session, run).spent == 10
     assert run.anchor_path == jobs[1].video_path != first
+    assert service.run_view(run).anchor_can_regenerate is False  # the one regenerate is used
 
     with pytest.raises(InvalidState):
         service.regenerate_anchor(run.id)
 
-
-def test_regenerate_is_refused_after_drafts_started(service: RunService, session: Session) -> None:
-    run = service.create_run(IDEA, None)
-    approve_as_shown(service, run.id)
+    service.accept_anchor(run.id)
     service.render_drafts(run.id)
-    with pytest.raises(InvalidState):
+    assert service.gate.ledger_for(session, run).spent == 10 + 192 + 288 + 288
+
+
+def test_regenerate_is_refused_outside_anchor_ready(service: RunService, session: Session) -> None:
+    run = service.create_run(IDEA, None)
+    with pytest.raises(InvalidState):  # PLANNED
+        service.regenerate_anchor(run.id)
+    to_anchor_ready(service, run)
+    service.accept_anchor(run.id)
+    with pytest.raises(InvalidState):  # accepted
+        service.regenerate_anchor(run.id)
+    service.render_drafts(run.id)
+    with pytest.raises(InvalidState):  # drafts done
         service.regenerate_anchor(run.id)
     assert len(anchor_jobs(session, run)) == 1
 
@@ -313,13 +384,23 @@ def test_regenerate_is_refused_for_an_uploaded_anchor(service: RunService) -> No
         service.regenerate_anchor(run.id)
 
 
-def test_regenerate_that_does_not_fit_the_budget_pauses_and_spends_nothing_more(
-    service: RunService, session: Session
+def test_an_uploaded_anchor_skips_the_checkpoint(
+    service: RunService, provider: FakeVideoProvider
+) -> None:
+    run = service.use_uploaded_anchor(service.create_run(IDEA, None).id, PNG)
+    approve_as_shown(service, run.id)
+    service.render_drafts(run.id)
+    service.session.refresh(run)
+    assert run.status == RunStatus.DRAFTS_READY
+    assert service.run_view(run).anchor_can_regenerate is False
+
+
+def test_regenerate_that_does_not_fit_the_budget_pauses_and_resumes_at_the_anchor_step(
+    service: RunService, session: Session, provider: FakeVideoProvider
 ) -> None:
     run = service.create_run(IDEA, None)
     service.update_plan_settings(run.id, budget=7, final_resolution=None)
-    approve_as_shown(service, run.id)
-    service.render_anchor(run.id)
+    to_anchor_ready(service, run)
     service.regenerate_anchor(run.id)
 
     service.render_drafts(run.id)
@@ -330,6 +411,42 @@ def test_regenerate_that_does_not_fit_the_budget_pauses_and_spends_nothing_more(
     assert len(anchor_jobs(session, run)) == 1
     assert all(shot.status == ShotStatus.PENDING
                for shot in session.exec(select(ShotRow).where(ShotRow.run_id == run.id)))
+
+    # Resume: back to the anchor step, never on to drafts the user has not accepted.
+    resumed = service.raise_budget(run.id, 2500, confirm=True)
+    assert resumed.changed
+    service.render_drafts(run.id)
+    session.refresh(run)
+    assert run.status == RunStatus.ANCHOR_READY
+    assert [s.kind for s in provider.submitted_specs] == [JobKind.ANCHOR, JobKind.ANCHOR]
+    assert run.anchor_regenerated is True
+
+
+def test_a_first_anchor_that_does_not_fit_resumes_at_the_anchor_step(
+    service: RunService, provider: FakeVideoProvider
+) -> None:
+    run = service.create_run(IDEA, None)
+    service.update_plan_settings(run.id, budget=3, final_resolution=None)
+    approve_as_shown(service, run.id)
+    service.render_drafts(run.id)
+    service.session.refresh(run)
+    assert run.status == RunStatus.PAUSED_BUDGET
+
+    service.raise_budget(run.id, 2500, confirm=True)
+    service.render_drafts(run.id)
+
+    service.session.refresh(run)
+    assert run.status == RunStatus.ANCHOR_READY
+    assert [s.kind for s in provider.submitted_specs] == [JobKind.ANCHOR]
+
+
+def test_the_budget_can_be_raised_while_the_anchor_waits(service: RunService) -> None:
+    run = service.create_run(IDEA, None)
+    to_anchor_ready(service, run)
+    result = service.raise_budget(run.id, run.budget + 100, confirm=True)
+    assert result.changed is False
+    service.session.refresh(run)
+    assert run.status == RunStatus.ANCHOR_READY
 
 
 # ---- restart --------------------------------------------------------------------------
@@ -352,6 +469,35 @@ def test_a_restart_with_an_anchor_of_unknown_outcome_fails_the_run_and_holds_cre
     assert run.status == RunStatus.FAILED
     assert run.pause_reason is not None and "anchor" in run.pause_reason.lower()
     assert service.gate.ledger_for(session, run).reserved_total == 5
+
+
+def test_a_restart_leaves_a_run_waiting_at_the_anchor_where_it_is(
+    service: RunService, session: Session, provider: FakeVideoProvider
+) -> None:
+    run = service.create_run(IDEA, None)
+    to_anchor_ready(service, run)
+
+    pending = service.recover_after_restart()
+
+    session.refresh(run)
+    assert pending == []
+    assert run.status == RunStatus.ANCHOR_READY
+    assert len(provider.submitted_specs) == 1
+
+
+def test_a_restart_before_the_anchor_was_made_makes_it_and_still_stops_for_the_user(
+    service: RunService, session: Session, provider: FakeVideoProvider
+) -> None:
+    run = service.create_run(IDEA, None)
+    approve_as_shown(service, run.id)  # DRAFTING, anchor not made yet, nothing held
+
+    pending = service.recover_after_restart()
+    assert [(p.run_id, p.kind) for p in pending] == [(run.id, "drafts")]
+    service.render_drafts(run.id)
+
+    session.refresh(run)
+    assert run.status == RunStatus.ANCHOR_READY
+    assert [s.kind for s in provider.submitted_specs] == [JobKind.ANCHOR]
 
 
 # ---- databases made before the anchor existed -----------------------------------------
