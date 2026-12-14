@@ -233,3 +233,18 @@ def test_flag_proposes_fix_without_spending(client: TestClient, app: FastAPI) ->
     assert done["tally"]["spent"] == 773 + proposal["quote"]
     assert done["shots"][1]["prompt"] == proposal["new_prompt"]
     assert [(h["source"], h["status"]) for h in done["shots"][1]["history"]] == [("check", "applied")]
+
+
+def test_plain_regenerate_retires_the_open_proposal(client: TestClient, app: FastAPI) -> None:
+    """A rewrite was written against the old draft; after a plain Regenerate it no longer
+    applies, so it is cancelled and can't be confirmed later."""
+    run = drafts_run(client)
+    change = feedback(client, run, 2).json()
+    shot_id = run["shots"][2]["id"]
+
+    assert client.post(f"/api/runs/{run['id']}/shots/{shot_id}/reject").status_code < 300
+    after = wait_for_drafts(client, run["id"])
+
+    assert after["shots"][2]["proposal"] is None
+    assert [h["status"] for h in after["shots"][2]["history"]] == ["cancelled"]
+    assert confirm(client, after, 2, change["id"], change["quote"]).status_code == 409

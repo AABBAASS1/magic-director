@@ -780,7 +780,18 @@ class RunService:
             .where(col(ShotRow.status).in_((ShotStatus.DRAFT_READY, ShotStatus.FAILED)))
             .values(status=ShotStatus.REJECTED, check_json=None)  # old verdict goes too
         )
-        return self._execute(run_back_to_drafting) == 1 and self._execute(shot_rejected) == 1
+        if self._execute(run_back_to_drafting) != 1 or self._execute(shot_rejected) != 1:
+            return False
+        # Any open proposal was written against the draft being thrown away: retire it, so
+        # it can't be confirmed onto the next draft. (A confirm marks its own change applied
+        # before calling this, so only stale ones are left open here.)
+        self._execute(
+            update(PromptChange)
+            .where(col(PromptChange.shot_id) == shot.id)
+            .where(col(PromptChange.status) == "proposed")
+            .values(status="cancelled")
+        )
+        return True
 
     # ---- Per-shot feedback (spec F15) ----------------------------------------------
 
@@ -921,7 +932,12 @@ class RunService:
         current = self.reroll_quote(run, shot)
         if quote != current:
             # Show the user the price as it is now; they confirm again with that number.
-            change.quote = current
+            self._execute(  # only while still open: never rewrite a decided change
+                update(PromptChange)
+                .where(col(PromptChange.id) == change.id)
+                .where(col(PromptChange.status) == "proposed")
+                .values(quote=current)
+            )
             self.session.commit()
             raise InvalidState(
                 f"The re-roll price is now {current:,} credits, not {quote:,}. "
