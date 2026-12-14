@@ -49,6 +49,7 @@
 }
 
 .rail-message__title {
+  font-family: var(--font-display);
   font-size: var(--text-title3);
   font-weight: 700;
   letter-spacing: -0.015em;
@@ -101,12 +102,13 @@
   padding: 0 var(--space-24);
 }
 
-/* Large title: 34px, bold, tight tracking. */
+/* Screen title: Funnel Display, light and large, so each screen opens with one calm line. */
 .screen__title {
-  font-size: var(--text-large-title);
-  font-weight: 700;
-  letter-spacing: -0.022em;
-  line-height: 1.12;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 1.5rem + 1.6vw, 2.75rem);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 1.08;
 }
 
 .screen__lead {
@@ -118,6 +120,7 @@
 
 /* A section title inside a card (title 2: 22px semibold). */
 .card__title {
+  font-family: var(--font-display);
   font-size: var(--text-title2);
   font-weight: 650;
   letter-spacing: -0.01em;
@@ -159,4 +162,12 @@
 
 .lost-contact__retry:hover {
   background: var(--color-blue-tint-strong);
+}
+
+/* No rail (the front door): one centred column, the full height of the window. */
+.workspace--solo {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "main";
+  padding-top: var(--space-8);
+  padding-bottom: 0;
 }

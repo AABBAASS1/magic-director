@@ -115,11 +115,18 @@ describe("Shell and IdeaLayout", () => {
     expect(chip.closest(".topbar__demo")).not.toBeNull();
   });
 
-  it("puts the task before the empty tally, so narrow screens lead with Plan it", () => {
+  it("keeps the front door to one task: no tally rail until a run exists", () => {
     renderIdeaPage();
-    const main = screen.getByRole("main");
-    const rail = screen.getByRole("complementary", { name: "Credits tally" });
-    expect(main.compareDocumentPosition(rail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("main")).toHaveClass("workspace__main");
+    expect(screen.queryByRole("complementary", { name: "Credits tally" })).not.toBeInTheDocument();
+  });
+
+  it("paints the moving mist behind every screen, hidden from assistive tech", () => {
+    renderIdeaPage();
+    const ambient = document.querySelector(".ambient");
+    expect(ambient).toHaveAttribute("aria-hidden", "true");
+    // Nothing is being made on the front door, so the work light stays off.
+    expect(ambient).not.toHaveClass("ambient--working");
   });
 
   it("offers a skip link to the work area", () => {
@@ -127,16 +134,6 @@ describe("Shell and IdeaLayout", () => {
     const skip = screen.getByRole("link", { name: "Skip to work area" });
     expect(skip).toHaveAttribute("href", "#work");
     expect(document.getElementById("work")).toBe(screen.getByRole("main"));
-  });
-
-  it("draws the default budget as an empty meter before any run exists", async () => {
-    renderIdeaPage();
-    expect(
-      await screen.findByRole("img", {
-        name: "Budget meter: 0 spent, 0 reserved, 0 forecast still to spend, " +
-          "2,500 headroom after forecast, cap 2,500",
-      }),
-    ).toBeInTheDocument();
   });
 
   it("the step nav shows progress: done steps checked, the run's step now, later ones dimmed", async () => {

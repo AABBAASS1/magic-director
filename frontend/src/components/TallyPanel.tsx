@@ -31,7 +31,13 @@ export function TallyPanel({ tally, budget, monthlyCredits }: TallyPanelProps) {
   const showMonthlyShare = monthlyCredits !== undefined && monthlyCredits > 0;
   // The meter's legend shows headroom only while a forecast is still to come and fits.
   const ring = ringFigure(tally);
-  const verdict = ringVerdict({ value: ring.value, budget, closed: tally.closed });
+  const verdict = ringVerdict({
+    value: ring.value,
+    budget,
+    closed: tally.closed,
+    forecast: tally.predicted,
+  });
+  const warn = verdict === "Over budget" || verdict === "Needs more budget";
   const headroomShown = !tally.closed && meterSegments(tally, budget).overCap === 0;
 
   return (
@@ -43,12 +49,12 @@ export function TallyPanel({ tally, budget, monthlyCredits }: TallyPanelProps) {
       {/* The forecast against the budget as a ring until credits are spent, then the
           spend; the figures below repeat it in words. */}
       <div className="tally__gauge">
-        <ForecastRing forecast={ring.value} budget={budget} label={ring.label} />
+        <ForecastRing forecast={ring.value} budget={budget} label={ring.label} warn={warn} />
         <div className="tally__gauge-text" aria-hidden="true">
           <span className="tally__gauge-figure num">{formatCredits(budget)}</span>
           <span className="tally__gauge-of">budget</span>
           <span
-            className={`pill ${verdict === "Over budget" ? "pill--red" : verdict === "Finished" ? "pill--green" : "pill--blue"}`}
+            className={`pill ${warn ? "pill--red" : verdict === "Finished" ? "pill--green" : "pill--neutral"}`}
           >
             {verdict}
           </span>
@@ -278,7 +284,7 @@ export function BudgetMeter({
               />
             )}
             {segments.overCap > 0 ? (
-              <LegendItem kind="over" label="Over cap" credits={segments.overCap} />
+              <LegendItem kind="over" label="Forecast over cap" credits={segments.overCap} />
             ) : closed ? (
               <LegendItem kind="headroom" label="Left in budget" credits={segments.headroom} />
             ) : (

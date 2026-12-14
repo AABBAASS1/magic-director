@@ -2,28 +2,35 @@
   min-height: 100vh;
 }
 
-/* ---- top bar: frosted glass, content scrolls under it ---- */
+/* ---- top bar: no bar at all, just glass pills floating on the mist ---- */
 
 .topbar {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: var(--color-glass);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  backdrop-filter: saturate(180%) blur(20px);
-  /* A hairline of light where the material ends, not a hard rule. */
-  box-shadow: 0 0.5px 0 rgba(0, 0, 0, 0.1);
+  /* The mist thickens toward the top, so content scrolling under the pills fades out. */
+  background: linear-gradient(180deg, rgba(222, 227, 235, 0.92) 30%, rgba(222, 227, 235, 0));
 }
 
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .topbar {
-    background: rgba(250, 250, 252, 0.97);
-  }
+/* The glass every floating control in the bar is made of. */
+.topbar__name,
+.steps__list,
+.topbar__demo {
+  background: var(--color-glass);
+  -webkit-backdrop-filter: var(--blur-glass);
+  backdrop-filter: var(--blur-glass);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 4px 16px rgba(30, 40, 60, 0.08);
 }
 
 @media (prefers-reduced-transparency: reduce) {
   .topbar {
-    background: #fafafc;
+    background: #e4e8ef;
+  }
+
+  .topbar__name,
+  .steps__list,
+  .topbar__demo {
+    background: #ffffff;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -32,8 +39,6 @@
 @media (prefers-contrast: more) {
   .topbar {
     background: #ffffff;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
     box-shadow: 0 1px 0 var(--color-ink);
   }
 }
@@ -53,9 +58,13 @@
   align-items: center;
   gap: 10px;
   flex: none;
+  min-height: 44px;
+  padding: 0 var(--space-16) 0 9px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-display);
   font-size: var(--text-callout);
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--color-ink);
   text-decoration: none;
 }
@@ -65,19 +74,23 @@
 }
 
 /* The mark: a lit rounded tile in the primary blue. */
+/* The mark: a small sphere of the same mist, lit from the top left. */
 .topbar__mark {
   width: 26px;
   height: 26px;
-  border-radius: 8px;
+  border-radius: 50%;
   background:
-    radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.55), transparent 55%),
-    linear-gradient(135deg, #3d9bff, #0058d6);
-  box-shadow: 0 2px 6px rgba(0, 122, 255, 0.3);
+    radial-gradient(circle at 32% 28%, #ffffff 0, rgba(255, 255, 255, 0) 45%),
+    conic-gradient(from 200deg, #9db8ea, #c9bde6, #b6d3da, #e6d6c8, #9db8ea);
+  box-shadow: 0 2px 6px rgba(60, 80, 130, 0.25);
 }
 
 .topbar__demo {
   flex: none;
   margin-left: auto;
+  min-height: 32px;
+  padding: 0 var(--space-12);
+  color: var(--color-ink);
 }
 
 .topbar__demo-short {
@@ -98,15 +111,15 @@
   margin: 0;
   padding: 3px;
   list-style: none;
+  padding: 4px;
   border-radius: var(--radius-pill);
-  background: rgba(118, 118, 128, 0.12);
 }
 
 .steps__item {
   position: relative;
   display: flex;
   align-items: center;
-  min-height: 34px;
+  min-height: 36px;
   padding: 0 var(--space-16);
   border-radius: var(--radius-pill);
   font-size: var(--text-footnote);
@@ -129,10 +142,24 @@ a.steps__item:active {
   transform: scale(0.97);
 }
 
+/* The step on screen is the solid ink pill; its marks switch to light versions. */
 .steps__item[aria-current="page"],
 a.steps__item[aria-current="page"]:hover {
-  background: var(--color-card-solid);
-  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04), 0 3px 8px rgba(0, 0, 0, 0.12);
+  color: #ffffff;
+  background: var(--fill-primary);
+  box-shadow: var(--shadow-primary);
+}
+
+.steps__item[aria-current="page"] .steps__check {
+  stroke: #8be3a4;
+}
+
+.steps__item[aria-current="page"] .steps__dot {
+  background: #ffffff;
+}
+
+.steps__item[aria-current="page"].steps__item--working .steps__dot::after {
+  border-color: #ffffff;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -233,7 +260,7 @@ a.steps__item[aria-current="page"]:hover {
 }
 
 .steps__item--current {
-  color: var(--color-link);
+  color: var(--color-ink);
 }
 
 .steps__dot {
@@ -242,7 +269,7 @@ a.steps__item[aria-current="page"]:hover {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--color-full-quality);
+  background: var(--color-ink);
 }
 
 /* While the backend works on this step, a ring breathes out of its dot. */
@@ -251,7 +278,7 @@ a.steps__item[aria-current="page"]:hover {
   position: absolute;
   inset: -2px;
   border-radius: 50%;
-  border: 1.5px solid var(--color-full-quality);
+  border: 1.5px solid var(--color-ink);
   animation: steps-pulse 1.6s var(--ease-settle) infinite;
 }
 
@@ -277,6 +304,12 @@ a.steps__item[aria-current="page"]:hover {
 .steps__item--upcoming {
   color: var(--color-ink-faint);
   font-weight: 500;
+}
+
+/* Before a run exists the later steps are names, not doors: visibly out of reach. */
+.steps__item--unavailable {
+  opacity: 0.55;
+  cursor: default;
 }
 
 /* Narrow: the checks must not push Export off the track. */

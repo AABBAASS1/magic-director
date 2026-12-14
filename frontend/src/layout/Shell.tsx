@@ -4,6 +4,7 @@ import { getHealth } from "../api/client";
 import type { Health, RunStatus } from "../api/types";
 import { type StepState, stepStates } from "../lib/stage";
 import { STEPS, type StepSlug } from "../steps";
+import { Ambient } from "./Ambient";
 import "./Shell.css";
 
 /**
@@ -32,6 +33,7 @@ export function Shell() {
 
   return (
     <div className="shell">
+      <Ambient working={Boolean(runStage?.working)} />
       <a href="#work" className="skip-link">
         Skip to work area
       </a>

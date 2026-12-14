@@ -29,18 +29,28 @@ export function ringFigure(tally: { predicted: number; spent: number; closed: bo
   return { value: tally.predicted, label: "forecast" };
 }
 
-/** The pill beside the ring. */
+export type RingVerdict = "Finished" | "Over budget" | "Needs more budget" | "Within budget";
+
+/**
+ * The pill beside the ring. The ring may show what was spent, which can fit while the
+ * plan's full forecast does not (a run paused at the cap): that is "Needs more budget",
+ * never "Within budget".
+ */
 export function ringVerdict({
   value,
   budget,
   closed,
+  forecast = value,
 }: {
   value: number;
   budget: number;
   closed: boolean;
-}): "Finished" | "Over budget" | "Within budget" {
+  /** The run's whole predicted cost; defaults to the ring's own figure. */
+  forecast?: number;
+}): RingVerdict {
   if (closed) return "Finished";
-  return value > budget ? "Over budget" : "Within budget";
+  if (value > budget) return "Over budget";
+  return forecast > budget ? "Needs more budget" : "Within budget";
 }
 
 export function ringDescription(value: number, budget: number, label: RingLabel = "forecast"): string {

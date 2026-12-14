@@ -187,10 +187,10 @@ describe("TallyPanel", () => {
         "cap 1,500, 372 over the cap",
     );
     // The legend is visual only (aria-hidden); the accessible name above carries the same.
-    const legend = screen.getByText(/Over cap/).closest("ul");
+    const legend = screen.getByText(/Forecast over cap/).closest("ul");
     expect(legend).toHaveTextContent("Spent 768");
     expect(legend).toHaveTextContent("Forecast under cap 732");
-    expect(legend).toHaveTextContent("Over cap 372");
+    expect(legend).toHaveTextContent("Forecast over cap 372");
     expect(legend).not.toHaveTextContent("1,104");
   });
 

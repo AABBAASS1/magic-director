@@ -57,18 +57,18 @@ describe("IdeaScreen", () => {
     vi.clearAllMocks();
   });
 
-  it("says what you can make and shows the four steps of how", () => {
+  it("opens with the problem it solves and what you can make, with no second step list", () => {
     renderIdea();
     expect(
-      screen.getByText("Make a vertical (9:16) Short or UGC ad from one idea."),
+      screen.getByRole("heading", { level: 1, name: "Stop paying for bad generations." }),
     ).toBeInTheDocument();
-    const how = screen.getByRole("list", { name: "How it works" });
-    expect(within(how).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      "1Describe your idea",
-      "2Check the plan and cost",
-      "3Review cheap drafts",
-      "4Get the final video",
-    ]);
+    expect(
+      screen.getByText(
+        "Make 9:16 Shorts and UGC ads from one idea. See the cost first, check cheap drafts, then make the real video.",
+      ),
+    ).toBeInTheDocument();
+    // The top bar's step pills are the one map of the steps.
+    expect(screen.queryByRole("list", { name: "How it works" })).not.toBeInTheDocument();
   });
 
   it("lists recent runs with status and spend, linked to the right step", async () => {
@@ -148,13 +148,19 @@ describe("IdeaScreen", () => {
     expect(screen.getByRole("button", { name: "Plan it" })).toBeEnabled();
   });
 
-  it("announces the Ctrl+Enter shortcut on the box instead of a line of hint text", () => {
+  it("plans on Enter and adds a line on Shift+Enter, like a message box", async () => {
+    const user = userEvent.setup();
+    createRunMock.mockResolvedValue(makeRun({ id: "run-1", status: "PLANNED" }));
     renderIdea();
-    expect(screen.getByLabelText("What do you want to make?")).toHaveAttribute(
-      "aria-keyshortcuts",
-      "Control+Enter Meta+Enter",
-    );
-    expect(screen.queryByText(/Ctrl\+Enter/)).not.toBeInTheDocument();
+    const idea = screen.getByLabelText("What do you want to make?");
+    expect(idea).toHaveAttribute("aria-keyshortcuts", "Enter");
+
+    await user.type(idea, "a cold-brew ad{Shift>}{Enter}{/Shift}handheld");
+    expect((idea as HTMLTextAreaElement).value).toBe("a cold-brew ad\nhandheld");
+    expect(createRunMock).not.toHaveBeenCalled();
+
+    await user.keyboard("{Enter}");
+    expect(createRunMock).toHaveBeenCalledWith("a cold-brew ad\nhandheld");
   });
 
   it("puts Plan it right under the box, before the examples", () => {

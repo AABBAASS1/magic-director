@@ -1,0 +1,119 @@
+/*
+ * Ambient mist: radial lights (no filter blur, so it stays cheap) drifting on long,
+ * out-of-step loops so the pattern never visibly repeats. Transform-only animation.
+ */
+.ambient {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, #e4e8ef 0%, #d9dee7 55%, #d3d7df 100%);
+}
+
+.ambient__light {
+  position: absolute;
+  width: 70vmax;
+  height: 70vmax;
+  border-radius: 50%;
+  will-change: transform;
+  animation: ambient-drift 48s ease-in-out infinite alternate;
+}
+
+.ambient__light--sky {
+  top: -30vmax;
+  left: 10vmax;
+  background: radial-gradient(closest-side, rgba(176, 200, 240, 0.95), rgba(176, 200, 240, 0));
+}
+
+.ambient__light--lilac {
+  top: 10vmax;
+  right: -28vmax;
+  background: radial-gradient(closest-side, rgba(214, 204, 236, 0.85), rgba(214, 204, 236, 0));
+  animation-duration: 61s;
+  animation-delay: -20s;
+}
+
+.ambient__light--mist {
+  bottom: -34vmax;
+  left: -20vmax;
+  background: radial-gradient(closest-side, rgba(190, 214, 220, 0.9), rgba(190, 214, 220, 0));
+  animation-duration: 55s;
+  animation-delay: -35s;
+}
+
+.ambient__light--warm {
+  bottom: -30vmax;
+  right: 0;
+  width: 55vmax;
+  height: 55vmax;
+  background: radial-gradient(closest-side, rgba(236, 222, 210, 0.75), rgba(236, 222, 210, 0));
+  animation-duration: 67s;
+  animation-delay: -10s;
+}
+
+/* The work light: a clearer blue that breathes in while something is being made. */
+.ambient__light--work {
+  top: 15vmax;
+  left: 20vmax;
+  width: 60vmax;
+  height: 60vmax;
+  background: radial-gradient(closest-side, rgba(120, 170, 255, 0.55), rgba(120, 170, 255, 0));
+  opacity: 0;
+  transition: opacity 1.6s ease;
+  animation-duration: 23s;
+}
+
+.ambient--working .ambient__light--work {
+  opacity: 1;
+}
+
+/* A diagonal sheen across the top, like light on a window. */
+.ambient__streak {
+  position: absolute;
+  top: -20vh;
+  left: 25vw;
+  width: 30vw;
+  height: 70vh;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  transform: rotate(-24deg);
+  animation: ambient-sheen 40s ease-in-out infinite alternate;
+}
+
+@keyframes ambient-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(8vmax, 6vmax, 0) scale(1.12);
+  }
+  100% {
+    transform: translate3d(-6vmax, 10vmax, 0) scale(0.94);
+  }
+}
+
+@keyframes ambient-sheen {
+  from {
+    transform: translate3d(-10vw, 0, 0) rotate(-24deg);
+    opacity: 0.6;
+  }
+  to {
+    transform: translate3d(20vw, 4vh, 0) rotate(-20deg);
+    opacity: 1;
+  }
+}
+
+/* Reduced motion: the same light, standing still; the work light still fades in. */
+@media (prefers-reduced-motion: reduce) {
+  .ambient__light,
+  .ambient__streak {
+    animation: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .ambient {
+    display: none;
+  }
+}

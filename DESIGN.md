@@ -1,23 +1,23 @@
 ---
 name: Imagine Engine
-description: A credit-smart AI video agent whose run screen shows every credit as a rounded, lit visual against a hard cap, on light glass.
+description: A credit-smart AI video agent on a slowly moving mist behind frosted glass, with airy Funnel Display headlines, an ink primary action and every credit shown as a lit visual against a hard cap.
 colors:
-  canvas: "#f5f5f7"
-  card: "rgba(255, 255, 255, 0.86)"
+  canvas: "#dfe3ea"
+  card: "rgba(255, 255, 255, 0.58)"
   card-solid: "#ffffff"
-  glass: "rgba(255, 255, 255, 0.72)"
+  glass: "rgba(255, 255, 255, 0.5)"
   hairline: "rgba(60, 60, 67, 0.14)"
   ink: "#1d1d1f"
-  ink-muted: "#5e5e66"
+  ink-muted: "#505057"
   ink-faint: "#636369"
   fill: "rgba(118, 118, 128, 0.12)"
   fill-strong: "rgba(118, 118, 128, 0.2)"
   full-quality-blue: "#007aff"
-  link-blue: "#0066cc"
+  link-blue: "#0057ad"
   drafts-teal: "#30b0c7"
   reroll-purple: "#af52de"
   saved-green: "#34c759"
-  saved-text: "#1f7a35"
+  saved-text: "#176b2c"
   reserved-yellow: "#ffcc00"
   cap-red: "#ff3b30"
   cap-text: "#c4170c"
@@ -115,6 +115,14 @@ components:
     backdropFilter: "saturate(180%) blur(20px)"
     height: "60px"
 ---
+
+> **Current direction (owner, 2026-12-14, after the Hark reference): "mist".** A slow, transform-only
+> mist of radial lights fills the window (`layout/Ambient.tsx`); a brighter blue light fades in
+> while the backend is making something. Cards and top-bar pills are frosted glass over it.
+> Type is Funnel Display for headlines and Funnel Sans for everything else, self-hosted (OFL).
+> The primary action and the current step are ink pills, so blue means only full quality. The
+> front door is one headline, one sentence and one docked pill input (Enter plans). Where the
+> sections below disagree with this note, this note wins.
 
 # Design System: Imagine Engine
 

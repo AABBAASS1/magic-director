@@ -86,138 +86,121 @@ export function IdeaScreen() {
     if (canSubmit) void plan(idea);
   }
 
-  // Enter adds a line; Ctrl+Enter or Cmd+Enter plans, as in most chat and comment boxes.
+  // A message box: Enter plans, Shift+Enter adds a line. While an input method is
+  // composing (Japanese, Chinese), Enter confirms the composition instead.
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) onSubmit(event);
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    onSubmit(event);
   }
 
   return (
-    <div className="screen idea">
-      <form className="card idea__form" onSubmit={onSubmit} noValidate>
-        <h1 className="screen__title">
-          <label htmlFor="idea-text">What do you want to make?</label>
-        </h1>
-        <p className="screen__lead" id="idea-hint">
-          Make a vertical (9:16) Short or UGC ad from one idea.
-        </p>
-        <HowItWorks />
-        <textarea
-          id="idea-text"
-          className="textarea idea__text"
-          rows={4}
-          maxLength={MAX_IDEA_CHARS}
-          value={idea}
-          placeholder="A 15-second Short about…"
-          onChange={(event) => changeIdea(event.target.value)}
-          onKeyDown={onKeyDown}
-          aria-keyshortcuts="Control+Enter Meta+Enter"
-          aria-describedby={showCount ? "idea-hint idea-count" : "idea-hint"}
-        />
-        <div className="idea__actions">
+    <div className="idea">
+      <RecentRuns />
+
+      <div className="idea__center">
+        <header className="idea__hero">
+          <h1 className="idea__headline">Stop paying for bad generations.</h1>
+          <p className="idea__lead" id="idea-hint">
+            Make 9:16 Shorts and UGC ads from one idea. See the cost first, check cheap drafts,
+            then make the real video.
+          </p>
+        </header>
+
+        {error && (
+          <p className="screen__error" role="alert">
+            The idea was not planned: {error}
+          </p>
+        )}
+
+        {comingSoon && (
+          <section className="card idea__coming-soon" aria-labelledby="coming-soon-title">
+            <h2
+              id="coming-soon-title"
+              className="idea__coming-soon-title"
+              tabIndex={-1}
+              ref={comingSoonHeading}
+            >
+              That format is coming soon
+            </h2>
+            <p>
+              Imagine Engine makes Shorts for now, and &ldquo;{comingSoon.idea}&rdquo; needs a
+              longer format.
+              {comingSoon.suggestion ? " Here is a Short it can make today:" : ""}
+            </p>
+            {comingSoon.suggestion ? (
+              <>
+                <p className="idea__suggestion">{comingSoon.suggestion}</p>
+                <div>
+                  <button
+                    type="button"
+                    className="button button--primary"
+                    disabled={busy}
+                    aria-busy={busy}
+                    onClick={() => void plan(comingSoon.suggestion ?? "")}
+                  >
+                    Make this Short instead
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p>No Short suggestion came back; edit the idea and plan it again.</p>
+            )}
+          </section>
+        )}
+      </div>
+
+      {/* The one control on the page, docked at the bottom like a message box. */}
+      <form className="idea__dock" onSubmit={onSubmit} noValidate>
+        <label htmlFor="idea-text" className="idea__label">
+          What do you want to make?
+        </label>
+        <div className="idea__pill">
+          <textarea
+            id="idea-text"
+            className="idea__text"
+            rows={1}
+            maxLength={MAX_IDEA_CHARS}
+            value={idea}
+            placeholder="A 15-second Short about…"
+            onChange={(event) => changeIdea(event.target.value)}
+            onKeyDown={onKeyDown}
+            aria-keyshortcuts="Enter"
+            aria-describedby={showCount ? "idea-hint idea-count" : "idea-hint"}
+          />
           <button
             type="submit"
             // While a suggestion is on screen, it is the main way on; this steps back.
-            className={comingSoon ? "button" : "button button--primary"}
+            className={`idea__send ${comingSoon ? "button" : "button button--primary"}`}
             disabled={!canSubmit}
             aria-busy={busy}
           >
             {busy ? "Planning…" : "Plan it"}
+            <svg className="idea__arrow" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" />
+            </svg>
           </button>
-          {showCount && (
-            <span className="field__hint idea__count" id="idea-count">
-              <span className="num">{idea.length.toLocaleString("en-US")}</span> of 4,000
-              characters
-            </span>
-          )}
         </div>
-        <div className="idea__examples">
-          <p className="field__hint" id="examples-label">
-            Or try one:
-          </p>
-          <ul className="idea__example-list" aria-labelledby="examples-label">
-            {EXAMPLE_IDEAS.map((example) => (
-              <li key={example}>
-                <button
-                  type="button"
-                  className="idea__example"
-                  aria-label={`Use example: ${example}`}
-                  onClick={() => changeIdea(example)}
-                >
-                  {example}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </form>
-
-      {error && (
-        <p className="screen__error" role="alert">
-          The idea was not planned: {error}
-        </p>
-      )}
-
-      {comingSoon && (
-        <section className="card idea__coming-soon" aria-labelledby="coming-soon-title">
-          <h2
-            id="coming-soon-title"
-            className="idea__coming-soon-title"
-            tabIndex={-1}
-            ref={comingSoonHeading}
-          >
-            That format is coming soon
-          </h2>
-          <p>
-            Imagine Engine makes Shorts for now, and &ldquo;{comingSoon.idea}&rdquo; needs a longer
-            format.
-            {comingSoon.suggestion ? " Here is a Short it can make today:" : ""}
-          </p>
-          {comingSoon.suggestion ? (
-            <>
-              <p className="idea__suggestion">{comingSoon.suggestion}</p>
-              <div>
-                <button
-                  type="button"
-                  className="button button--primary"
-                  disabled={busy}
-                  aria-busy={busy}
-                  onClick={() => void plan(comingSoon.suggestion ?? "")}
-                >
-                  Make this Short instead
-                </button>
-              </div>
-            </>
-          ) : (
-            <p>No Short suggestion came back; edit the idea and plan it again.</p>
-          )}
-        </section>
-      )}
-
-      <RecentRuns />
-    </div>
-  );
-}
-
-/** The four steps from idea to video, so a first visit knows the whole path. */
-const HOW_IT_WORKS = [
-  "Describe your idea",
-  "Check the plan and cost",
-  "Review cheap drafts",
-  "Get the final video",
-];
-
-function HowItWorks() {
-  return (
-    <ol className="how" aria-label="How it works">
-      {HOW_IT_WORKS.map((label, index) => (
-        <li key={label} className="how__step" aria-current={index === 0 ? "step" : undefined}>
-          <span className="how__number num" aria-hidden="true">
-            {index + 1}
+        {showCount && (
+          <span className="field__hint idea__count" id="idea-count">
+            <span className="num">{idea.length.toLocaleString("en-US")}</span> of 4,000 characters
           </span>
-          <span className="how__label">{label}</span>
-        </li>
-      ))}
-    </ol>
+        )}
+        <ul className="idea__example-list" aria-label="Example ideas">
+          {EXAMPLE_IDEAS.map((example) => (
+            <li key={example}>
+              <button
+                type="button"
+                className="idea__example"
+                aria-label={`Use example: ${example}`}
+                onClick={() => changeIdea(example)}
+              >
+                {example}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </form>
+    </div>
   );
 }
 
@@ -252,7 +235,7 @@ function RecentRuns() {
   if (state.kind === "loaded" && state.runs.length === 0) return null;
 
   return (
-    <section ref={section} id="recent" className="card recent" aria-labelledby="recent-title">
+    <section ref={section} id="recent" className="recent" aria-labelledby="recent-title">
       <h2 id="recent-title" className="recent__title">
         Recent runs
       </h2>

@@ -49,6 +49,16 @@ describe("chart arithmetic and text alternatives", () => {
     expect(ringVerdict({ value: 1872, budget: 2500, closed: false })).toBe("Within budget");
   });
 
+  it("never says within budget while the rest of the plan cannot fit (paused at the cap)", () => {
+    // 288 spent of a 300 budget, but the plan still forecasts 1,872 in all.
+    expect(ringVerdict({ value: 288, budget: 300, closed: false, forecast: 1872 })).toBe(
+      "Needs more budget",
+    );
+    expect(ringVerdict({ value: 288, budget: 2500, closed: false, forecast: 1872 })).toBe(
+      "Within budget",
+    );
+  });
+
   it("describes a spent ring in words", () => {
     expect(ringDescription(1680, 2500, "spent")).toBe(
       "Spent 1,680 credits, 67% of the 2,500 budget, within the budget",

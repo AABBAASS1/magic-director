@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect } from "react";
 import { Link, Outlet, useMatch, useOutletContext, useParams } from "react-router-dom";
-import { BudgetMeter, TallyPanel } from "../components/TallyPanel";
+import { TallyPanel } from "../components/TallyPanel";
 import { useMonthlyCredits } from "../hooks/useMonthlyCredits";
 import { useRun } from "../hooks/useRun";
 import { stageOf } from "../lib/stage";
@@ -16,7 +16,7 @@ import "./Layouts.css";
  */
 function Workspace({ rail, children }: { rail?: ReactNode; children: ReactNode }) {
   return (
-    <div className="workspace">
+    <div className={rail ? "workspace" : "workspace workspace--solo"}>
       {/* The skip link's target; tabIndex lets it take focus without being a tab stop. */}
       <main className="workspace__main" id="work" tabIndex={-1}>
         {children}
@@ -34,25 +34,13 @@ function RailMessage({ children }: { children: ReactNode }) {
   return <div className="rail-message">{children}</div>;
 }
 
-/** No run yet, so nothing is predicted or spent: the meter is all headroom. */
-const NO_RUN = { spent: 0, reserved: 0, forecast_left: 0 };
-
+/**
+ * The front door: one task and nothing else. No run exists yet, so there is nothing to
+ * tally; money first appears on the Plan step, where it is priced and approved.
+ */
 export function IdeaLayout() {
-  // Undefined when rendered outside the Shell (tests); then the meter is simply left out.
-  const health = useOutletContext<ShellContext | undefined>()?.health;
-
   return (
-    <Workspace
-      rail={
-        <RailMessage>
-          <h2 className="rail-message__title">Tally</h2>
-          {typeof health?.default_budget === "number" && (
-            <BudgetMeter tally={NO_RUN} budget={health.default_budget} legend={false} />
-          )}
-          <p>No run yet.</p>
-        </RailMessage>
-      }
-    >
+    <Workspace>
       <Outlet />
     </Workspace>
   );

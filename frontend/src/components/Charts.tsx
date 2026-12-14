@@ -24,15 +24,18 @@ export function ForecastRing({
   forecast,
   budget,
   label = "forecast",
+  warn = false,
 }: {
   /** The figure the ring draws: the forecast, or what was spent (see ringFigure). */
   forecast: number;
   budget: number;
   label?: RingLabel;
+  /** Red even below the cap, when the rest of the plan will not fit in the budget. */
+  warn?: boolean;
 }) {
   const gradientId = `ring-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const percent = budgetPercent(forecast, budget);
-  const over = forecast > budget;
+  const over = warn || forecast > budget;
   const share = Math.min(1, Math.max(0, percent / 100));
   return (
     <figure className="ring" role="img" aria-label={ringDescription(forecast, budget, label)}>
