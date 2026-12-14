@@ -335,6 +335,9 @@ class RunService:
                 )
                 self.session.commit()
                 continue
+            if run.anchor_path is None and run.anchor_claimed:
+                run.anchor_claimed = False  # the purchase never reached the provider
+                self.session.commit()
             unknown_final: ShotRow | None = None
             for shot in self._shots(run.id):
                 if shot.status not in (ShotStatus.DRAFTING, ShotStatus.FINALIZING):
@@ -627,14 +630,24 @@ class RunService:
         A run with no anchor yet (just approved, or its anchor was regenerated) renders
         only the anchor and then stops in ANCHOR_READY: the user must accept it before any
         draft is bought. A budget pause there resumes into this same step, never past it.
+
+        Invariant: no draft or final job is ever submitted for a run whose generated anchor
+        the user has not accepted. The durable signal is Run.anchor_accepted (set by
+        accept_anchor, or by uploading a photo); this method buys drafts only when it is
+        True and otherwise moves to ANCHOR_READY and stops. The finals pass is only reached
+        from DRAFTS_READY, which needs drafts, which need that accept.
         """
         run = self._get_run(run_id)
         if run.status != RunStatus.DRAFTING:
             return
         if run.anchor_path is None:
-            if self._ensure_anchor(run):
-                self._transition(run.id, RunStatus.DRAFTING, status=RunStatus.ANCHOR_READY)
-                self.session.refresh(run)
+            self._ensure_anchor(run)  # saves the anchor and the stop in one UPDATE
+            return
+        if not run.anchor_accepted:
+            # A generated anchor the user has not accepted (e.g. a database a crash left
+            # in DRAFTING): wait at the checkpoint, buy nothing.
+            self._transition(run.id, RunStatus.DRAFTING, status=RunStatus.ANCHOR_READY)
+            self.session.refresh(run)
             return
         for shot in self._shots(run.id):
             if shot.status not in _NEEDS_REVIEW_RENDER:
@@ -766,7 +779,7 @@ class RunService:
             .where(col(Run.id) == run.id)
             .where(col(Run.status) == RunStatus.PLANNED)
             .where(col(Run.forecast_json) == run.forecast_json)
-            .values(anchor_path=str(dest), anchor_source="uploaded",
+            .values(anchor_path=str(dest), anchor_source="uploaded", anchor_accepted=True,
                     forecast_json=new_forecast.model_dump_json())
         )
         if self._execute(statement) != 1:
@@ -792,6 +805,9 @@ class RunService:
         return self._ensure_anchor(self._get_run(run_id))
 
     def _ensure_anchor(self, run: Run) -> bool:
+        """True when the run has its anchor. Saving a generated anchor and the move to
+        ANCHOR_READY are ONE conditional UPDATE, so a crash can never leave an unaccepted
+        anchor in DRAFTING, in the fresh and the adopted path alike."""
         self.session.refresh(run)  # a regenerate in another request may have cleared it
         if run.status != RunStatus.DRAFTING:
             return False
@@ -799,9 +815,23 @@ class RunService:
             return True
         adopted = self._finished_anchor_job(run)
         if adopted is not None:
-            run.anchor_path = adopted.video_path
-            self.session.commit()
-            return True
+            return self._save_anchor(run, adopted.video_path)
+
+        # Claim before submitting (like a shot committing DRAFTING first): a second pass
+        # finds the claim and buys nothing.
+        claim = (
+            update(Run)
+            .where(col(Run.id) == run.id)
+            .where(col(Run.status) == RunStatus.DRAFTING)
+            .where(col(Run.anchor_path).is_(None))
+            .where(col(Run.anchor_claimed).is_(False))
+            .values(anchor_claimed=True)
+        )
+        if self._execute(claim) != 1:
+            self.session.rollback()
+            self.session.refresh(run)
+            return False
+        self.session.commit()
 
         brief = Brief.model_validate_json(run.brief_json) if run.brief_json else None
         model, size, _ = self.catalog.cheapest_image()
@@ -810,12 +840,11 @@ class RunService:
         try:
             attempt = self._submit_and_wait(run, spec)
         except (BudgetExceeded, BudgetFrozen) as error:
+            run.anchor_claimed = False  # nothing was bought; a resume may try again
             self._pause(run, error, RunStatus.DRAFTING)
             return False
         if attempt.job is not None and attempt.succeeded and attempt.job.video_path is not None:
-            run.anchor_path = attempt.job.video_path
-            self.session.commit()
-            return True
+            return self._save_anchor(run, attempt.job.video_path)
         run.status = RunStatus.FAILED
         run.pause_reason = (
             "The anchor image did not finish and its outcome is unknown, so the run stopped. "
@@ -825,6 +854,20 @@ class RunService:
         )
         self.session.commit()
         return False
+
+    def _save_anchor(self, run: Run, path: str | None) -> bool:
+        """Record a generated anchor and stop at the checkpoint in one UPDATE."""
+        statement = (
+            update(Run)
+            .where(col(Run.id) == run.id)
+            .where(col(Run.status) == RunStatus.DRAFTING)
+            .where(col(Run.anchor_path).is_(None))
+            .values(anchor_path=path, status=RunStatus.ANCHOR_READY)
+        )
+        saved = self._execute(statement) == 1
+        self.session.commit()
+        self.session.refresh(run)
+        return saved or run.anchor_path is not None
 
     def _finished_anchor_job(self, run: Run) -> Job | None:
         """An anchor that was paid for but never saved on the run (a crash between the job
@@ -859,7 +902,8 @@ class RunService:
             .where(col(Run.anchor_source) == "generated")
             .where(col(Run.anchor_path).is_not(None))
             .where(col(Run.anchor_regenerated).is_(False))
-            .values(anchor_path=None, anchor_regenerated=True, status=RunStatus.DRAFTING)
+            .values(anchor_path=None, anchor_regenerated=True, anchor_claimed=False,
+                    anchor_accepted=False, status=RunStatus.DRAFTING)
         )
         if self._execute(statement) != 1:
             self.session.rollback()
@@ -877,19 +921,18 @@ class RunService:
         """
         run = self._get_run(run_id)
         self.session.refresh(run)
-        past_checkpoint = (
-            RunStatus.DRAFTS_READY, RunStatus.FINALIZING, RunStatus.FINAL_READY,
-        )
-        if run.status in past_checkpoint or (
-            run.status == RunStatus.DRAFTING and run.anchor_path is not None
+        if run.status in (RunStatus.DRAFTS_READY, RunStatus.FINALIZING, RunStatus.FINAL_READY) or (
+            run.status == RunStatus.DRAFTING and run.anchor_accepted
         ):
-            return Transition(run, False)
+            return Transition(run, False)  # already accepted: a repeat does nothing
         if run.status != RunStatus.ANCHOR_READY:
             raise InvalidState(
                 f"The anchor image can only be accepted once it is made; the run is "
                 f"{run.status.value}"
             )
-        changed = self._transition(run_id, RunStatus.ANCHOR_READY, status=RunStatus.DRAFTING)
+        changed = self._transition(
+            run_id, RunStatus.ANCHOR_READY, status=RunStatus.DRAFTING, anchor_accepted=True
+        )
         self.session.refresh(run)
         if not changed and run.status == RunStatus.ANCHOR_READY:
             raise InvalidState("The run changed while the anchor was accepted; reload and try again.")

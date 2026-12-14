@@ -88,6 +88,13 @@ class Run(SQLModel, table=True):
     anchor_source: str = "generated"
     # True once the user spent their one regenerate.
     anchor_regenerated: bool = False
+    # The user's accept, as a durable fact. True for an uploaded photo (the user chose it) and
+    # once accept_anchor ran; render_drafts buys nothing until it is True. Default False, so
+    # a database made before this column can never buy drafts for an anchor nobody accepted.
+    anchor_accepted: bool = False
+    # An anchor purchase is in flight: set by one conditional UPDATE before submitting, so a
+    # second pass finds it and buys nothing. Cleared on a budget pause, a regenerate, a restart.
+    anchor_claimed: bool = False
 
 
 class ShotRow(SQLModel, table=True):

@@ -9,11 +9,13 @@ double click never starts two renders of one run.
 
 import json
 import logging
+from collections.abc import Callable, Coroutine
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, Query, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.routing import APIRoute
 from sqlmodel import Session
 
 from app.anchor.upload import InvalidUpload
@@ -256,7 +258,35 @@ def edit_brief(
     return to_run_out(service, service.edit_brief(run_id, body))
 
 
-@router.post("/runs/{run_id}/anchor")
+# Room for the multipart framing around a file that is exactly at the limit.
+_MULTIPART_OVERHEAD = 64 * 1024
+
+
+class _RejectOversizedUpload(APIRoute):
+    """Refuse a declared Content-Length over the upload limit before the body is read.
+
+    FastAPI parses a multipart body before the route function runs, so this check has to
+    sit in front of it. The post-read size check in validate_upload stays: a client can
+    understate or omit Content-Length.
+    """
+
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        handler = super().get_route_handler()
+
+        async def guarded(request: Request) -> Response:
+            max_mb = request.app.state.settings.anchor_max_upload_mb
+            declared = request.headers.get("content-length", "")
+            if declared.isdigit() and int(declared) > max_mb * 1024 * 1024 + _MULTIPART_OVERHEAD:
+                raise InvalidUpload(f"The file is larger than {max_mb} MB.")
+            return await handler(request)
+
+        return guarded
+
+
+upload_router = APIRouter(prefix="/api", route_class=_RejectOversizedUpload)
+
+
+@upload_router.post("/runs/{run_id}/anchor")
 def upload_anchor(
     run_id: str, file: UploadFile, service: RunService = Depends(get_service)
 ) -> RunOut:

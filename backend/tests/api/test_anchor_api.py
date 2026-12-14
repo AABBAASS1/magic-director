@@ -112,3 +112,17 @@ def wait_for_regenerated(client: TestClient, run_id: str) -> dict:  # type: igno
             return body  # type: ignore[no-any-return]
         time.sleep(0.05)
     raise AssertionError("the regenerated anchor never arrived")
+
+
+def test_an_oversized_content_length_is_refused_before_the_body_is_read(
+    client: TestClient,
+) -> None:
+    run = make_run(client)
+    response = client.post(
+        f"/api/runs/{run['id']}/anchor",
+        content=b"tiny",  # the declared length is what is judged, not what arrives
+        headers={"content-type": "multipart/form-data; boundary=x",
+                 "content-length": str(50 * MB)},
+    )
+    assert response.status_code == 422
+    assert "10 MB" in response.json()["detail"]

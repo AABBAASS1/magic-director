@@ -10,7 +10,13 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session
 
-from app.api.runs import build_service, install_error_handlers, router, schedule_render
+from app.api.runs import (
+    build_service,
+    install_error_handlers,
+    router,
+    schedule_render,
+    upload_router,
+)
 from app.catalog.catalog import Catalog
 from app.config import Settings
 from app.db import init_db, make_engine
@@ -106,6 +112,7 @@ def create_app(settings: Settings) -> FastAPI:
 
     install_error_handlers(app)
     app.include_router(router)
+    app.include_router(upload_router)
     # Rendered clips are served straight from disk, e.g. /api/media/<run_id>/<job_id>.mp4.
     app.mount("/api/media", StaticFiles(directory=settings.media_dir), name="media")
     return app

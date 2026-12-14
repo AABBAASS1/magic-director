@@ -3,7 +3,9 @@ renders image-to-video from it."""
 
 import sqlite3
 import struct
+import threading
 from pathlib import Path
+from typing import Any
 
 import pytest
 from sqlalchemy import text
@@ -16,6 +18,7 @@ from app.forecast.forecast import Forecast
 from app.job_kind import ANCHOR_SHOT_ID
 from app.providers.base import JobSpec
 from app.providers.fake import FakeVideoProvider
+from app.runs import service as service_module
 from app.runs.models import Job, JobKind, JobState, Run, RunStatus, ShotRow, ShotStatus
 from app.runs.service import InvalidState, RunService
 from app.runs.tally import tally
@@ -500,6 +503,174 @@ def test_a_restart_before_the_anchor_was_made_makes_it_and_still_stops_for_the_u
     assert [s.kind for s in provider.submitted_specs] == [JobKind.ANCHOR]
 
 
+# ---- the checkpoint cannot be skipped ---------------------------------------------------
+#
+# Invariant: no draft or final job is ever submitted for a run whose generated anchor the
+# user has not accepted. It must hold even for a database a crash left half-written.
+
+
+def second_service(service: RunService, session: Session) -> RunService:
+    """Another request: its own session on the same database, the same gate and planner."""
+    other = Session(session.get_bind())
+    return RunService(other, service.planner, service.catalog, service.gate, service.settings)
+
+
+def draft_like_specs(provider: FakeVideoProvider) -> list[JobSpec]:
+    return [s for s in provider.submitted_specs if s.kind != JobKind.ANCHOR]
+
+
+def test_the_anchor_and_the_checkpoint_are_saved_together(
+    service: RunService, session: Session
+) -> None:
+    run = service.create_run(IDEA, None)
+    approve_as_shown(service, run.id)
+
+    assert service.render_anchor(run.id) is True
+
+    session.refresh(run)  # no pass has to finish: the anchor never exists without the stop
+    assert (run.status, run.anchor_path is not None) == (RunStatus.ANCHOR_READY, True)
+    assert run.anchor_accepted is False
+
+
+def test_drafting_with_an_unaccepted_generated_anchor_buys_nothing_and_stops(
+    service: RunService, session: Session, provider: FakeVideoProvider
+) -> None:
+    run = service.create_run(IDEA, None)
+    to_anchor_ready(service, run)
+    run.status = RunStatus.DRAFTING  # the state an older crash left behind
+    session.commit()
+
+    service.render_drafts(run.id)
+
+    session.refresh(run)
+    assert draft_like_specs(provider) == []
+    assert run.status == RunStatus.ANCHOR_READY
+    assert service.accept_anchor(run.id).changed is True  # and the user can still accept
+
+
+def test_a_restart_with_the_anchor_saved_but_not_the_stop_buys_no_draft(
+    service: RunService, session: Session, provider: FakeVideoProvider
+) -> None:
+    run = service.create_run(IDEA, None)
+    to_anchor_ready(service, run)
+    run.status = RunStatus.DRAFTING  # crash between "anchor saved" and "ANCHOR_READY"
+    session.commit()
+
+    pending = service.recover_after_restart()
+    for item in pending:
+        service.render_drafts(item.run_id)
+
+    session.refresh(run)
+    assert draft_like_specs(provider) == []
+    assert run.status == RunStatus.ANCHOR_READY
+
+
+def test_a_restart_in_the_adopted_anchor_path_buys_no_draft(
+    service: RunService, session: Session, provider: FakeVideoProvider
+) -> None:
+    run = service.create_run(IDEA, None)
+    to_anchor_ready(service, run)
+    run.anchor_path = None  # the job finished, the run never recorded it
+    run.status = RunStatus.DRAFTING
+    session.commit()
+
+    for item in service.recover_after_restart():
+        service.render_drafts(item.run_id)
+
+    session.refresh(run)
+    assert draft_like_specs(provider) == []
+    assert len(anchor_jobs(session, run)) == 1  # adopted, not bought again
+    assert (run.status, run.anchor_path is not None) == (RunStatus.ANCHOR_READY, True)
+
+
+def test_an_uploaded_anchor_counts_as_accepted(
+    service: RunService, session: Session, provider: FakeVideoProvider
+) -> None:
+    run = service.create_run(IDEA, None)
+    service.use_uploaded_anchor(run.id, PNG)
+    session.refresh(run)
+    assert run.anchor_accepted is True
+
+
+def test_a_second_pass_finds_the_claim_and_does_not_buy_the_anchor_twice(
+    service: RunService, session: Session, provider: FakeVideoProvider,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = service.create_run(IDEA, None)
+    approve_as_shown(service, run.id)
+    other = second_service(service, session)
+    seen: list[bool] = []
+    real_prompt = service_module.anchor_prompt
+
+    def prompt_then_race(*args: Any, **kwargs: Any) -> str:
+        if not seen:  # a second pass starts after the first claimed, before it submits
+            seen.append(other.render_anchor(run.id))
+        return real_prompt(*args, **kwargs)
+
+    monkeypatch.setattr(service_module, "anchor_prompt", prompt_then_race)
+    service.render_anchor(run.id)
+
+    assert seen == [False]
+    assert len(specs_of(provider, JobKind.ANCHOR)) == 1
+    assert len(anchor_jobs(session, run)) == 1
+
+
+def test_a_restart_releases_an_anchor_claim_that_never_submitted(
+    service: RunService, session: Session, provider: FakeVideoProvider
+) -> None:
+    run = service.create_run(IDEA, None)
+    approve_as_shown(service, run.id)
+    run.anchor_claimed = True  # claimed, then the process died before submitting
+    session.commit()
+
+    for item in service.recover_after_restart():
+        service.render_drafts(item.run_id)
+
+    session.refresh(run)
+    assert run.status == RunStatus.ANCHOR_READY
+    assert len(specs_of(provider, JobKind.ANCHOR)) == 1
+
+
+def test_a_budget_pause_releases_the_claim_so_a_resume_can_buy(
+    service: RunService, session: Session
+) -> None:
+    run = service.create_run(IDEA, None)
+    approve_as_shown(service, run.id)
+    run.budget = 2  # cannot afford the anchor
+    session.commit()
+    service.render_drafts(run.id)
+    session.refresh(run)
+    assert run.status == RunStatus.PAUSED_BUDGET
+    assert run.anchor_claimed is False
+
+
+def test_two_accepts_change_the_state_once_and_start_one_pass(
+    service: RunService, session: Session, provider: FakeVideoProvider
+) -> None:
+    run = service.create_run(IDEA, None)
+    to_anchor_ready(service, run)
+    services = [service, second_service(service, session)]
+    barrier = threading.Barrier(2)
+    results: list[bool] = []
+
+    def click(svc: RunService) -> None:
+        barrier.wait()
+        results.append(svc.accept_anchor(run.id).changed)
+
+    threads = [threading.Thread(target=click, args=(svc,)) for svc in services]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert sorted(results) == [False, True]  # the route starts a pass only for the True
+    session.refresh(run)
+    assert run.anchor_accepted is True and run.status == RunStatus.DRAFTING
+    service.render_drafts(run.id)
+    assert len([s for s in provider.submitted_specs if s.kind == JobKind.DRAFT]) > 0
+    assert len(specs_of(provider, JobKind.ANCHOR)) == 1
+
+
 # ---- databases made before the anchor existed -----------------------------------------
 
 
@@ -508,7 +679,8 @@ def test_old_databases_gain_the_anchor_columns(tmp_path: Path) -> None:
     engine = make_engine(url)
     init_db(engine)
     with engine.begin() as connection:
-        for column in ("anchor_path", "anchor_source", "anchor_regenerated"):
+        for column in ("anchor_path", "anchor_source", "anchor_regenerated",
+                       "anchor_accepted", "anchor_claimed"):
             connection.execute(text(f"ALTER TABLE run DROP COLUMN {column}"))
         connection.execute(text(
             "INSERT INTO run (id, created_at, idea, status, budget, final_resolution, "

@@ -17,7 +17,7 @@ from app.runs.models import Job, JobKind, JobState, RunStatus, ShotRow, ShotStat
 from app.runs.service import RunService
 from app.spend.gate import SpendGate
 from tests.conftest import QuickClipProvider
-from tests.runs.helpers import approve_as_shown
+from tests.runs.helpers import approve_and_accept
 
 IDEA = "A 30-second ad for a reusable water bottle"
 
@@ -43,7 +43,7 @@ def test_restart_mid_drafts_continues_to_final_ready_with_held_credits_kept(
         service = RunService(before, FakePlanner(), catalog, SpendGate(provider), settings)
         run = service.create_run(IDEA, None)
         run_id = run.id
-        approve_as_shown(service, run_id)
+        approve_and_accept(service, run_id)  # the anchor is accepted before drafts
         service.render_drafts(run_id)
         shots = sorted(before.exec(select(ShotRow).where(ShotRow.run_id == run_id)).all(),
                        key=lambda shot: shot.index)
