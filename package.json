@@ -3,7 +3,9 @@
   "private": true,
   "description": "Root dev runner: one command starts the backend and the frontend.",
   "scripts": {
+    "postinstall": "node scripts/ensure-deps.mjs",
     "setup": "uv sync --project backend && npm --prefix frontend install",
+    "predev": "node scripts/ensure-deps.mjs",
     "dev": "concurrently -n api,web \"npm:dev:api\" \"npm:dev:web\"",
     "dev:api": "uv --directory backend run python -m app",
     "dev:web": "npm --prefix frontend run dev",

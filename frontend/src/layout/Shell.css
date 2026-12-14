@@ -4,12 +4,42 @@
 
 /* ---- top bar ---- */
 
+/*
+ * A translucent layer, not an opaque strip: content scrolls under it, blurred. No hard
+ * divider at its edge; the blur itself is the edge where content meets the bar.
+ */
 .topbar {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: var(--color-ink);
+  background: var(--color-topbar);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
   color: var(--color-on-ink);
+}
+
+/* Without backdrop-filter the bar would be see-through: fall back to the solid ink. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .topbar {
+    background: var(--color-ink);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .topbar {
+    background: var(--color-ink);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .topbar {
+    background: var(--color-ink);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-bottom: 1px solid var(--color-on-ink);
+  }
 }
 
 /* Same width and gutter as the workspace, so the name lines up with the work area. */
@@ -92,8 +122,18 @@ a.steps__item:hover {
   border-bottom-color: var(--color-on-ink);
 }
 
-.steps__item--unavailable {
+.steps__item--unavailable,
+.steps__item--later {
   color: var(--color-on-ink-unavailable);
+}
+
+/* Where the run's work waits, when you are elsewhere: a small blue mark, the primary's hue. */
+.steps__next {
+  width: 6px;
+  height: 6px;
+  margin-left: var(--space-8);
+  border-radius: 50%;
+  background: var(--color-primary-on-ink);
 }
 
 /*

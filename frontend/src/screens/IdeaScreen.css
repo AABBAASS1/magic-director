@@ -1,11 +1,15 @@
 .idea {
-  gap: var(--space-24);
+  gap: var(--space-48);
 }
 
 .idea__form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-12);
+  gap: var(--space-16);
+}
+
+.idea__form .screen__lead {
+  margin-top: calc(-1 * var(--space-8));
 }
 
 .idea__text {
@@ -16,7 +20,6 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-8) var(--space-16);
 }
 
@@ -28,8 +31,13 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
-  padding-top: var(--space-24);
-  border-top: var(--rule);
+  animation: screen-in var(--duration-appear) var(--ease-settle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .idea__coming-soon {
+    animation: none;
+  }
 }
 
 .idea__coming-soon-title {
@@ -42,8 +50,7 @@
   padding: var(--space-12) var(--space-16);
   font-size: var(--text-16);
   font-weight: 600;
-  background: var(--color-ground);
-  border: var(--rule);
+  background: var(--color-tint);
   border-radius: var(--radius);
 }
 
@@ -52,7 +59,7 @@
 .idea__examples {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: 0;
 }
 
 .idea__example-list {
@@ -74,13 +81,14 @@
   text-decoration: underline;
   text-decoration-color: var(--color-rule);
   text-underline-offset: 3px;
-  color: var(--color-ink);
+  color: var(--color-ink-muted);
   background: none;
   border: none;
   cursor: pointer;
 }
 
 .idea__example:hover {
+  color: var(--color-ink);
   text-decoration-color: currentColor;
 }
 
@@ -90,14 +98,12 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
-  padding-top: var(--space-24);
-  border-top: var(--rule);
 }
 
 .recent__title {
-  font-size: var(--text-20);
+  font-size: var(--text-14);
   font-weight: 700;
-  letter-spacing: -0.01em;
+  color: var(--color-ink-muted);
 }
 
 .recent__list {
@@ -114,10 +120,6 @@
   padding: var(--space-12) 0;
   border-top: var(--rule);
   font-size: var(--text-14);
-}
-
-.recent__item:last-child {
-  border-bottom: var(--rule);
 }
 
 .recent__idea {

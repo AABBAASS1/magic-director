@@ -1,48 +1,30 @@
+/* No box: the rail sits on the ground, grouped by space and type alone. */
 .tally {
   display: flex;
   flex-direction: column;
   gap: var(--space-24);
-  padding: var(--space-24);
-  background: var(--color-panel);
-  border: var(--rule);
-  border-radius: var(--radius);
-}
-
-.tally__header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-12);
 }
 
 .tally__title {
-  font-size: var(--text-20);
+  font-size: var(--text-14);
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
 }
 
 .tally__line-basis,
-.tally__source,
-.tally__figure-formula {
+.tally__source {
   font-size: var(--text-12);
-  font-weight: 600;
+  font-weight: 500;
   line-height: var(--leading-tight);
   color: var(--color-ink-muted);
 }
 
-/* The label and its basis on one line; the formula, if any, under it. */
+/* The label and its basis on one line. */
 .tally__figure-label {
   display: flex;
   align-items: baseline;
   gap: var(--space-8);
-}
-
-/* Under the label, past the swatch slot, so it lines up with the label text. */
-.tally__figure-formula {
-  display: block;
-  margin-top: 2px;
-  margin-left: calc(16px + var(--space-8));
-  font-weight: 500;
 }
 
 /* A fixed 16px slot before every figure label, filled with a swatch or left empty. */
@@ -62,7 +44,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- figures ---- */
+/* ---- figures: four rows, no rules between them; space does the grouping ---- */
 
 .tally__figures {
   width: 100%;
@@ -71,14 +53,8 @@
 
 .tally__figures th,
 .tally__figures td {
-  padding: var(--space-8) 0;
-  border-top: var(--rule);
+  padding: var(--space-4) 0;
   vertical-align: baseline;
-}
-
-.tally__figures tr:last-child th,
-.tally__figures tr:last-child td {
-  border-bottom: var(--rule);
 }
 
 .tally__figures th {
@@ -90,58 +66,7 @@
   text-align: right;
   font-size: var(--text-20);
   font-weight: 600;
-  letter-spacing: -0.01em;
-}
-
-.tally__figures--quiet td {
-  font-size: var(--text-16);
-}
-
-/* ---- the explanations: open on wide screens, a disclosure on narrow ones ---- */
-
-.tally__more-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-24);
-}
-
-/* Wide screens keep it open and need no toggle. */
-.tally__more:not(.tally__more--folding) > .tally__more-summary {
-  display: none;
-}
-
-.tally__more-summary {
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  font-size: var(--text-14);
-  font-weight: 600;
-  cursor: pointer;
-  list-style: none;
-}
-
-.tally__more-summary::-webkit-details-marker {
-  display: none;
-}
-
-/* An authored chevron, drawn from two borders, turns when the panel opens. */
-.tally__more-summary::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: rotate(-45deg);
-  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.tally__more[open] > .tally__more-summary::before {
-  transform: rotate(45deg);
-}
-
-.tally__more--folding[open] > .tally__more-body {
-  margin-top: var(--space-12);
+  letter-spacing: -0.012em;
 }
 
 .tally__budget {
@@ -155,17 +80,23 @@
   font-weight: 600;
 }
 
-/* ---- savings and baseline ---- */
+/* The disclosure sits right under the figures it explains. */
+.tally .math {
+  margin-top: calc(-1 * var(--space-12));
+}
+
+/* ---- inside Show the math: savings, baseline, re-roll rate ---- */
 
 .tally__group {
   display: flex;
   flex-direction: column;
-  gap: var(--space-8);
+  gap: var(--space-4);
 }
 
 .tally__subtitle {
-  font-size: var(--text-14);
+  font-size: var(--text-12);
   font-weight: 700;
+  color: var(--color-ink);
 }
 
 .tally__lines {
@@ -173,19 +104,20 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-12);
+  gap: var(--space-8);
 }
 
 .tally__line {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: 2px;
 }
 
 .tally__line-head {
   display: flex;
   align-items: baseline;
   gap: var(--space-8);
+  color: var(--color-ink);
 }
 
 .tally__line-name {
@@ -197,18 +129,27 @@
   font-weight: 600;
 }
 
-.tally__formula,
-.tally__note,
-.tally__hint,
-.tally__empty {
-  font-size: var(--text-12);
-  line-height: var(--leading-snug);
-  color: var(--color-ink-muted);
-}
-
 .tally__formula {
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
+}
+
+.tally__rate {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--color-ink);
+}
+
+.tally__rate th {
+  text-align: left;
+  font-weight: 700;
+  padding: 0;
+}
+
+.tally__rate td {
+  text-align: right;
+  font-weight: 600;
+  padding: 0;
 }
 
 .tally__overrun {
@@ -216,8 +157,8 @@
   font-size: var(--text-14);
   line-height: var(--leading-snug);
   background: var(--color-cap-tint);
-  border: 1px solid var(--color-cap);
   border-radius: var(--radius);
+  box-shadow: inset 0 0 0 1px var(--color-cap);
 }
 
 /* ---- budget meter: the signature strip ---- */
@@ -335,13 +276,6 @@
   outline-offset: -1px;
 }
 
-/* One line under the legend that says what "headroom after forecast" means. */
-.meter__gloss {
-  flex-basis: 100%;
-  margin: 0;
-  color: var(--color-ink-muted);
-}
-
 /* The cap line: its right edge sits under the red cap edge (the frame keeps 24px of
    spill room past it); a spill's size is written beyond the edge, in that room. */
 .meter__cap-line {
@@ -360,10 +294,3 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .tally__more-summary::before {
-    transition: none;
-  }
-}
-

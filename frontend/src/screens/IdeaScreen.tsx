@@ -98,22 +98,40 @@ export function IdeaScreen() {
           <label htmlFor="idea-text">What do you want to make?</label>
         </h1>
         <p className="screen__lead" id="idea-hint">
-          Describe the Short in a sentence or two. Imagine Engine plans the shots and prices each
-          one. Nothing is spent until you approve the plan.
+          Nothing is spent until you approve the plan.
         </p>
         <textarea
           id="idea-text"
           className="textarea idea__text"
-          rows={5}
+          rows={4}
           maxLength={MAX_IDEA_CHARS}
           value={idea}
+          placeholder="A 15-second Short about…"
           onChange={(event) => changeIdea(event.target.value)}
           onKeyDown={onKeyDown}
+          aria-keyshortcuts="Control+Enter Meta+Enter"
           aria-describedby={showCount ? "idea-hint idea-count" : "idea-hint"}
         />
+        <div className="idea__actions">
+          <button
+            type="submit"
+            // While a suggestion is on screen, it is the main way on; this steps back.
+            className={comingSoon ? "button" : "button button--primary"}
+            disabled={!canSubmit}
+            aria-busy={busy}
+          >
+            {busy ? "Planning…" : "Plan it"}
+          </button>
+          {showCount && (
+            <span className="field__hint idea__count" id="idea-count">
+              <span className="num">{idea.length.toLocaleString("en-US")}</span> of 4,000
+              characters
+            </span>
+          )}
+        </div>
         <div className="idea__examples">
           <p className="field__hint" id="examples-label">
-            Or start from an example:
+            Or try one:
           </p>
           <ul className="idea__example-list" aria-labelledby="examples-label">
             {EXAMPLE_IDEAS.map((example) => (
@@ -129,24 +147,6 @@ export function IdeaScreen() {
               </li>
             ))}
           </ul>
-        </div>
-        <div className="idea__actions">
-          <button
-            type="submit"
-            // While a suggestion is on screen, it is the main way on; this steps back.
-            className={comingSoon ? "button" : "button button--primary"}
-            disabled={!canSubmit}
-            aria-busy={busy}
-          >
-            {busy ? "Planning…" : "Plan it"}
-          </button>
-          <span className="field__hint">Or press Ctrl+Enter in the box.</span>
-          {showCount && (
-            <span className="field__hint idea__count" id="idea-count">
-              <span className="num">{idea.length.toLocaleString("en-US")}</span> of 4,000
-              characters
-            </span>
-          )}
         </div>
       </form>
 
@@ -236,7 +236,7 @@ function RecentRuns() {
         </p>
       )}
       {state.kind === "loaded" && state.runs.length === 0 && (
-        <p className="field__hint">No runs yet. Each run you plan is listed here.</p>
+        <p className="field__hint">No runs yet.</p>
       )}
       {state.kind === "loaded" && state.runs.length > 0 && (
         <ul className="recent__list" aria-labelledby="recent-title">

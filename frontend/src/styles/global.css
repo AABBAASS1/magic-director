@@ -59,6 +59,16 @@ h3 {
   text-wrap: balance;
 }
 
+/* Tracking is size-specific: large type tightens, small type stays near zero. */
+h1 {
+  letter-spacing: -0.022em;
+  line-height: 1.1;
+}
+
+h2 {
+  letter-spacing: -0.012em;
+}
+
 /* Avoid a lone word on a paragraph's last line. */
 p {
   text-wrap: pretty;
@@ -110,23 +120,30 @@ table {
   font-weight: 600;
   line-height: var(--leading-tight);
   color: var(--color-ink);
-  background: var(--color-panel);
-  border: 1px solid var(--color-ink);
+  /* Secondary actions are a quiet tint, not a box: only the primary carries colour. */
+  background: var(--color-tint);
+  border: 1px solid transparent;
   border-radius: var(--radius);
   cursor: pointer;
-  transition: background-color 120ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition:
+    background-color 120ms var(--ease-settle),
+    transform var(--duration-press) ease-out;
 }
 
 .button:hover {
-  background: var(--color-ground);
+  background: var(--color-tint-strong);
 }
 
-.button:active {
-  background: var(--color-rule);
+/* Feedback on pointer-down, not on release: the button gives a little under the press. */
+.button:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
-/* Blue is the colour of the primary action (and full quality). */
+/* Blue is the colour of the primary action (and full quality). One per screen. */
 .button--primary {
+  min-height: 48px;
+  padding: 0 var(--space-24);
+  font-size: var(--text-16);
   color: var(--color-on-ink);
   background: var(--color-full-quality);
   border-color: var(--color-full-quality);
@@ -136,7 +153,7 @@ table {
   background: var(--color-primary-hover);
 }
 
-.button--primary:active {
+.button--primary:active:not(:disabled) {
   background: var(--color-primary-active);
 }
 
@@ -150,13 +167,112 @@ table {
 .button:disabled,
 .button:disabled:hover {
   color: var(--color-ink-muted);
-  background: var(--color-ground);
-  border-color: var(--color-rule);
+  background: var(--color-tint);
+  border-color: transparent;
   cursor: not-allowed;
+}
+
+/* The primary stays recognisably the primary while it waits: dimmed blue, not grey. */
+.button--primary:disabled,
+.button--primary:disabled:hover {
+  color: var(--color-on-ink);
+  background: var(--color-full-quality);
+  border-color: var(--color-full-quality);
+  opacity: 0.4;
 }
 
 .button[aria-busy="true"] {
   cursor: progress;
+}
+
+/* A text action: a link that does something. Quiet until hovered. */
+.text-action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  font: inherit;
+  font-size: var(--text-14);
+  font-weight: 600;
+  color: var(--color-ink);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  text-decoration-color: var(--color-field-border);
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+}
+
+.text-action:hover {
+  text-decoration-color: currentColor;
+}
+
+/* ---- "Show the math": formulas one level deeper, closed by default ---- */
+
+.math {
+  font-size: var(--text-12);
+  line-height: var(--leading-snug);
+  color: var(--color-ink-muted);
+}
+
+.math__summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 44px;
+  font-size: var(--text-14);
+  font-weight: 600;
+  color: var(--color-ink);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.math__summary::-webkit-details-marker {
+  display: none;
+}
+
+/* An authored chevron, two borders, that turns as the disclosure opens. */
+.math__summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-top: -2px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 200ms var(--ease-settle);
+}
+
+.math[open] > .math__summary::before {
+  margin-top: -4px;
+  transform: rotate(45deg);
+}
+
+.math__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding: var(--space-4) 0 var(--space-8);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The content settles in from just above, critically damped (no overshoot). */
+.math[open] > .math__body {
+  animation: math-in var(--duration-appear) var(--ease-settle);
+}
+
+@keyframes math-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.math__term {
+  color: var(--color-ink);
+  font-weight: 600;
 }
 
 .field {
@@ -219,8 +335,8 @@ table {
 .select:disabled,
 .textarea:disabled {
   color: var(--color-ink-muted);
-  background: var(--color-ground);
-  border-color: var(--color-rule);
+  background: var(--color-tint);
+  border-color: transparent;
   cursor: not-allowed;
 }
 
@@ -281,4 +397,34 @@ table {
 
 .swatch--reroll {
   background: var(--color-reroll);
+}
+
+/* ---- reduced motion, transparency and higher contrast ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  /* Gentler, not absent: no movement, the colour change on press stays. */
+  .button,
+  .math__summary::before {
+    transition: background-color 120ms linear;
+  }
+
+  .button:active:not(:disabled) {
+    transform: none;
+  }
+
+  .math[open] > .math__body {
+    animation: math-fade 150ms linear;
+  }
+
+  @keyframes math-fade {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+@media (prefers-contrast: more) {
+  .button:not(.button--primary) {
+    border-color: var(--color-ink);
+  }
 }

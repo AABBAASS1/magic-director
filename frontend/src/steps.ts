@@ -32,6 +32,11 @@ export function runStepPath(id: string, status: RunStatus): string {
   return `/runs/${encodeURIComponent(id)}/${STEP_FOR_STATUS[status]}`;
 }
 
+/** The slug of the step a run's status belongs on: where the run's work is now. */
+export function runStepSlug(status: RunStatus): StepSlug {
+  return STEP_FOR_STATUS[status];
+}
+
 /** The label of the step a run's status belongs on, e.g. "Final" while it finalizes. */
 export function runStepLabel(status: RunStatus): string {
   const slug = STEP_FOR_STATUS[status];

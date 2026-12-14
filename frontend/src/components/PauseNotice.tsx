@@ -154,9 +154,6 @@ function RaiseForm({
               {held > 0 && <> + {formatCredits(held)} held</>} + {formatCredits(toFinish)} still
               forecast.
             </span>
-            <span className="pause__choice-hint">
-              If the forecast holds, the run does not stop again.
-            </span>
           </span>
         </label>
         {twoChoices && (
@@ -169,9 +166,7 @@ function RaiseForm({
             />
             <span>
               Cover the next render: <span className="num">{formatCredits(coverNext)}</span>
-              <span className="pause__choice-hint">
-                The smaller raise. The run may pause again at a later render.
-              </span>
+              <span className="pause__choice-hint">Smaller, but it may pause again.</span>
             </span>
           </label>
         )}
@@ -198,7 +193,7 @@ function RaiseForm({
               step={1}
               value={other}
               aria-invalid={error ? true : undefined}
-              aria-describedby={error ? "raise-hint raise-error" : "raise-hint"}
+              aria-describedby={error ? "raise-error" : undefined}
               onChange={(event) => {
                 setOther(event.target.value);
                 setError(null);
@@ -217,9 +212,6 @@ function RaiseForm({
           {sending ? "Raising…" : label}
         </button>
       </div>
-      <p className="field__hint" id="raise-hint">
-        Amounts are in credits. Rendering resumes at once and still stops at the new cap.
-      </p>
       {error && (
         <p className="field__error" id="raise-error" role="alert">
           {error}

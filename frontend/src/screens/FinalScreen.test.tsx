@@ -118,6 +118,27 @@ describe("FinalScreen", () => {
     );
   });
 
+  it("shows the subtraction up front and keeps the sentence behind Show the math", async () => {
+    const run = finishedRun();
+    renderStep("final", <FinalScreen />, run);
+    const main = screen.getByRole("region", { name: "What this run cost" });
+
+    expect(within(main).getByText(/baseline \(actual\) −/)).toBeVisible();
+    expect(within(main).getByText(/Without drafts/)).not.toBeVisible();
+    expect(within(main).getAllByText("Show the math")).toHaveLength(1);
+
+    await userEvent.setup().click(within(main).getByText("Show the math"));
+    expect(within(main).getByText(/Without drafts/)).toBeVisible();
+    expect(within(main).getByText(run.tally!.baseline_actual_formula!)).toBeVisible();
+  });
+
+  it("has one primary action: Download MP4", () => {
+    renderStep("final", <FinalScreen />, finishedRun());
+    const primaries = document.querySelectorAll(".button--primary");
+    expect(primaries).toHaveLength(1);
+    expect(primaries[0]).toHaveAccessibleName("Download MP4");
+  });
+
   it("says when the run went over its forecast", () => {
     const run = finishedRun();
     run.tally = { ...run.tally!, spent: 2016, predicted: 1872 };
@@ -221,11 +242,6 @@ describe("FinalScreen", () => {
 
     expect(
       screen.getByRole("region", { name: "Paused at the budget cap during full quality" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Amounts are in credits. Rendering resumes at once and still stops at the new cap.",
-      ),
     ).toBeInTheDocument();
     await user.click(
       screen.getByRole("button", { name: "Raise budget to 2,160 and continue" }),

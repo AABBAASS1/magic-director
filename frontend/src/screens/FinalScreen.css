@@ -6,13 +6,16 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: var(--space-24) var(--space-32);
+  gap: var(--space-32) var(--space-48);
 }
 
 /* The finished Short at a size that fits the first screen: 9:16, never taller than the view. */
 .final__video {
   display: block;
-  width: min(100%, 18rem);
+  /* Never taller than about half the view, so Download stays in the first screen. */
+  height: min(32rem, 56svh);
+  width: auto;
+  max-width: 100%;
   aspect-ratio: 9 / 16;
   background: var(--color-ink);
   border-radius: var(--radius);
@@ -22,7 +25,7 @@
   display: flex;
   flex: 1 1 18rem;
   flex-direction: column;
-  gap: var(--space-12);
+  gap: var(--space-8);
   min-width: 0;
 }
 
@@ -40,8 +43,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-8) var(--space-16);
-  margin-top: var(--space-8);
+  gap: var(--space-8) var(--space-24);
+  margin-top: var(--space-16);
   font-size: var(--text-14);
   font-weight: 600;
 }
@@ -50,32 +53,33 @@
   text-decoration: none;
 }
 
-/* ---- the money story: one sentence and one subtraction ---- */
+/* ---- the money story: the subtraction up front, the sentence one level deeper ---- */
 
 .money {
   display: flex;
   flex-direction: column;
-  gap: var(--space-8);
-  margin-top: var(--space-16);
-  padding-top: var(--space-16);
-  border-top: var(--rule);
+  gap: var(--space-4);
+  margin-top: var(--space-32);
   max-width: 60ch;
 }
 
 .money__title {
-  font-size: var(--text-16);
-  font-weight: 700;
-}
-
-.money__sentence {
+  margin-bottom: var(--space-4);
   font-size: var(--text-14);
-  line-height: var(--leading-snug);
+  font-weight: 700;
+  color: var(--color-ink-muted);
 }
 
 .money__check {
   font-size: var(--text-16);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+.money__check--quiet {
+  font-size: var(--text-14);
+  font-weight: 500;
+  color: var(--color-ink-muted);
 }
 
 .final__reserved {
@@ -98,7 +102,7 @@
   justify-content: space-between;
   gap: var(--space-16);
   padding: var(--space-8) 0;
-  border-bottom: var(--rule);
+  border-top: var(--rule);
 }
 
 .final__shot-name {
@@ -118,19 +122,19 @@
   width: 100%;
   height: 12px;
   appearance: none;
-  border: 1px solid var(--color-ink);
+  border: 0;
   border-radius: var(--radius);
-  background: var(--color-panel);
+  background: var(--color-tint-strong);
   overflow: hidden;
 }
 
 .final__bar::-webkit-progress-bar {
-  background: var(--color-panel);
+  background: var(--color-tint-strong);
 }
 
 .final__bar::-webkit-progress-value {
   background: var(--color-full-quality);
-  transition: width 400ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: width var(--duration-appear) var(--ease-settle);
 }
 
 .final__bar::-moz-progress-bar {

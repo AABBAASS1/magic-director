@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import type { ShotOut } from "../api/types";
 import { videoUrl } from "../api/client";
 import { BaselineCheck, ForecastCheck } from "../components/MoneyStory";
+import { ShowTheMath } from "../components/ShowTheMath";
 import { useRunContext } from "../layout/runContext";
 import { formatCredits } from "../lib/format";
 import { runStepLabel, runStepPath } from "../steps";
@@ -87,10 +88,7 @@ export function ExportScreen() {
                 />
                 {shot.policy === "draft" ? "Draft first" : "Full quality, draft skipped"}
               </td>
-              <td>
-                {rendersText(shot)}{" "}
-                <span className="receipt__formula">{shot.spent_formula}</span>
-              </td>
+              <td>{rendersText(shot)}</td>
               <td className="receipt__credits num">{formatCredits(shot.spent)}</td>
             </tr>
           ))}
@@ -108,10 +106,24 @@ export function ExportScreen() {
       </table>
 
       {tally && <BaselineCheck tally={tally} className="export__check" />}
-      {tally && <ForecastCheck tally={tally} className="export__check" />}
+      {tally && <ForecastCheck tally={tally} className="export__check export__check--quiet" />}
+
+      {/* Each shot's charge: the backend's count × unit price, verbatim. */}
+      <ShowTheMath>
+        <ul className="export__formulas">
+          {run.shots.map((shot) => (
+            <li key={shot.id}>
+              <span className="math__term">Shot {shot.index + 1}</span>{" "}
+              <span>{shot.spent_formula}</span>
+            </li>
+          ))}
+        </ul>
+      </ShowTheMath>
 
       <p className="export__new">
-        <Link to="/">Start a new run</Link>
+        <Link className="text-action" to="/">
+          Start a new run
+        </Link>
       </p>
     </div>
   );

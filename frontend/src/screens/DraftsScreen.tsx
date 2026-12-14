@@ -168,9 +168,7 @@ function FinalizeBar({ run, forecast }: { run: RunOut; forecast: Forecast }) {
   if (run.status === "FAILED") return null;
   if (run.status === "PAUSED_BUDGET") {
     return (
-      <p className="finalize__moved">
-        Shot review and full quality wait here; they continue once the budget is raised.
-      </p>
+      <p className="finalize__moved">Review continues once the budget is raised.</p>
     );
   }
   if (run.status === "FINALIZING" || run.status === "FINAL_READY") {
@@ -213,12 +211,11 @@ function FinalizeBar({ run, forecast }: { run: RunOut; forecast: Forecast }) {
 
   let progress: string;
   if (run.status === "DRAFTING") {
-    progress = `Rendering drafts: ${ready + approved} of ${total} shots ready.`;
+    progress = `Rendering drafts: ${ready + approved} of ${total} shots ready`;
   } else if (allApproved) {
-    progress =
-      "Every shot is approved. Drafted shots render again at full quality; the others are reused as they are.";
+    progress = "Every shot is approved";
   } else {
-    progress = `${approved} of ${total} shots approved. Approve every shot to render full quality.`;
+    progress = `${approved} of ${total} shots approved`;
   }
 
   return (
@@ -231,12 +228,25 @@ function FinalizeBar({ run, forecast }: { run: RunOut; forecast: Forecast }) {
             type="button"
             className="button button--primary"
             aria-busy={sending}
+            aria-label={
+              sending
+                ? undefined
+                : `Approve the remaining ${unapproved.length} and render full quality, ${cost} credits`
+            }
             aria-describedby="finalize-progress"
             onClick={() => void startFullQuality(unapproved)}
           >
-            {sending
-              ? "Starting full quality…"
-              : `Approve the remaining ${unapproved.length} and render full quality, ${cost} credits`}
+            {sending ? (
+              "Starting full quality…"
+            ) : (
+              <>
+                Approve the remaining {unapproved.length} and render full quality
+                <span className="finalize__price">
+                  <span className="swatch swatch--full-quality" />
+                  <span className="num">{cost}</span>
+                </span>
+              </>
+            )}
           </button>
         ) : (
           <button
@@ -360,7 +370,10 @@ function ShotCard({
         <h2 id={titleId} className="take__title">
           Shot {number}
         </h2>
-        <p className={`take__status take__status--${shot.status.toLowerCase()}`}>
+        {/* "Ready for review" would repeat on every card; the Approve button says it. */}
+        <p
+          className={`take__status take__status--${shot.status.toLowerCase()}${shot.status === "DRAFT_READY" ? " visually-hidden" : ""}`}
+        >
           {SHOT_STATUS_TEXT[shot.status]}
         </p>
       </header>
@@ -393,30 +406,25 @@ function ShotCard({
       <p className="take__description">{shot.description}</p>
       <p className="take__meta">
         <span>
-          Model <span className="take__value">{shot.model}</span>
-        </span>
-        <span>
           {drafted ? "Drafts rendered" : "Full-quality renders"}{" "}
           <span className="num take__value">{shot.draft_attempts}</span>
         </span>
       </p>
-      {drafted && price ? (
+      {drafted && price && (
         <p className="take__next">
           <span className="swatch swatch--full-quality" />
           {fullQualityLabel(runStatus, shot.status)} <span className="num">{formatCredits(price.final)}</span>
         </p>
-      ) : (
-        <p className="take__hint">Draft skipped, so Regenerate renders it again at full quality.</p>
       )}
 
       {shot.status === "FAILED" && (
         <p className="take__failed">
-          This render failed, so there is nothing to review. Regenerate to try it again.
+          This render failed. Regenerate to try again.
         </p>
       )}
       {showActions && waitsForOthers && (
         <p className="take__hint">
-          You can approve or regenerate it once every shot has finished rendering.
+          Review opens once every shot has finished rendering.
         </p>
       )}
 

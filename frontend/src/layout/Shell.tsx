@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useMatch } from "react-router-dom";
 import { getHealth } from "../api/client";
-import type { Health } from "../api/types";
-import { STEPS } from "../steps";
+import type { Health, RunStatus } from "../api/types";
+import { STEPS, runStepSlug } from "../steps";
 import "./Shell.css";
 
 /**
@@ -11,6 +11,8 @@ import "./Shell.css";
  */
 export function Shell() {
   const [health, setHealth] = useState<Health | null>(null);
+  // The open run's status, reported by RunLayout, so the step nav can say what is next.
+  const [runStatus, setRunStatus] = useState<RunStatus | null>(null);
   const demoMode = health?.demo_mode ?? false;
 
   useEffect(() => {
@@ -37,7 +39,7 @@ export function Shell() {
           <Link to="/" className="topbar__name">
             Imagine Engine
           </Link>
-          <StepNav />
+          <StepNav runStatus={runStatus} />
           {demoMode && (
             // The meaning is in the words, not a tooltip; narrow screens show "Demo" and
             // keep the full sentence for screen readers.
@@ -50,7 +52,7 @@ export function Shell() {
           )}
         </div>
       </header>
-      <Outlet context={{ health } satisfies ShellContext} />
+      <Outlet context={{ health, setRunStatus } satisfies ShellContext} />
     </div>
   );
 }
@@ -59,22 +61,30 @@ export function Shell() {
 export interface ShellContext {
   /** null until /api/health has answered (or if it never does). */
   health: Health | null;
+  /** RunLayout reports the open run's status here (null when no run is open). */
+  setRunStatus: (status: RunStatus | null) => void;
 }
 
 /**
- * Plain tabs for the run's steps. Before a run exists only Idea leads anywhere; the
- * others are plain text, dimmed, so the whole journey is visible from the start. They
- * are not controls, so they carry no disabled state for assistive tech to announce.
+ * Plain tabs for the run's steps, answering "where am I, and where next?": the current
+ * step is underlined, the step where the run's work waits carries a blue "next" mark,
+ * and steps the run has not reached yet are dimmed. Before a run exists only Idea leads
+ * anywhere; the others are plain text, not controls, so they carry no disabled state.
  */
-function StepNav() {
+function StepNav({ runStatus }: { runStatus: RunStatus | null }) {
   const runMatch = useMatch("/runs/:id/*");
   const runId = runMatch?.params.id;
   const onIdea = useMatch("/") !== null;
+  const currentSlug = onIdea ? "idea" : runMatch?.params["*"]?.split("/")[0];
+  // A finished run has no next step: every step is reachable and nothing waits.
+  const finished = runStatus === "FINAL_READY";
+  const workSlug = runId && runStatus && !finished ? runStepSlug(runStatus) : null;
+  const workIndex = STEPS.findIndex((step) => step.slug === workSlug);
 
   return (
     <nav className="steps" aria-label="Run steps">
       <ol className="steps__list">
-        {STEPS.map((step) => {
+        {STEPS.map((step, index) => {
           if (step.slug === "idea") {
             return (
               <li key={step.slug}>
@@ -91,10 +101,21 @@ function StepNav() {
               </li>
             );
           }
+          const isNext = step.slug === workSlug && step.slug !== currentSlug;
+          const later = workIndex >= 0 && index > workIndex;
           return (
             <li key={step.slug}>
-              <NavLink to={`/runs/${runId}/${step.slug}`} className="steps__item">
+              <NavLink
+                to={`/runs/${runId}/${step.slug}`}
+                className={`steps__item${later ? " steps__item--later" : ""}`}
+              >
                 {step.label}
+                {isNext && (
+                  <>
+                    <span className="steps__next" aria-hidden="true" />
+                    <span className="visually-hidden">, next</span>
+                  </>
+                )}
               </NavLink>
             </li>
           );

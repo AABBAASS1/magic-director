@@ -1,5 +1,5 @@
 .drafts {
-  gap: var(--space-24);
+  gap: var(--space-32);
 }
 
 .drafts__header {
@@ -19,9 +19,8 @@
   flex-direction: column;
   gap: var(--space-8);
   max-width: 68ch;
-  padding: var(--space-16) 0;
+  padding-top: var(--space-16);
   border-top: 2px solid var(--color-cap);
-  border-bottom: var(--rule);
   font-size: var(--text-14);
 }
 
@@ -33,14 +32,12 @@
 
 /* ---- the decision: render full quality ---- */
 
+/* The one primary and its progress, grouped by space; no band of rules. */
 .finalize {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8) var(--space-16);
-  padding: var(--space-16) 0;
-  border-top: 1px solid var(--color-ink);
-  border-bottom: var(--rule);
 }
 
 .finalize__actions {
@@ -63,12 +60,24 @@
 
 /* Narrow screens: the decision stays in reach under the top bar while shots scroll. */
 @media (max-width: 900px) {
+  /* A translucent ground layer, so shots scroll visibly under it (no hard edge). */
   .finalize {
     position: sticky;
     top: var(--topbar-height);
     z-index: 5;
-    padding: var(--space-8) 0;
-    background: var(--color-panel);
+    margin: 0 calc(-1 * var(--space-16));
+    padding: var(--space-8) var(--space-16);
+    background: rgba(241, 241, 238, 0.86);
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
+    backdrop-filter: blur(16px) saturate(180%);
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .finalize {
+      background: var(--color-ground);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
   }
 
   .finalize__actions,
@@ -78,10 +87,9 @@
 }
 
 .finalize__progress {
-  flex: 1 1 28ch;
-  max-width: 60ch;
+  flex: 1 1 20ch;
   font-size: var(--text-14);
-  color: var(--color-ink);
+  color: var(--color-ink-muted);
 }
 
 .finalize__error {
@@ -114,13 +122,12 @@
   min-width: 0;
 }
 
+/* No card and no rule: each shot is a column, its frame the anchor. */
 .take {
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
   height: 100%;
-  padding-top: var(--space-12);
-  border-top: 1px solid var(--color-ink);
 }
 
 .take__head {
@@ -273,7 +280,7 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
   gap: var(--space-8);
   margin-top: auto;
-  padding-top: var(--space-4);
+  padding-top: var(--space-8);
 }
 
 .take__actions .button {

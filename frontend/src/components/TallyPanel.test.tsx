@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
 import {
   BASELINE_FORMULA,
   DRAFTS_CAUGHT_ACTUAL_FORMULA,
@@ -8,24 +9,7 @@ import {
 } from "../test/fixtures";
 import { TallyPanel } from "./TallyPanel";
 
-/** Pretends the viewport is (or is not) 900px wide or less. */
-function stubMatchMedia(narrow: boolean) {
-  vi.stubGlobal(
-    "matchMedia",
-    vi.fn((query: string) => ({
-      matches: narrow,
-      media: query,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    })),
-  );
-}
-
 describe("TallyPanel", () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
   it("renders each savings line with formula verbatim", () => {
     render(<TallyPanel tally={makeTally()} budget={2500} />);
 
@@ -51,9 +35,9 @@ describe("TallyPanel", () => {
   it("names the two 'left' figures so they cannot be confused", () => {
     render(<TallyPanel tally={makeTally({ spent: 480, reserved: 192 })} budget={2500} />);
 
-    // The table figure says what it is and how it is worked out...
-    const row = screen.getByRole("row", { name: /left in budget/i });
-    expect(row).toHaveTextContent("budget − spent − held");
+    // The table figure says what it is; how it is worked out sits one level deeper...
+    expect(screen.getByRole("row", { name: /left in budget/i })).not.toHaveTextContent("held");
+    expect(screen.getByText("Left in budget = budget − spent − held")).toBeInTheDocument();
     expect(screen.queryByRole("row", { name: /^remaining/i })).not.toBeInTheDocument();
     // ...and the meter's figure, only in its legend, says it also takes the forecast off.
     expect(screen.getByText("Headroom after forecast")).toBeInTheDocument();
@@ -88,8 +72,9 @@ describe("TallyPanel", () => {
     expect(screen.getByRole("row", { name: /predicted/i })).toHaveTextContent("estimate");
   });
 
-  it("labels reroll rate as assumption", () => {
+  it("labels reroll rate as assumption", async () => {
     render(<TallyPanel tally={makeTally()} budget={2500} />);
+    await userEvent.setup().click(screen.getByText("Show the math"));
 
     const row = screen.getByRole("row", { name: /re-roll rate/i });
     expect(row).toHaveTextContent("0.50");
@@ -145,20 +130,25 @@ describe("TallyPanel", () => {
     expect(screen.getByText("+372")).toBeInTheDocument();
   });
 
-  it("keeps savings and baseline behind a disclosure on narrow screens", () => {
-    stubMatchMedia(true);
+  it("shows the four figures up front and keeps every formula behind Show the math", () => {
     render(<TallyPanel tally={makeTally()} budget={2500} />);
 
     expect(screen.getByRole("row", { name: /predicted/i })).toBeVisible();
+    expect(screen.getByText("Show the math")).toBeVisible();
     expect(screen.getByText(DRAFTS_CAUGHT_ESTIMATE_FORMULA)).not.toBeVisible();
-    expect(screen.getByText("Savings and baseline")).toBeVisible();
+    expect(screen.getByText(BASELINE_FORMULA)).not.toBeVisible();
+    expect(screen.getAllByText("Show the math")).toHaveLength(1);
   });
 
-  it("shows savings and baseline open on wide screens", () => {
-    stubMatchMedia(false);
+  it("Show the math reveals the savings and baseline formulas verbatim", async () => {
+    const user = userEvent.setup();
     render(<TallyPanel tally={makeTally()} budget={2500} />);
 
+    await user.click(screen.getByText("Show the math"));
+
     expect(screen.getByText(DRAFTS_CAUGHT_ESTIMATE_FORMULA)).toBeVisible();
+    expect(screen.getByText(BASELINE_FORMULA)).toBeVisible();
+    expect(screen.getByRole("row", { name: /re-roll rate/i })).toHaveTextContent("0.50");
   });
 
   it("warns about an overrun only when there is one", () => {
@@ -222,6 +212,15 @@ describe("TallyPanel", () => {
     for (const name of [/^predicted/i, /^left in budget/i]) {
       expect(screen.getByRole("row", { name }).querySelector(".swatch")).toBeNull();
     }
+  });
+
+  it("keys only what the strip draws: a zero spent or reserved gets no legend entry", () => {
+    render(<TallyPanel tally={makeTally({ spent: 0, reserved: 0 })} budget={2500} />);
+    const legend = screen.getByText("Headroom after forecast").closest("ul");
+
+    expect(legend).not.toHaveTextContent("Spent");
+    expect(legend).not.toHaveTextContent("Reserved");
+    expect(legend).toHaveTextContent("Forecast");
   });
 
   it("puts the cap label on its own line, apart from the legend", () => {

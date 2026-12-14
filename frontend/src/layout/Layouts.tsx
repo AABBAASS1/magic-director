@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { Link, Outlet, useOutletContext, useParams } from "react-router-dom";
 import { BudgetMeter, TallyPanel } from "../components/TallyPanel";
 import { useMonthlyCredits } from "../hooks/useMonthlyCredits";
@@ -7,19 +7,13 @@ import { type RunContext, STATUS_LABELS } from "./runContext";
 import type { ShellContext } from "./Shell";
 import "./Layouts.css";
 
-/** Two columns: the step's work on the left, the tally rail on the right. */
-function Workspace({
-  rail,
-  mainFirst = false,
-  children,
-}: {
-  rail?: ReactNode;
-  /** Narrow screens show the work before the tally (Idea: nothing to tally yet). */
-  mainFirst?: boolean;
-  children: ReactNode;
-}) {
+/**
+ * Two columns: the step's work on the left, the tally rail on the right. Narrow screens
+ * stack them with the work first, so each step's one primary action is in the first view.
+ */
+function Workspace({ rail, children }: { rail?: ReactNode; children: ReactNode }) {
   return (
-    <div className={mainFirst ? "workspace workspace--main-first" : "workspace"}>
+    <div className="workspace">
       {/* The skip link's target; tabIndex lets it take focus without being a tab stop. */}
       <main className="workspace__main" id="work" tabIndex={-1}>
         {children}
@@ -46,17 +40,13 @@ export function IdeaLayout() {
 
   return (
     <Workspace
-      mainFirst
       rail={
         <RailMessage>
           <h2 className="rail-message__title">Tally</h2>
           {typeof health?.default_budget === "number" && (
-            <BudgetMeter tally={NO_RUN} budget={health.default_budget} />
+            <BudgetMeter tally={NO_RUN} budget={health.default_budget} legend={false} />
           )}
-          <p>
-            No run yet. A new run starts with this budget as its hard cap; once your idea is
-            planned, its forecast fills the meter.
-          </p>
+          <p>No run yet. Your plan's forecast fills this meter.</p>
         </RailMessage>
       }
     >
@@ -70,6 +60,13 @@ export function RunLayout() {
   const { id = "" } = useParams();
   const { run, error, refresh } = useRun(id);
   const [monthlyCredits, setMonthlyCredits] = useMonthlyCredits();
+  // Tell the step nav where this run's work is, so it can mark the next step.
+  const setRunStatus = useOutletContext<ShellContext | undefined>()?.setRunStatus;
+  const status = run?.status ?? null;
+  useEffect(() => {
+    setRunStatus?.(status);
+    return () => setRunStatus?.(null);
+  }, [setRunStatus, status]);
 
   if (error && !run && error.status === 404) {
     return (

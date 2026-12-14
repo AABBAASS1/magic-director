@@ -1,4 +1,5 @@
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { RunOut } from "../api/types";
 import { makeForecast, makeRun, makeShots, makeTally } from "../test/fixtures";
@@ -53,17 +54,9 @@ describe("ExportScreen", () => {
     const receipt = screen.getByRole("table", { name: "Credits by shot" });
     const rows = within(receipt).getAllByRole("row");
 
-    expect(rows[1]).toHaveTextContent(
-      "Shot 1Full quality, draft skipped1 full-quality render 1 × 288 = 288288",
-    );
-    // Unit prices from the backend's real charges (critique F24).
-    expect(rows[2]).toHaveTextContent(
-      "Shot 2Draft first2 drafts, 1 full-quality render 2 × 192 + 1 × 720 = 1,1041,104",
-    );
-    expect(within(rows[2]).getByText("2 × 192 + 1 × 720 = 1,104")).toBeInTheDocument();
-    expect(rows[3]).toHaveTextContent(
-      "Shot 3Full quality, draft skipped1 full-quality render 1 × 288 = 288288",
-    );
+    expect(rows[1]).toHaveTextContent("Shot 1Full quality, draft skipped1 full-quality render288");
+    expect(rows[2]).toHaveTextContent("Shot 2Draft first2 drafts, 1 full-quality render1,104");
+    expect(rows[3]).toHaveTextContent("Shot 3Full quality, draft skipped1 full-quality render288");
     expect(within(receipt).getByRole("row", { name: /Spent/ })).toHaveTextContent("1,680");
     expect(screen.getByText(/actual vs/)).toHaveTextContent(
       "1,680 actual vs 1,872 forecast: 192 under",
@@ -71,6 +64,17 @@ describe("ExportScreen", () => {
     expect(screen.getByText(/baseline \(actual\) −/)).toHaveTextContent(
       "2,016 baseline (actual) − 1,680 spent = 336 saved",
     );
+  });
+
+  it("keeps each shot's charge formula behind Show the math, verbatim", async () => {
+    renderStep("export", <ExportScreen />, finishedRun());
+    // Unit prices from the backend's real charges (critique F24).
+    const formula = screen.getByText("2 × 192 + 1 × 720 = 1,104");
+    expect(formula).not.toBeVisible();
+
+    await userEvent.setup().click(screen.getByText("Show the math"));
+    expect(formula).toBeVisible();
+    expect(formula.closest("li")).toHaveTextContent(/^Shot 2/);
   });
 
   it("ends with a way to start a new run", () => {

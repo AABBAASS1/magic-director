@@ -4,7 +4,7 @@
 }
 
 .plan {
-  gap: var(--space-32);
+  gap: var(--space-48);
 }
 
 .plan__header {
@@ -24,6 +24,38 @@
   font-weight: 600;
 }
 
+/* The math sits right under the settings it explains, not as its own section. */
+.plan__math {
+  margin-top: calc(-1 * var(--space-32));
+}
+
+.plan__math .breakdown {
+  font-size: var(--text-14);
+  color: var(--color-ink);
+}
+
+.plan__reasons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 68ch;
+}
+
+.plan__reason-list,
+.plan__prompts {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 68ch;
+}
+
+.plan__section .math {
+  margin-top: calc(-1 * var(--space-8));
+}
+
 .plan__section {
   display: flex;
   flex-direction: column;
@@ -33,7 +65,7 @@
 .plan__title {
   font-size: var(--text-20);
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.012em;
 }
 
 /* ---- shots table ---- */
@@ -70,15 +102,11 @@
   font-weight: 600;
   color: var(--color-ink-muted);
   border-top: none;
-  border-bottom: 1px solid var(--color-ink);
+  border-bottom: var(--rule);
 }
 
 .shots tbody tr:first-child > * {
   border-top: none;
-}
-
-.shots tbody tr:last-child > * {
-  border-bottom: var(--rule);
 }
 
 .shots tfoot th,
@@ -116,13 +144,6 @@
 
 .shots__description {
   font-weight: 600;
-}
-
-.shots__prompt,
-.shots__reason {
-  margin-top: var(--space-4);
-  font-size: var(--text-12);
-  color: var(--color-ink-muted);
 }
 
 .shots__model {
@@ -168,11 +189,8 @@
   }
 
   .shots tbody tr:first-child {
-    border-top: 1px solid var(--color-ink);
-  }
-
-  .shots tbody tr:last-child {
-    border-bottom: var(--rule);
+    border-top: none;
+    padding-top: 0;
   }
 
   .shots th,
@@ -267,10 +285,10 @@
 }
 
 .breakdown__caption {
-  padding-bottom: var(--space-8);
+  padding-bottom: var(--space-4);
   text-align: left;
-  font-size: var(--text-14);
-  font-weight: 700;
+  font-size: var(--text-12);
+  font-weight: 600;
 }
 
 .breakdown th,
@@ -317,26 +335,16 @@
 
 .breakdown__total th,
 .breakdown__total td {
-  border-top: 1px solid var(--color-ink);
   font-weight: 700;
 }
 
-.breakdown__total td {
-  font-size: var(--text-20);
-}
-
-
-
-
 /* ---- the decision bar: total against budget, and Approve ---- */
 
+/* No band of rules: the total and its one primary action, grouped by space. */
 .verdict {
   display: flex;
   flex-direction: column;
   gap: var(--space-16);
-  padding: var(--space-16) 0;
-  border-top: 1px solid var(--color-ink);
-  border-bottom: var(--rule);
 }
 
 .verdict__summary {
@@ -351,10 +359,18 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-4) var(--space-8);
+  gap: var(--space-4) var(--space-12);
   margin: 0;
-  font-size: var(--text-16);
+  font-size: var(--text-20);
   font-weight: 600;
+  letter-spacing: -0.012em;
+}
+
+.verdict__baseline {
+  font-size: var(--text-14);
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
 }
 
 /* Words, not only colour, say the forecast is over the budget. */
@@ -366,7 +382,6 @@
   letter-spacing: 0;
   color: var(--color-cap-text);
   background: var(--color-cap-tint);
-  border: 1px solid var(--color-cap);
   border-radius: var(--radius);
 }
 
@@ -381,10 +396,26 @@
   display: none;
 }
 
+/* Margins, not gap: the always-present (often empty) live region must take no room. */
 .verdict__form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-12);
+}
+
+.verdict__form > * + * {
+  margin-top: var(--space-12);
+}
+
+.verdict__form > #over-budget:empty {
+  margin-top: 0;
+}
+
+.verdict__form > #over-budget:empty + * {
+  margin-top: 0;
+}
+
+.plan__header + .verdict {
+  margin-top: calc(-1 * var(--space-16));
 }
 
 .verdict__approve {
@@ -395,12 +426,10 @@
 }
 
 .verdict__approve .field__hint {
-  flex: 1 1 28ch;
-  max-width: 60ch;
+  flex: 1 1 20ch;
 }
 
 /* ---- approval ---- */
-
 
 .plan__over {
   display: flex;
@@ -411,7 +440,6 @@
   font-size: var(--text-14);
   line-height: var(--leading-snug);
   background: var(--color-cap-tint);
-  border: 1px solid var(--color-cap);
   border-radius: var(--radius);
 }
 

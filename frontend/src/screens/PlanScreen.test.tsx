@@ -56,23 +56,62 @@ function renderPlan(run: RunOut, context: Partial<RunContext> = {}) {
   return Object.assign(value, { showRun });
 }
 
-const APPROVE = /^Approve (up to )?[0-9,]+ credits and start rendering$/;
+const APPROVE = /^Approve (up to )?[0-9,]+ credits$/;
 
 describe("PlanScreen", () => {
   afterEach(() => {
     vi.clearAllMocks();
   });
 
-  it("lists each shot with its draft decision and reason verbatim", () => {
+  it("lists each shot with its model and draft decision", () => {
     renderPlan(plannedRun());
     const rows = screen.getAllByRole("row", { name: /^Shot [0-9]/ });
     expect(rows).toHaveLength(3);
     expect(within(rows[1]).getByText("wan-3.0")).toBeInTheDocument();
-    expect(within(rows[1]).getByText(DRAFT_FIRST_REASON)).toBeInTheDocument();
-    expect(within(rows[0]).getByText(SKIP_DRAFT_REASON)).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Draft first")).toBeInTheDocument();
+    expect(within(rows[0]).getByText("Full quality, draft skipped")).toBeInTheDocument();
+  });
+
+  it("keeps the reasons and formulas behind one Show the math, closed by default", () => {
+    renderPlan(plannedRun());
+
+    expect(screen.getAllByText("Show the math")).toHaveLength(1);
+    expect(screen.getByText(DRAFT_FIRST_REASON)).not.toBeVisible();
+    expect(screen.getByText(TOTAL_FORMULA)).not.toBeVisible();
+  });
+
+  it("Show the math reveals each shot's draft reason and the forecast, verbatim", async () => {
+    const user = userEvent.setup();
+    renderPlan(plannedRun());
+
+    await user.click(screen.getByText("Show the math"));
+
+    expect(screen.getByText(DRAFT_FIRST_REASON)).toBeVisible();
+    expect(screen.getByText(DRAFT_FIRST_REASON).closest("li")).toHaveTextContent(/^Shot 2/);
+    expect(screen.getAllByText(SKIP_DRAFT_REASON)[0]).toBeVisible();
     expect(screen.getByText(/expected re-rolls/i)).toHaveTextContent("0.50");
     expect(screen.getByText(/expected re-rolls/i)).toHaveTextContent("assumption");
     expect(screen.getByRole("row", { name: /^Total total =/ })).toHaveTextContent("1,872");
+  });
+
+  it("keeps the prompts one level deeper too", async () => {
+    const user = userEvent.setup();
+    const run = plannedRun();
+    renderPlan(run);
+    const prompt = run.shots[0].prompt;
+
+    expect(screen.getByText(prompt)).not.toBeVisible();
+    await user.click(screen.getByText("Show prompts"));
+    expect(screen.getByText(prompt)).toBeVisible();
+  });
+
+  it("has one primary action: Approve", () => {
+    renderPlan(plannedRun());
+    const primaries = screen
+      .getAllByRole("button")
+      .filter((button) => button.classList.contains("button--primary"));
+    expect(primaries).toHaveLength(1);
+    expect(primaries[0]).toHaveAccessibleName(APPROVE);
   });
 
   it("forecast over budget requires explicit checkbox", async () => {
@@ -202,14 +241,10 @@ describe("PlanScreen", () => {
     renderPlan(plannedRun({ budget: 2500 }));
 
     expect(
-      screen.getByRole("button", { name: "Approve 1,872 credits and start rendering" }),
+      screen.getByRole("button", { name: "Approve 1,872 credits" }),
     ).toBeInTheDocument();
     // From forecast.shots: shot 2 drafts first, shots 1 and 3 skip the draft.
-    expect(
-      screen.getByText(
-        "Starts now: 1 shot renders a draft for review, 2 shots render at full quality directly.",
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Starts now: 1 draft, 2 full-quality renders.")).toBeInTheDocument();
   });
 
   it("puts the decision (total, budget, Approve) before the shot table", () => {
@@ -223,6 +258,12 @@ describe("PlanScreen", () => {
     const bar = screen.getByRole("region", { name: "Decision" });
     // One body-size line, not a hero number (finish review).
     expect(bar).toHaveTextContent("1,872 of 2,500 budget");
+  });
+
+  it("puts the forecast's baseline beside the total, so the saving can be read at a glance", () => {
+    renderPlan(plannedRun({ budget: 2500 }));
+    const bar = screen.getByRole("region", { name: "Decision" });
+    expect(bar).toHaveTextContent("without drafts 1,944");
   });
 
   it("shows a dash, never 'skipped', for a shot with no draft cost", () => {
@@ -242,7 +283,7 @@ describe("PlanScreen", () => {
     renderPlan(plannedRun({ budget: 1500 }));
 
     expect(
-      screen.getByRole("button", { name: "Approve up to 1,500 credits and start rendering" }),
+      screen.getByRole("button", { name: "Approve up to 1,500 credits" }),
     ).toBeInTheDocument();
   });
 
@@ -311,8 +352,9 @@ describe("PlanScreen", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows every forecast figure's formula verbatim, from the backend", () => {
+  it("shows every forecast figure's formula verbatim, from the backend", async () => {
     renderPlan(plannedRun());
+    await userEvent.setup().click(screen.getByText("Show the math"));
     const table = screen.getByRole("table", { name: /Forecast at 1080p/ });
 
     for (const formula of [DRAFTS_FORMULA, REROLLS_FORMULA, FINALS_FORMULA, TOTAL_FORMULA]) {

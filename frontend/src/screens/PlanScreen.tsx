@@ -11,15 +11,11 @@ import type {
 } from "../api/types";
 import { STATUS_LABELS, useRunContext } from "../layout/runContext";
 import { WHOLE_NUMBER, budgetErrorText, errorText, sentence } from "../lib/errors";
+import { ShowTheMath } from "../components/ShowTheMath";
 import { formatCredits, formatRate } from "../lib/format";
 import "./PlanScreen.css";
 
 const RESOLUTIONS: FinalResolution[] = ["480p", "720p", "1080p"];
-
-/** "1 shot renders" / "2 shots render": the verb agrees with the count. */
-function shots(count: number, singular: string, plural: string): string {
-  return count === 1 ? `1 shot ${singular}` : `${count} shots ${plural}`;
-}
 
 /**
  * What pressing Approve starts, counted from the backend's per-shot draft policy:
@@ -29,8 +25,10 @@ function startsNow(forecast: Forecast): string {
   const drafted = forecast.shots.filter((shot) => shot.policy === "draft").length;
   const direct = forecast.shots.length - drafted;
   const parts = [];
-  if (drafted > 0) parts.push(shots(drafted, "renders a draft", "render drafts") + " for review");
-  if (direct > 0) parts.push(shots(direct, "renders", "render") + " at full quality directly");
+  if (drafted > 0) parts.push(drafted === 1 ? "1 draft" : `${drafted} drafts`);
+  if (direct > 0) {
+    parts.push(direct === 1 ? "1 full-quality render" : `${direct} full-quality renders`);
+  }
   return `Starts now: ${parts.join(", ")}.`;
 }
 
@@ -134,7 +132,11 @@ function PlanDetails({ run, forecast }: { run: RunOut; forecast: Forecast }) {
         pricing={pricing}
       />
       <ShotsTable shots={run.shots} forecast={forecast} />
-      <CostSection run={run} forecast={forecast} editable={editable} saving={saving} save={save} />
+      <CostSection run={run} editable={editable} saving={saving} save={save} />
+      <ShowTheMath className="plan__math">
+        <ForecastTable forecast={forecast} />
+        <DraftReasons shots={run.shots} forecast={forecast} />
+      </ShowTheMath>
     </div>
   );
 }
@@ -204,6 +206,10 @@ function DecisionBar({
             <span className="num">{formatCredits(run.budget)}</span> budget
           </span>
           {overBudget && <span className="verdict__over">Over budget</span>}
+          {/* The backend's baseline: the same plan with no drafts, so the saving reads at a glance. */}
+          <span className="verdict__baseline">
+            without drafts <span className="num">{formatCredits(forecast.baseline)}</span>
+          </span>
         </p>
         {/* Always in the page, so screen readers hear each change to it. */}
         <p className="verdict__pricing" aria-live="polite">
@@ -217,10 +223,8 @@ function DecisionBar({
             {overBudget && (
               <div className="plan__over">
                 <p>
-                  The forecast (<span className="num">{formatCredits(forecast.total)}</span>) is
-                  over the budget (<span className="num">{formatCredits(run.budget)}</span>).{" "}
-                  <a href="#plan-budget">Raise the budget</a>, pick a lower resolution, or approve
-                  anyway: rendering pauses at the cap and asks before spending more.
+                  The forecast is over the budget. <a href="#plan-budget">Raise the budget</a>, or
+                  approve anyway: rendering pauses at the cap.
                 </p>
                 <label className="checkbox">
                   <input
@@ -245,11 +249,11 @@ function DecisionBar({
               {approving
                 ? "Approving…"
                 : overBudget
-                  ? `Approve up to ${formatCredits(run.budget)} credits and start rendering`
-                  : `Approve ${formatCredits(forecast.total)} credits and start rendering`}
+                  ? `Approve up to ${formatCredits(run.budget)} credits`
+                  : `Approve ${formatCredits(forecast.total)} credits`}
             </button>
             <p className="field__hint" id="approve-starts">
-              <span>{startsNow(forecast)}</span> Spending never goes past the budget.
+              {startsNow(forecast)}
             </p>
           </div>
           {approveError && (
@@ -315,7 +319,6 @@ function ShotsTable({ shots, forecast }: { shots: ShotOut[]; forecast: Forecast 
                 </th>
                 <td data-label="Shot">
                   <p className="shots__description">{shot.description}</p>
-                  <p className="shots__prompt">{shot.prompt}</p>
                 </td>
                 <td data-label="Model">
                   <span className="shots__model">{shot.model}</span>
@@ -344,7 +347,6 @@ function ShotsTable({ shots, forecast }: { shots: ShotOut[]; forecast: Forecast 
                     />
                     {policy === "draft" ? "Draft first" : "Full quality, draft skipped"}
                   </p>
-                  <p className="shots__reason">{cost?.reason ?? shot.policy_reason}</p>
                 </td>
               </tr>
             );
@@ -362,6 +364,36 @@ function ShotsTable({ shots, forecast }: { shots: ShotOut[]; forecast: Forecast 
           </tr>
         </tfoot>
       </table>
+      <details className="math">
+        <summary className="math__summary">Show prompts</summary>
+        <ol className="math__body plan__prompts">
+          {shots.map((shot) => (
+            <li key={shot.id}>
+              <span className="math__term">Shot {shot.index + 1}</span> {shot.prompt}
+            </li>
+          ))}
+        </ol>
+      </details>
+    </section>
+  );
+}
+
+/** Why each shot drafts first or skips the draft: the backend's reason, verbatim. */
+function DraftReasons({ shots, forecast }: { shots: ShotOut[]; forecast: Forecast }) {
+  const costs = new Map<number, ShotForecast>(forecast.shots.map((shot) => [shot.index, shot]));
+  return (
+    <section className="plan__reasons" aria-labelledby="plan-reasons-title">
+      <h3 id="plan-reasons-title" className="math__term">
+        Draft decisions
+      </h3>
+      <ul className="plan__reason-list">
+        {shots.map((shot) => (
+          <li key={shot.id}>
+            <span className="math__term">Shot {shot.index + 1}</span>{" "}
+            {costs.get(shot.index)?.reason ?? shot.policy_reason}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -370,13 +402,11 @@ function ShotsTable({ shots, forecast }: { shots: ShotOut[]; forecast: Forecast 
 
 function CostSection({
   run,
-  forecast,
   editable,
   saving,
   save,
 }: {
   run: RunOut;
-  forecast: Forecast;
   editable: boolean;
   saving: boolean;
   save: (settings: PlanSettings, describeError?: (caught: unknown) => string) => Promise<string | null>;
@@ -446,7 +476,7 @@ function CostSection({
   return (
     <section className="plan__section" aria-labelledby="plan-cost-title">
       <h2 id="plan-cost-title" className="plan__title">
-        Cost
+        Settings
       </h2>
 
       <div className="plan__fields">
@@ -497,7 +527,7 @@ function CostSection({
             }}
           />
           <p className="field__hint" id="budget-hint">
-            Credits. The hard cap: spending stops here.
+            The hard cap, in credits.
           </p>
           {budgetError && (
             <div className="field__error-row">
@@ -528,7 +558,7 @@ function CostSection({
             onChange={(event) => changeMonthly(event.target.value)}
           />
           <p className="field__hint" id="monthly-hint">
-            Optional. The tally shows the budget as a share of it. Kept in this browser.
+            Optional.
           </p>
           {monthlyError && (
             <p className="field__error" id="monthly-error">
@@ -538,7 +568,6 @@ function CostSection({
         </div>
       </div>
 
-      <ForecastTable forecast={forecast} />
     </section>
   );
 }

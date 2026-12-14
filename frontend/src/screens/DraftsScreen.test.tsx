@@ -105,9 +105,11 @@ describe("DraftsScreen", () => {
     renderStep("drafts", <DraftsScreen />, draftsRun(["DRAFT_READY", "DRAFT_READY", "DRAFT_READY"]));
     const cards = screen.getAllByRole("article");
     expect(within(cards[1]).getByText(/Full quality next/)).toHaveTextContent("Full quality next 720");
-    // Skipped shots are already full quality; their hint says what Regenerate does.
+    // Skipped shots are already full quality: their kind line and Regenerate price say so,
+    // with no extra sentence (owner feedback: too much text).
     expect(within(cards[0]).queryByText(/Full quality next/)).not.toBeInTheDocument();
-    expect(within(cards[0]).getByText(/renders it again at full quality/)).toBeInTheDocument();
+    expect(within(cards[0]).queryByText(/renders it again at full quality/)).not.toBeInTheDocument();
+    expect(within(cards[0]).getByText("Full quality, draft skipped")).toBeInTheDocument();
   });
 
   it("approves the remaining shots and renders full quality in one explicit step", async () => {
@@ -139,6 +141,15 @@ describe("DraftsScreen", () => {
     expect(approveRest).toHaveClass("button--primary");
     expect(approveRest).toBeEnabled();
     expect(screen.queryByRole("button", { name: RENDER_FULL })).not.toBeInTheDocument();
+  });
+
+  it("has exactly one primary action while shots wait for review", () => {
+    renderStep("drafts", <DraftsScreen />, draftsRun(["DRAFT_READY", "DRAFT_READY", "DRAFT_READY"]));
+    const primaries = screen
+      .getAllByRole("button")
+      .filter((button) => button.classList.contains("button--primary"));
+    expect(primaries).toHaveLength(1);
+    expect(screen.getByText("0 of 3 shots approved")).toBeInTheDocument();
   });
 
   it("once every shot is approved, Render full quality is the primary", () => {
@@ -256,7 +267,8 @@ describe("DraftsScreen", () => {
     expect(within(cards[0]).getByText(/Full-quality renders/)).toHaveTextContent(
       "Full-quality renders 1",
     );
-    expect(within(cards[1]).getByText(/^Model/)).toHaveTextContent("Model wan-3.0");
+    // The model is on the Plan; the review card keeps only what changes here.
+    expect(within(cards[1]).queryByText(/^Model/)).not.toBeInTheDocument();
 
     expect(within(cards[0]).getByText("Ready for review")).toBeInTheDocument();
     expect(within(cards[2]).getByText("Waiting to render")).toBeInTheDocument();

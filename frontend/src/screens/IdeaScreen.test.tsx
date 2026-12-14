@@ -130,9 +130,21 @@ describe("IdeaScreen", () => {
     expect(screen.getByRole("button", { name: "Plan it" })).toBeEnabled();
   });
 
-  it("shows the Ctrl+Enter shortcut", () => {
+  it("announces the Ctrl+Enter shortcut on the box instead of a line of hint text", () => {
     renderIdea();
-    expect(screen.getByText(/Ctrl\+Enter/)).toBeInTheDocument();
+    expect(screen.getByLabelText("What do you want to make?")).toHaveAttribute(
+      "aria-keyshortcuts",
+      "Control+Enter Meta+Enter",
+    );
+    expect(screen.queryByText(/Ctrl\+Enter/)).not.toBeInTheDocument();
+  });
+
+  it("puts Plan it right under the box, before the examples", () => {
+    renderIdea();
+    const planIt = screen.getByRole("button", { name: "Plan it" });
+    const example = screen.getAllByRole("button", { name: /^Use example:/ })[0];
+    expect(planIt.compareDocumentPosition(example) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByRole("button").filter((b) => b.classList.contains("button--primary"))).toHaveLength(1);
   });
 
   it("shows the character count only past 80% of the limit", () => {

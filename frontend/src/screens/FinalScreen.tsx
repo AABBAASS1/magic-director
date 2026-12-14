@@ -48,14 +48,16 @@ export function FinalScreen() {
           <div className="final__side">
             <p className="screen__lead final__idea">{run.idea}</p>
             <p className="final__facts">
-              {run.shots.length} shots joined into one{" "}
-              <span className="num">{seconds}</span> s video at {run.final_resolution}.
+              {run.shots.length} shots, <span className="num">{seconds}</span> s,{" "}
+              {run.final_resolution}
             </p>
             <p className="final__next">
               <a className="button button--primary" href={run.video_url} download>
                 Download MP4
               </a>
-              <Link to={`/runs/${run.id}/export`}>See the receipt</Link>
+              <Link className="text-action" to={`/runs/${run.id}/export`}>
+                See the receipt
+              </Link>
             </p>
             {run.tally && <MoneyStory tally={run.tally} shots={run.shots} />}
           </div>

@@ -1,8 +1,8 @@
-import { type CSSProperties, useState } from "react";
+import type { CSSProperties } from "react";
 import type { Basis, SavingsSource, Tally } from "../api/types";
-import { NARROW_QUERY, useMediaQuery } from "../hooks/useMediaQuery";
 import { formatCredits, formatRate } from "../lib/format";
 import { type MeterFigures, meterDescription, meterSegments, shareOfBudget } from "./budgetMeter";
+import { ShowTheMath } from "./ShowTheMath";
 import "./TallyPanel.css";
 
 export interface TallyPanelProps {
@@ -27,18 +27,14 @@ const SOURCE_NAMES: Record<SavingsSource, string> = {
  */
 export function TallyPanel({ tally, budget, monthlyCredits }: TallyPanelProps) {
   const showMonthlyShare = monthlyCredits !== undefined && monthlyCredits > 0;
-  // Narrow screens: the meter and four figures stay; the long explanations fold away.
-  const narrow = useMediaQuery(NARROW_QUERY);
-  const [detailsOpened, setDetailsOpened] = useState(false);
-  const detailsOpen = !narrow || detailsOpened;
+  // The meter's legend shows headroom only while a forecast is still to come and fits.
+  const headroomShown = !tally.closed && meterSegments(tally, budget).overCap === 0;
 
   return (
     <section className="tally" aria-labelledby="tally-heading">
-      <header className="tally__header">
-        <h2 id="tally-heading" className="tally__title">
-          Tally
-        </h2>
-      </header>
+      <h2 id="tally-heading" className="tally__title">
+        Tally
+      </h2>
 
       <BudgetMeter tally={tally} budget={budget} />
 
@@ -66,9 +62,8 @@ export function TallyPanel({ tally, budget, monthlyCredits }: TallyPanelProps) {
             credits={tally.saved}
             swatch={tally.saved > 0 ? "saved" : undefined}
           />
-          {/* One name in every state (critique F4). A closed run commits nothing new,
-              but a final with an unknown outcome stays held. */}
-          <FigureRow label="Left in budget" formula="budget − spent − held" credits={tally.remaining} />
+          {/* One name in every state (critique F4); its formula is in Show the math. */}
+          <FigureRow label="Left in budget" credits={tally.remaining} />
         </tbody>
       </table>
 
@@ -80,78 +75,75 @@ export function TallyPanel({ tally, budget, monthlyCredits }: TallyPanelProps) {
         </p>
       )}
 
-      <details
-        className={narrow ? "tally__more tally__more--folding" : "tally__more"}
-        open={detailsOpen}
-        onToggle={(event) => {
-          if (narrow) setDetailsOpened(event.currentTarget.open);
-        }}
-      >
-        <summary className="tally__more-summary">Savings and baseline</summary>
-        <div className="tally__more-body">
-          <section className="tally__group" aria-labelledby="tally-savings-heading">
-            <h3 id="tally-savings-heading" className="tally__subtitle">
-              Savings by source
-            </h3>
-            {tally.savings.length === 0 ? (
-              <p className="tally__empty">No savings lines for this run.</p>
-            ) : (
-              <ul className="tally__lines">
-                {tally.savings.map((line) => (
-                  <li key={line.source} className="tally__line">
-                    <div className="tally__line-head">
-                      <span className="tally__line-name">{SOURCE_NAMES[line.source]}</span>
-                      <span className="tally__line-basis">{line.basis}</span>
-                      <span className="tally__number tally__line-credits">
-                        {formatCredits(line.credits)}
-                      </span>
-                    </div>
-                    <p className="tally__formula">{line.formula}</p>
-                    {line.note && <p className="tally__note">{line.note}</p>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+      {/* Every formula behind the figures above, verbatim, one level deeper. */}
+      <ShowTheMath>
+        <p>
+          <span className="math__term">Left in budget = budget − spent − held</span>
+        </p>
+        {headroomShown && <p>Headroom after forecast: what stays unspent if the forecast holds.</p>}
 
-          <section className="tally__group" aria-labelledby="tally-baseline-heading">
-            <h3 id="tally-baseline-heading" className="tally__subtitle">
-              Baseline
-            </h3>
-            <p className="tally__hint">
-              What the run would cost without drafts: every shot at full quality, re-rolls
-              included.
-            </p>
-            {tally.baseline_actual_formula !== null ? (
-              <>
-                <p className="tally__formula">{tally.baseline_actual_formula}</p>
-                <p className="tally__hint">At approval (estimate), from the assumed re-roll rate:</p>
-                <p className="tally__formula">{tally.baseline_formula}</p>
-              </>
-            ) : (
+        <section className="tally__group" aria-labelledby="tally-savings-heading">
+          <h3 id="tally-savings-heading" className="tally__subtitle">
+            Savings by source
+          </h3>
+          {tally.savings.length === 0 ? (
+            <p>No savings lines for this run.</p>
+          ) : (
+            <ul className="tally__lines">
+              {tally.savings.map((line) => (
+                <li key={line.source} className="tally__line">
+                  <div className="tally__line-head">
+                    <span className="tally__line-name">{SOURCE_NAMES[line.source]}</span>
+                    <span className="tally__line-basis">{line.basis}</span>
+                    <span className="tally__number tally__line-credits">
+                      {formatCredits(line.credits)}
+                    </span>
+                  </div>
+                  <p className="tally__formula">{line.formula}</p>
+                  {line.note && <p>{line.note}</p>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="tally__group" aria-labelledby="tally-baseline-heading">
+          <h3 id="tally-baseline-heading" className="tally__subtitle">
+            Baseline
+          </h3>
+          <p>
+            What the run would cost without drafts: every shot at full quality, re-rolls
+            included.
+          </p>
+          {tally.baseline_actual_formula !== null ? (
+            <>
+              <p className="tally__formula">{tally.baseline_actual_formula}</p>
+              <p>At approval (estimate), from the assumed re-roll rate:</p>
               <p className="tally__formula">{tally.baseline_formula}</p>
-            )}
-          </section>
+            </>
+          ) : (
+            <p className="tally__formula">{tally.baseline_formula}</p>
+          )}
+        </section>
 
-          <div className="tally__group">
-            <table className="tally__figures tally__figures--quiet">
-              <tbody>
-                <tr>
-                  <th scope="row">Re-roll rate</th>
-                  <td>
-                    <span className="tally__number">{formatRate(tally.reroll_rate)}</span>{" "}
-                    <span className="tally__source">{tally.reroll_source}</span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-            <p className="tally__hint">
-              How often a shot is expected to be rendered again because it missed. An
-              assumption is a starting guess until 10 runs have finished.
-            </p>
-          </div>
+        <div className="tally__group">
+          <table className="tally__rate">
+            <tbody>
+              <tr>
+                <th scope="row">Re-roll rate</th>
+                <td>
+                  <span className="tally__number">{formatRate(tally.reroll_rate)}</span>{" "}
+                  <span className="tally__source">{tally.reroll_source}</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            How often a shot is expected to be rendered again because it missed. An
+            assumption is a starting guess until 10 runs have finished.
+          </p>
         </div>
-      </details>
+      </ShowTheMath>
     </section>
   );
 }
@@ -160,7 +152,6 @@ function FigureRow({
   label,
   credits,
   basis,
-  formula,
   swatch,
 }: {
   label: string;
@@ -169,7 +160,6 @@ function FigureRow({
   swatch?: "spent" | "saved";
   /** The figure's basis; a closed run's forecast reads "forecast at approval". */
   basis?: Basis | "forecast at approval";
-  formula?: string;
 }) {
   return (
     <tr>
@@ -182,7 +172,6 @@ function FigureRow({
           {label}
           {basis && <span className="tally__line-basis">{basis}</span>}
         </span>
-        {formula && <span className="tally__figure-formula">{formula}</span>}
       </th>
       <td className="tally__number">{formatCredits(credits)}</td>
     </tr>
@@ -194,7 +183,16 @@ function FigureRow({
  * (yellow), forecast still to spend (grey), headroom (white). A red edge marks the hard
  * cap, and a forecast past the cap spills over that edge in red.
  */
-export function BudgetMeter({ tally, budget }: { tally: MeterFigures; budget: number }) {
+export function BudgetMeter({
+  tally,
+  budget,
+  legend = true,
+}: {
+  tally: MeterFigures;
+  budget: number;
+  /** False before any run exists: every segment is zero, so a legend would be noise. */
+  legend?: boolean;
+}) {
   const segments = meterSegments(tally, budget);
   const closed = tally.closed ?? false;
   // Real spend past the cap is only drawn up to the cap; say so instead of a smaller "Spent".
@@ -232,36 +230,38 @@ export function BudgetMeter({ tally, budget }: { tally: MeterFigures; budget: nu
             <span className="meter__spill-label">+{formatCredits(segments.overCap)}</span>
           )}
         </p>
-        <ul className="meter__legend">
-          <LegendItem
-            kind="spent"
-            label={spentPastCap ? "Spent under cap" : "Spent"}
-            credits={segments.spent}
-          />
-          <LegendItem kind="reserved" label="Reserved" credits={segments.reserved} />
-          {!closed && (
-            <LegendItem
-              kind="forecast"
-              label={segments.overCap > 0 ? "Forecast under cap" : "Forecast"}
-              credits={segments.forecastLeft}
-            />
-          )}
-          {segments.overCap > 0 ? (
-            <LegendItem kind="over" label="Over cap" credits={segments.overCap} />
-          ) : closed ? (
-            <LegendItem kind="headroom" label="Left in budget" credits={segments.headroom} />
-          ) : (
-            <LegendItem
-              kind="headroom"
-              label="Headroom after forecast"
-              credits={segments.headroom}
-            />
-          )}
-        </ul>
-        {!closed && segments.overCap === 0 && (
-          <p className="meter__gloss">
-            Headroom after forecast: what stays unspent if the forecast holds.
-          </p>
+        {legend && (
+          <ul className="meter__legend">
+            {/* Only what the strip draws gets a key: a zero spent or reserved has no segment. */}
+            {segments.spent > 0 && (
+              <LegendItem
+                kind="spent"
+                label={spentPastCap ? "Spent under cap" : "Spent"}
+                credits={segments.spent}
+              />
+            )}
+            {segments.reserved > 0 && (
+              <LegendItem kind="reserved" label="Reserved" credits={segments.reserved} />
+            )}
+            {!closed && (
+              <LegendItem
+                kind="forecast"
+                label={segments.overCap > 0 ? "Forecast under cap" : "Forecast"}
+                credits={segments.forecastLeft}
+              />
+            )}
+            {segments.overCap > 0 ? (
+              <LegendItem kind="over" label="Over cap" credits={segments.overCap} />
+            ) : closed ? (
+              <LegendItem kind="headroom" label="Left in budget" credits={segments.headroom} />
+            ) : (
+              <LegendItem
+                kind="headroom"
+                label="Headroom after forecast"
+                credits={segments.headroom}
+              />
+            )}
+          </ul>
         )}
       </figcaption>
     </figure>

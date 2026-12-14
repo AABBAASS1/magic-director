@@ -63,28 +63,30 @@ no in-app agent — only an MCP and saved workflows. This one **plans before it 
 - Node.js 20 or newer (includes npm)
 - ffmpeg is bundled through `imageio-ffmpeg`, so you don't install it yourself.
 
-## Setup
+## Run it (fresh clone)
+
+Copy and paste this whole block (macOS, Linux, or Git Bash on Windows):
 
 ```bash
-cp .env.example .env     # Windows cmd: copy .env.example .env
-npm install              # installs the root dev runner (concurrently)
-npm run setup            # installs backend and frontend dependencies
+git clone <this-repo-url> imagine-engine
+cd imagine-engine
+npm install
+npm run dev
 ```
+
+- `npm install` installs everything: the root dev runner, the backend (`uv sync`) and
+  the frontend (`npm install` in `frontend/`). It also creates `.env` from `.env.example`
+  if you don't have one yet.
+- `npm run dev` checks the same things again (so it never starts on missing installs),
+  then starts the backend (port `BACKEND_PORT`, default 8000) and the frontend (port
+  `FRONTEND_PORT`, default 5173) together. Open `http://localhost:5173`.
+- Check the backend alone with `curl http://localhost:8000/api/health`.
+- `npm run setup` reinstalls the backend and frontend dependencies by hand.
 
 Demo mode (`DEMO_MODE=true`, the default) uses a fake provider and needs no API keys.
 Nothing is charged. Phase 1 is demo mode only: the real providers (and the
 `MAGIC_HOUR_API_KEY` / `OPENROUTER_API_KEY` they read) arrive in Phase 2/3, and with
 `DEMO_MODE=false` the backend refuses to start.
-
-## Run
-
-```bash
-npm run dev
-```
-
-This starts the backend (port `BACKEND_PORT`, default 8000) and the frontend (port
-`FRONTEND_PORT`, default 5173) together. Open `http://localhost:5173`. Check the
-backend alone with `curl http://localhost:8000/api/health`.
 
 ### Demo numbers
 

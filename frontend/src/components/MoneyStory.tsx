@@ -1,6 +1,7 @@
 import type { ShotOut, Tally } from "../api/types";
 import { formatCredits } from "../lib/format";
 import { moneySentence } from "../lib/moneyStory";
+import { ShowTheMath } from "./ShowTheMath";
 
 /**
  * "2,016 baseline (actual) − 1,680 spent = 336 saved": the after-run saving as one
@@ -36,7 +37,10 @@ export function ForecastCheck({ tally, className }: { tally: Tally; className?: 
   );
 }
 
-/** The sentence and the subtraction together, as a labelled region of a screen. */
+/**
+ * The subtraction and the forecast check up front, as a labelled region of a screen; the
+ * plain sentence and the backend's baseline formula sit one level deeper.
+ */
 export function MoneyStory({ tally, shots }: { tally: Tally; shots: ShotOut[] }) {
   const sentence = moneySentence(tally, shots);
   if (sentence === null) return null;
@@ -45,9 +49,12 @@ export function MoneyStory({ tally, shots }: { tally: Tally; shots: ShotOut[] })
       <h2 id="money-title" className="money__title">
         What this run cost
       </h2>
-      <p className="money__sentence">{sentence}</p>
       <BaselineCheck tally={tally} className="money__check" />
-      <ForecastCheck tally={tally} className="money__check" />
+      <ForecastCheck tally={tally} className="money__check money__check--quiet" />
+      <ShowTheMath>
+        <p>{sentence}</p>
+        {tally.baseline_actual_formula && <p>{tally.baseline_actual_formula}</p>}
+      </ShowTheMath>
     </section>
   );
 }
