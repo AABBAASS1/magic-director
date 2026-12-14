@@ -374,7 +374,7 @@ class RunService:
             plan = self._make_plan(run, brief)
         except (LlmFailed, ValueError) as error:
             # No brief, no plan, no Job rows: nothing was ever submitted, so 0 credits.
-            logger.warning("Planner failed for run %s: %s", run.id, error)
+            logger.warning("Planner failed for run %s: %s", run.id, error, exc_info=True)
             run.status = RunStatus.FAILED
             run.pause_reason = FAILED_PLANNER_REASON
             self.session.add(run)
@@ -433,10 +433,15 @@ class RunService:
             raise InvalidState(
                 f"The brief can only be edited while the run is PLANNED; it is {run.status.value}"
             )
+        # Everything the new forecast is priced with, read before the slow planner call. The
+        # UPDATE below only matches if none of it changed meanwhile (a PATCH /plan can).
+        priced_resolution = run.final_resolution
+        priced_budget = run.budget
+        priced_forecast = run.forecast_json
         try:
             plan = self._make_plan(run, brief)
         except (LlmFailed, ValueError) as error:
-            logger.warning("Re-plan failed for run %s: %s", run.id, error)
+            logger.warning("Re-plan failed for run %s: %s", run.id, error, exc_info=True)
             raise PlannerUnavailable(
                 f"{FAILED_PLANNER_REASON}. Your brief was not changed; try again."
             ) from error
@@ -444,7 +449,7 @@ class RunService:
             self.session, self.settings.reroll_rate, self.settings.reroll_min_runs
         )
         try:
-            run_forecast = forecast(plan.shots, self.catalog, run.final_resolution, rate, source)
+            run_forecast = forecast(plan.shots, self.catalog, priced_resolution, rate, source)
         except ValueError as error:
             raise InvalidSettings(str(error)) from error
 
@@ -452,6 +457,9 @@ class RunService:
             update(Run)
             .where(col(Run.id) == run.id)
             .where(col(Run.status) == RunStatus.PLANNED)
+            .where(col(Run.final_resolution) == priced_resolution)
+            .where(col(Run.budget) == priced_budget)
+            .where(col(Run.forecast_json) == priced_forecast)
             .values(brief_json=brief.model_dump_json(), plan_json=plan.model_dump_json(),
                     plan_validated_at=utc_now(), forecast_json=run_forecast.model_dump_json(),
                     reroll_rate=rate, reroll_source=source, approved_at=None)
@@ -459,6 +467,11 @@ class RunService:
         if self._execute(statement) != 1:
             self.session.rollback()
             self.session.refresh(run)
+            if run.status == RunStatus.PLANNED:
+                raise InvalidState(
+                    "The plan settings changed while the brief was being re-planned, so "
+                    "nothing was saved. Check the new numbers and edit the brief again."
+                )
             raise InvalidState(
                 f"The brief can only be edited while the run is PLANNED; it is {run.status.value}"
             )

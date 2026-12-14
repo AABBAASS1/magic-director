@@ -9,15 +9,19 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
+from app.catalog.catalog import Catalog
 from app.config import Settings
 from app.db import init_db, make_engine
 from app.llm.scripted import ScriptedClient
+from app.llm.validated import LlmFailed
 from app.main import create_app
 from app.planning.fake import FakePlanner
 from app.planning.openrouter import OpenRouterPlanner
 from app.planning.schema import Brief, PlanResult
+from app.providers.fake import FakeVideoProvider
 from app.runs.models import Job, LlmCall, Run, RunStatus, ShotRow
-from app.runs.service import FAILED_PLANNER_REASON, RunService
+from app.runs.service import FAILED_PLANNER_REASON, InvalidState, RunService
+from app.spend.gate import SpendGate
 from tests.api.test_runs_api import approve_run, make_run, wait_for_status
 
 Json = dict[str, Any]
@@ -27,7 +31,9 @@ IDEA = "A 30-second ad for a reusable bottle"
 class CinematicPlanner(FakePlanner):
     """A planner whose price depends on the brief: a cinematic style uses the pricier model."""
 
-    def plan(self, idea: str, brief: Brief, preset: str | None, *, run_id: str | None = None) -> PlanResult:
+    def plan(
+        self, idea: str, brief: Brief, preset: str | None, *, run_id: str | None = None
+    ) -> PlanResult:
         result = super().plan(idea, brief, preset, run_id=run_id)
         if "cinematic" in brief.style:
             for shot in result.plan.shots:
@@ -141,12 +147,104 @@ def test_edit_brief_race_with_approve_loses_cleanly(client: TestClient, app: Fas
 
         app.state.planner.plan = approve_then_plan
         service.planner = app.state.planner
-        with pytest.raises(Exception, match="PLANNED"):
+        with pytest.raises(InvalidState, match="PLANNED"):
             service.edit_brief(run["id"], Brief.model_validate(edited(run["brief"], hook="Late")))
     with Session(app.state.engine) as session:
         row = session.get(Run, run["id"])
         assert row is not None and row.brief_json is not None
         assert Brief.model_validate_json(row.brief_json).hook == run["brief"]["hook"]
+
+
+def _snapshot(app: FastAPI, run_id: str) -> tuple[Any, ...]:
+    with Session(app.state.engine) as session:
+        row = session.get(Run, run_id)
+        assert row is not None
+        shots = session.exec(select(ShotRow).where(ShotRow.run_id == run_id)).all()
+        return (row.status, row.brief_json, row.plan_json, row.forecast_json, row.budget,
+                row.final_resolution, sorted((s.id, s.prompt, s.model) for s in shots))
+
+
+@pytest.mark.parametrize("changes", [{"budget": 3000}, {"final_resolution": "720p"}])
+def test_edit_brief_refuses_when_settings_change_during_replan(
+    app: FastAPI, client: TestClient, changes: Json
+) -> None:
+    """A PATCH /plan landing while the planner thinks must not be priced over with stale settings."""
+    run = make_run(client)
+    real_plan = app.state.planner.plan
+
+    def patch_settings_then_plan(*args: Any, **kwargs: Any) -> PlanResult:
+        with Session(app.state.engine) as other:
+            RunService(other, app.state.planner, app.state.catalog, app.state.gate,
+                       app.state.settings).update_plan_settings(
+                run["id"], changes.get("budget"), changes.get("final_resolution"))
+        result: PlanResult = real_plan(*args, **kwargs)
+        return result
+
+    app.state.planner.plan = patch_settings_then_plan
+    with Session(app.state.engine) as session:
+        service = RunService(session, app.state.planner, app.state.catalog, app.state.gate,
+                             app.state.settings)
+        with pytest.raises(InvalidState):
+            service.edit_brief(run["id"], Brief.model_validate(edited(run["brief"], hook="Late")))
+    app.state.planner.plan = real_plan
+    after = _snapshot(app, run["id"])
+    with Session(app.state.engine) as session:
+        row = session.get(Run, run["id"])
+        assert row is not None and row.brief_json is not None
+        assert Brief.model_validate_json(row.brief_json).hook == run["brief"]["hook"]
+        # Only the PATCH's own write is there: the forecast is the PATCH's, not the edit's.
+        assert row.budget == changes.get("budget", run["budget"])
+    assert after[0] == RunStatus.PLANNED
+
+
+def test_edit_brief_replan_failure_over_http_is_502_and_changes_nothing(
+    app: FastAPI, client: TestClient, settings: Settings
+) -> None:
+    run = make_run(client)
+    before = _snapshot(app, run["id"])
+
+    class FailsToPlan(FakePlanner):
+        def plan(
+            self, idea: str, brief: Brief, preset: str | None, *, run_id: str | None = None
+        ) -> PlanResult:
+            raise LlmFailed("plan", "garbage")
+
+    app.state.planner = FailsToPlan()
+    response = client.put(f"/api/runs/{run['id']}/brief", json=edited(run["brief"], hook="New"))
+    assert response.status_code == 502
+    assert _snapshot(app, run["id"]) == before
+    assert client.get(f"/api/runs/{run['id']}").json()["status"] == "PLANNED"
+
+
+def test_edit_brief_replan_failure_through_openrouter_planner_is_502(
+    app: FastAPI, client: TestClient, settings: Settings
+) -> None:
+    run = make_run(client)
+    before = _snapshot(app, run["id"])
+    bad = ScriptedClient(['{"nope": 1}', "not json", '{"still": "wrong"}'])
+    engine = app.state.engine
+    app.state.planner = OpenRouterPlanner(bad, lambda: Session(engine), settings)
+    response = client.put(f"/api/runs/{run['id']}/brief", json=edited(run["brief"], hook="New"))
+    assert response.status_code == 502
+    assert _snapshot(app, run["id"]) == before
+
+
+def test_failed_run_cannot_be_approved_into_spending(app: FastAPI, client: TestClient) -> None:
+    class Broken(FakePlanner):
+        def brief(self, idea: str, *, run_id: str | None = None) -> Any:
+            raise LlmFailed("brief", "garbage")
+
+    app.state.planner = Broken()
+    run = make_run(client)
+    assert run["status"] == "FAILED"
+    approve_run(client, run["id"])  # status code deliberately not pinned here
+    body = client.get(f"/api/runs/{run['id']}").json()
+    assert body["status"] == "FAILED"
+    with Session(app.state.engine) as session:
+        assert session.exec(select(Job)).all() == []
+        row = session.get(Run, run["id"])
+        assert row is not None
+        assert app.state.gate.ledger_for(session, row).spent == 0
 
 
 def test_brief_needs_one_must_show(client: TestClient) -> None:
@@ -166,10 +264,6 @@ def test_planner_failure_fails_run_with_zero_credits(session: Session, settings:
     client = ScriptedClient([route, '{"nope": 1}', "not json", '{"still": "wrong"}'])
     engine = session.get_bind()
     planner = OpenRouterPlanner(client, lambda: Session(engine), settings)
-    from app.catalog.catalog import Catalog
-    from app.providers.fake import FakeVideoProvider
-    from app.spend.gate import SpendGate
-
     catalog = Catalog.load()
     service = RunService(session, planner, catalog, SpendGate(FakeVideoProvider(catalog)), settings)
     run = service.create_run(IDEA, None)
@@ -186,8 +280,6 @@ def test_planner_failure_fails_run_with_zero_credits(session: Session, settings:
 
 
 def test_planner_failure_over_http_is_a_failed_run(app: FastAPI, client: TestClient) -> None:
-    from app.llm.validated import LlmFailed
-
     class Broken(FakePlanner):
         def brief(self, idea: str, *, run_id: str | None = None) -> Any:
             raise LlmFailed("brief", "garbage")
@@ -200,10 +292,6 @@ def test_planner_failure_over_http_is_a_failed_run(app: FastAPI, client: TestCli
 
 
 def test_successful_llm_calls_are_tied_to_run(session: Session, settings: Settings) -> None:
-    from app.catalog.catalog import Catalog
-    from app.providers.fake import FakeVideoProvider
-    from app.spend.gate import SpendGate
-
     fake = FakePlanner()
     brief = fake.brief(IDEA).brief
     plan = fake.plan(IDEA, brief, None).plan
@@ -265,3 +353,21 @@ def test_init_db_adds_new_columns_to_an_existing_database(tmp_path: Path) -> Non
         shot = session.exec(select(ShotRow)).one()
         assert run.brief_json is None
         assert shot.covers_json == "[]"
+
+
+def test_openrouter_http_client_is_closed_on_shutdown(tmp_path: Path) -> None:
+    app = create_app(Settings(database_url=f"sqlite:///{tmp_path / 'c.db'}",
+                              media_dir=tmp_path / "m", openrouter_api_key="sk-test"))
+    http_client = app.state.http_client
+    assert not http_client.is_closed
+    with TestClient(app):
+        assert not http_client.is_closed
+    assert http_client.is_closed
+
+
+def test_no_http_client_without_a_key(tmp_path: Path) -> None:
+    app = create_app(Settings(database_url=f"sqlite:///{tmp_path / 'd.db'}",
+                              media_dir=tmp_path / "m", openrouter_api_key=""))
+    assert app.state.http_client is None
+    with TestClient(app):
+        pass

@@ -44,7 +44,12 @@ async def _resume_recovered_runs(app: FastAPI) -> AsyncIterator[None]:
             target=schedule_render, args=(app, pending.run_id, pending.kind),
             name=f"resume-{pending.kind}-{pending.run_id[:8]}", daemon=True,
         ).start()
-    yield
+    try:
+        yield
+    finally:
+        http_client: httpx.Client | None = getattr(app.state, "http_client", None)
+        if http_client is not None:
+            http_client.close()
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -67,10 +72,13 @@ def create_app(settings: Settings) -> FastAPI:
     catalog = Catalog.load()
     app.state.catalog = catalog
     planner: Planner
+    app.state.http_client = None
     if settings.llm_enabled:
         # The planner logs each LLM attempt in its own short session on this engine.
+        http_client = httpx.Client()
+        app.state.http_client = http_client  # closed on shutdown by the lifespan
         planner = OpenRouterPlanner(
-            OpenRouterClient(settings.openrouter_api_key.strip(), httpx.Client()),
+            OpenRouterClient(settings.openrouter_api_key.strip(), http_client),
             lambda: Session(engine), settings, catalog,
         )
     else:
