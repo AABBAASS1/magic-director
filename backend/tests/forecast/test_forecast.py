@@ -5,13 +5,18 @@ from hypothesis import strategies as st
 from app.catalog.catalog import Catalog, DurationRange
 from app.forecast.forecast import drafts_caught, forecast
 from app.planning.fake import FakePlanner
-from app.planning.schema import Shot
+from app.planning.schema import PlanResult, Shot
+
+
+def _plan(idea: str) -> PlanResult:
+    planner = FakePlanner()
+    return planner.plan(idea, planner.brief(idea).brief, None)
 
 CATALOG = Catalog.load()
 
 
 def _fake_shots() -> list[Shot]:
-    return FakePlanner().plan("a product ad", None).plan.shots
+    return _plan("a product ad").plan.shots
 
 
 def _shot(index: int, model: str, seconds: int) -> Shot:

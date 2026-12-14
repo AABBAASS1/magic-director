@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from app.config import Settings
 from app.main import create_app
 from app.planning.fake import FakePlanner
-from app.planning.schema import PlanResult, RouteResult
+from app.planning.schema import Brief, PlanResult, RouteResult
 from app.providers.fake import FakeVideoProvider
 from app.spend.gate import SpendGate
 
@@ -26,9 +26,9 @@ class SpyPlanner(FakePlanner):
         self.route_calls += 1
         return super().route(idea)
 
-    def plan(self, idea: str, preset: str | None) -> PlanResult:
+    def plan(self, idea: str, brief: Brief, preset: str | None) -> PlanResult:
         self.plan_calls += 1
-        return super().plan(idea, preset)
+        return super().plan(idea, brief, preset)
 
 
 @pytest.fixture

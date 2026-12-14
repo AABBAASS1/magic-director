@@ -2,7 +2,17 @@
 
 import re
 
-from app.planning.schema import Plan, PlanResult, RouteResult, Shot
+from app.planning.schema import (
+    AvoidItem,
+    Brief,
+    BriefResult,
+    MustShow,
+    Plan,
+    PlanResult,
+    RewriteResult,
+    RouteResult,
+    Shot,
+)
 
 _LONG_FORM_WORDS = ("documentary", "feature film", "episode", "minutes", "hour-long", "podcast")
 # The word plus a leading article or count ("a documentary", "10 minutes"), so the
@@ -39,36 +49,59 @@ class FakePlanner:
             return RouteResult(recipe=None, suggestion=f"A 30-second Short teaser: {topic}")
         return RouteResult(recipe="shorts_ugc")
 
-    def plan(self, idea: str, preset: str | None) -> PlanResult:
+    def brief(self, idea: str) -> BriefResult:
+        topic = _short_topic(idea.strip())
+        brief = Brief(
+            subject=topic,
+            product=None,
+            setting="a bright, lived-in room",
+            style="handheld UGC, natural light",
+            hook=f"Stop the scroll: {topic}",
+            must_show=[
+                MustShow(id="m1", text="the product, clearly visible"),
+                MustShow(id="m2", text="the product in use"),
+            ],
+            avoid=[AvoidItem(id="a1", text="on-screen text and logos")],
+        )
+        return BriefResult(brief=brief, model_used="fake", tokens_in=0, tokens_out=0, cost_usd=0.0)
+
+    def plan(self, idea: str, brief: Brief, preset: str | None) -> PlanResult:
         """`preset` is accepted for the Planner interface but ignored in Phase 1."""
         text = idea.strip()
         quoted = text[:_IDEA_IN_PROMPT_CHARS]
         topic = _short_topic(text)
+        look = f"{brief.subject}, {brief.setting}, {brief.style}"
         shots = [
             Shot(
                 index=0,
                 description="Hook: a close-up that stops the scroll",
-                prompt=f"Attention-grabbing opening shot for: {quoted}",
+                prompt=f"Attention-grabbing opening shot, {look}, for: {quoted}",
                 model="ltx-2.5",
                 seconds=4,
                 model_reason="Cheap model is enough for a simple hook",
+                covers=["m1"],
             ),
             Shot(
                 index=1,
                 description=f"Product moment: {topic}",
-                prompt=f"The main subject in action, detailed and realistic, for: {quoted}",
+                prompt=f"The main subject in action, detailed and realistic, {look}, for: {quoted}",
                 model="wan-3.0",
                 seconds=4,
                 model_reason="The key shot gets the stronger model",
+                covers=["m2"],
             ),
             Shot(
                 index=2,
                 description="Payoff: the result, then a call to action",
-                prompt=f"Closing shot with a clear call to action for: {quoted}",
+                prompt=f"Closing shot with a clear call to action, {look}, for: {quoted}",
                 model="ltx-2.5",
                 seconds=4,
                 model_reason="Cheap model is enough for a simple closing shot",
+                covers=["m1"],
             ),
         ]
         plan = Plan(title=text[:_TITLE_CHARS], shots=shots)
         return PlanResult(plan=plan, model_used="fake", tokens_in=0, tokens_out=0, cost_usd=0.0)
+
+    def rewrite_shot(self, brief: Brief, shot: Shot, feedback: str) -> RewriteResult:
+        return RewriteResult(prompt=f"{shot.prompt}. {feedback}"[:1000], reason="fake rewrite")

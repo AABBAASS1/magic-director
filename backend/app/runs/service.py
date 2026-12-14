@@ -361,7 +361,9 @@ class RunService:
             return run
 
         # Validate again here, whatever the planner claims: an LLM's output is untrusted.
-        plan = Plan.model_validate(self.planner.plan(idea, preset).plan.model_dump())
+        # Task 5 wires the editable brief into the run; until then plan from a fresh brief.
+        brief = self.planner.brief(idea).brief
+        plan = Plan.model_validate(self.planner.plan(idea, brief, preset).plan.model_dump())
         # Forecast before saving anything, so an unsupported model fails without a half-made run.
         run_forecast = forecast(plan.shots, self.catalog, run.final_resolution, rate, source)
         run.plan_json = plan.model_dump_json()
