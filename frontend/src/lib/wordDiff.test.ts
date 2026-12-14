@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { wordDiff } from "./wordDiff";
+import { joinParts, wordDiff } from "./wordDiff";
 
-const join = (parts: { text: string }[]) => parts.map((part) => part.text).join(" ");
+const join = joinParts;
 const only = (parts: { text: string; kind: string }[], kind: string) =>
   parts.filter((part) => part.kind === kind).map((part) => part.text);
 
@@ -21,6 +21,12 @@ describe("wordDiff", () => {
     const result = wordDiff(before, after);
     expect(join(result.before)).toBe(before);
     expect(join(result.after)).toBe(after);
+  });
+
+  it("treats trailing punctuation as its own token", () => {
+    const result = wordDiff("at golden hour", "at golden hour, the product in use");
+    expect(only(result.before, "removed")).toEqual([]);
+    expect(only(result.after, "added")).toEqual([",", "the", "product", "in", "use"]);
   });
 
   it("marks nothing when the prompts match, and copes with empty text", () => {

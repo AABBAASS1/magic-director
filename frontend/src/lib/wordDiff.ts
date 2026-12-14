@@ -4,7 +4,13 @@ export interface DiffPart {
   kind: "same" | "removed" | "added";
 }
 
-const words = (text: string) => text.split(/\s+/).filter((word) => word !== "");
+// Punctuation is its own token, so "hour" and "hour," share the word and only the comma differs.
+const PUNCTUATION = /^[,.;:!?…]+$/;
+const words = (text: string) => text.match(/[^\s,.;:!?…]+|[,.;:!?…]+/g) ?? [];
+
+/** Puts parts back into text: a space before each word, none before punctuation. */
+export const joinParts = (parts: DiffPart[]) =>
+  parts.map((part, index) => (index > 0 && !PUNCTUATION.test(part.text) ? " " : "") + part.text).join("");
 
 /**
  * A word-level diff by longest common subsequence. Returns the old prompt's parts

@@ -28,7 +28,7 @@ function Marked({ parts }: { parts: DiffPart[] }) {
         return (
           // The diff is rebuilt from the text each render, so an index is a stable key.
           <span key={index}>
-            {index > 0 && " "}
+            {index > 0 && !/^[,.;:!?…]+$/.test(part.text) && " "}
             {word}
           </span>
         );
