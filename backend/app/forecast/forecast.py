@@ -88,6 +88,9 @@ class ShotForecast(BaseModel):
 
 
 class Forecast(BaseModel):
+    # The anchor image, made once before the drafts; 0 for an uploaded photo and for
+    # forecasts saved before the anchor existed.
+    anchor: int = 0
     drafts: int
     rerolls: int
     finals: int
@@ -113,6 +116,13 @@ class Forecast(BaseModel):
 
     # The formulas below are computed from the stored figures, like finalize_cost, so a
     # forecast saved before they existed still shows them. The UI prints them verbatim.
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def anchor_formula(self) -> str:
+        if self.anchor == 0:
+            return "anchor image = your own photo, no credits = 0"
+        return f"anchor image = one still of the subject, made once = {self.anchor:,}"
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -142,8 +152,8 @@ class Forecast(BaseModel):
     @property
     def total_formula(self) -> str:
         return (
-            f"total = drafts + re-rolls + full quality = {self.drafts:,} + {self.rerolls:,} "
-            f"+ {self.finals:,} = {self.total:,}"
+            f"total = anchor image + drafts + re-rolls + full quality = {self.anchor:,} + "
+            f"{self.drafts:,} + {self.rerolls:,} + {self.finals:,} = {self.total:,}"
         )
 
 
@@ -160,8 +170,11 @@ def forecast(
     final_resolution: str,
     reroll_rate: float,
     reroll_source: str,
+    anchor: int = 0,
 ) -> Forecast:
-    """Price a plan. Raises ValueError if a shot's model, resolution or length is unsupported."""
+    """Price a plan. `anchor` is the anchor image's credits (0 for an uploaded photo), added
+    to the total and to the baseline alike, since plain rendering needs the image too.
+    Raises ValueError if a shot's model, resolution or length is unsupported."""
     shot_forecasts: list[ShotForecast] = []
     drafted: list[tuple[int, int, int]] = []
     direct_full: list[int] = []
@@ -190,10 +203,11 @@ def forecast(
     finals = sum(s.final for s in shot_forecasts)
     # A skipped shot re-rolls at full price, so its full cost joins the re-roll base.
     rerolls = ceil_times(reroll_rate, drafts + sum(direct_full))
-    total = drafts + rerolls + finals
-    baseline = finals + ceil_times(reroll_rate, finals)
+    total = anchor + drafts + rerolls + finals
+    baseline = anchor + finals + ceil_times(reroll_rate, finals)
     savings = [drafts_caught(drafted, direct_full, reroll_rate)]
     return Forecast(
+        anchor=anchor,
         drafts=drafts,
         rerolls=rerolls,
         finals=finals,

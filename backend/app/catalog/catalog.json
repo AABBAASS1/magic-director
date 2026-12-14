@@ -15,7 +15,8 @@
         "max": 60
       },
       "audio_extra": {},
-      "free_plan": true
+      "free_plan": true,
+      "image_to_video": true
     },
     {
       "id": "minimax-h3",
@@ -29,7 +30,8 @@
         "max": 30
       },
       "audio_extra": {},
-      "free_plan": true
+      "free_plan": true,
+      "image_to_video": true
     },
     {
       "id": "wan-2.2",
@@ -50,7 +52,8 @@
         15
       ],
       "audio_extra": {},
-      "free_plan": true
+      "free_plan": true,
+      "image_to_video": true
     },
     {
       "id": "gemini-omni-1.2",
@@ -65,7 +68,8 @@
         "max": 15
       },
       "audio_extra": {},
-      "free_plan": false
+      "free_plan": false,
+      "image_to_video": true
     },
     {
       "id": "wan-3.0",
@@ -79,7 +83,8 @@
         "max": 30
       },
       "audio_extra": {},
-      "free_plan": false
+      "free_plan": false,
+      "image_to_video": true
     },
     {
       "id": "kling-2.6",
@@ -92,7 +97,8 @@
         10
       ],
       "audio_extra": {},
-      "free_plan": false
+      "free_plan": false,
+      "image_to_video": true
     },
     {
       "id": "kling-4.0",
@@ -105,7 +111,8 @@
         "max": 30
       },
       "audio_extra": {},
-      "free_plan": false
+      "free_plan": false,
+      "image_to_video": true
     },
     {
       "id": "kling-3.0",
@@ -123,7 +130,8 @@
         "1080p": 36,
         "4k": 24
       },
-      "free_plan": false
+      "free_plan": false,
+      "image_to_video": true
     },
     {
       "id": "veo3.1-lite",
@@ -146,7 +154,8 @@
         "720p": 24,
         "1080p": 24
       },
-      "free_plan": false
+      "free_plan": false,
+      "image_to_video": true
     },
     {
       "id": "veo3.1",
@@ -169,7 +178,8 @@
         "720p": 24,
         "1080p": 24
       },
-      "free_plan": false
+      "free_plan": false,
+      "image_to_video": true
     },
     {
       "id": "seedance-1.5",
@@ -187,7 +197,8 @@
         "720p": 60,
         "1080p": 90
       },
-      "free_plan": false
+      "free_plan": false,
+      "image_to_video": true
     },
     {
       "id": "seedance-2.0-mini",
@@ -200,7 +211,8 @@
         "max": 15
       },
       "audio_extra": {},
-      "free_plan": false
+      "free_plan": false,
+      "image_to_video": true
     },
     {
       "id": "seedance-2.0-fast",
@@ -213,7 +225,8 @@
         "max": 15
       },
       "audio_extra": {},
-      "free_plan": false
+      "free_plan": false,
+      "image_to_video": true
     },
     {
       "id": "seedance-2.0",
@@ -228,7 +241,8 @@
         "max": 15
       },
       "audio_extra": {},
-      "free_plan": false
+      "free_plan": false,
+      "image_to_video": true
     },
     {
       "id": "seedance-2.5",
@@ -243,7 +257,18 @@
         "max": 30
       },
       "audio_extra": {},
-      "free_plan": false
+      "free_plan": false,
+      "image_to_video": true
     }
-  ]
+  ],
+  "images": {
+    "source": "https://docs.magichour.ai/api-reference/models",
+    "retrieved": "2026-12-14",
+    "unit": "credits per image",
+    "models": {
+      "z-image-turbo": {
+        "640px": 5
+      }
+    }
+  }
 }

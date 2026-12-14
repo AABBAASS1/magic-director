@@ -94,6 +94,12 @@ class RunOut(BaseModel):
     final_resolution: str
     forecast: Forecast | None
     tally: Tally | None
+    # The anchor image every shot is rendered from; None until it exists.
+    anchor_url: str | None
+    # "generated" (priced in the forecast) or "uploaded" (the user's photo, free).
+    anchor_source: Literal["generated", "uploaded"]
+    # True only between the anchor being made and the first draft starting, once.
+    anchor_can_regenerate: bool
     shots: list[ShotOut]
     pause: PauseOut | None
     video_url: str | None

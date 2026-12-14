@@ -8,7 +8,7 @@ from app.catalog.catalog import Catalog
 from app.llm.client import LlmMessage
 from app.planning.schema import Brief, Shot
 
-PROMPT_VERSION = "2026-12-14.2"
+PROMPT_VERSION = "2026-12-14.3"
 
 _SYSTEM = (
     "You plan short vertical videos (Shorts / UGC style, 9:16). "
@@ -54,9 +54,12 @@ def brief_messages(idea: str) -> list[LlmMessage]:
 
 
 def catalog_lines(catalog: Catalog) -> str:
-    """One line per model: id, credits per output second by resolution, allowed lengths."""
+    """One line per image-to-video model: id, credits per output second by resolution,
+    allowed lengths. Every shot renders from the anchor image, so other models are not offered."""
     lines = []
     for spec in catalog.models:
+        if not spec.image_to_video:
+            continue
         rates = ", ".join(f"{res} {rate}" for res, rate in spec.rates.items())
         if isinstance(spec.durations, list):
             lengths = "/".join(str(s) for s in spec.durations) + " s"

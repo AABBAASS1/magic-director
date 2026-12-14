@@ -17,7 +17,7 @@ from sqlmodel import Session, col, select, update
 
 from app.budget.ledger import BudgetExceeded, BudgetFrozen, BudgetLedger
 from app.providers.base import JobSpec, ProviderRejected, VideoProvider
-from app.runs.models import Job, JobState, Run
+from app.runs.models import Job, JobKind, JobState, Run
 
 __all__ = ["BudgetExceeded", "BudgetFrozen", "SpendGate", "UnapprovedRun", "UnvalidatedPlan"]
 
@@ -155,7 +155,8 @@ class SpendGate:
         """Poll a submitted job and settle it once the provider is done.
 
         Still queued or running: the job is returned unchanged, poll again later.
-        Succeeded: the clip is saved to ``media_dir/<run_id>/<job_id>.mp4`` and
+        Succeeded: the clip (a PNG for the anchor image) is saved to
+        ``media_dir/<run_id>/<job_id>.mp4`` and
         the charge recorded; a charge above the quote is added to the run's
         overrun, which freezes all further spend on that run.
         Failed: the job is marked FAILED with no charge.
@@ -181,7 +182,8 @@ class SpendGate:
                 # Never settle a charge on a state we do not understand.
                 raise ValueError(f"Job {job.id}: unexpected provider state {status.state!r}")
 
-            dest = media_dir / job.run_id / f"{job.id}.mp4"
+            extension = "png" if job.kind == JobKind.ANCHOR else "mp4"
+            dest = media_dir / job.run_id / f"{job.id}.{extension}"
             self._provider.fetch(job.provider_job_id, dest)
             # Some providers may not report a charge; then we assume the quote.
             charged = status.credits_charged if status.credits_charged is not None else job.quote

@@ -7,6 +7,7 @@ dependencies = [
     "httpx>=0.29.0",
     "imageio-ffmpeg>=0.8.2",
     "pydantic-settings>=2.16.4",
+    "python-multipart>=0.0.34",
     "sqlmodel>=0.0.50",
     "uvicorn[standard]>=0.56.0",
 ]

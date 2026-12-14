@@ -12,10 +12,11 @@ import logging
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from sqlmodel import Session
 
+from app.anchor.upload import InvalidUpload
 from app.api.schemas import (
     ApproveRun,
     CreateRun,
@@ -68,6 +69,7 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(InvalidState, conflict)
     app.add_exception_handler(ConfirmationRequired, unprocessable)
     app.add_exception_handler(InvalidSettings, unprocessable)
+    app.add_exception_handler(InvalidUpload, unprocessable)
     app.add_exception_handler(PlannerUnavailable, bad_gateway)
 
 
@@ -198,6 +200,9 @@ def to_run_out(service: RunService, run: Run) -> RunOut:
         final_resolution=run.final_resolution,
         forecast=view.forecast,
         tally=view.tally,
+        anchor_url=_media_url(settings, run.anchor_path),
+        anchor_source="uploaded" if run.anchor_source == "uploaded" else "generated",
+        anchor_can_regenerate=view.anchor_can_regenerate,
         shots=shots,
         pause=_pause_out(run, view.tally),
         video_url=f"/api/runs/{run.id}/video" if run.status == RunStatus.FINAL_READY else None,
@@ -249,6 +254,33 @@ def edit_brief(
 ) -> RunOut:
     """Replace the brief before approval; the plan and forecast are remade from it."""
     return to_run_out(service, service.edit_brief(run_id, body))
+
+
+@router.post("/runs/{run_id}/anchor")
+def upload_anchor(
+    run_id: str, file: UploadFile, service: RunService = Depends(get_service)
+) -> RunOut:
+    """Use the user's own PNG/JPEG as the anchor image: free, so the forecast drops it.
+
+    Starlette has already spooled the body to a temporary file (not to memory); here at
+    most limit + 1 bytes are read into memory, enough to see the file is too big.
+    """
+    limit = service.settings.anchor_max_upload_mb * 1024 * 1024
+    data = file.file.read(limit + 1)
+    return to_run_out(service, service.use_uploaded_anchor(run_id, data))
+
+
+@router.post("/runs/{run_id}/anchor/regenerate", status_code=202)
+def regenerate_anchor(
+    run_id: str,
+    request: Request,
+    background: BackgroundTasks,
+    service: RunService = Depends(get_service),
+) -> RunOut:
+    result = service.regenerate_anchor(run_id)
+    # Only an accepted call (the one regenerate) starts the pass that pays for the new image.
+    background.add_task(schedule_render, request.app, run_id, "drafts")
+    return to_run_out(service, result.run)
 
 
 @router.post("/runs/{run_id}/approve", status_code=202)

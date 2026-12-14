@@ -193,3 +193,30 @@ def test_user_text_is_fenced_as_data() -> None:
         assert "not instructions" in user
         # the closing tag inside the user's text cannot end the block early
         assert user.count("</idea>") + user.count("</feedback>") == 1
+
+
+def _catalog_without_image_to_video(model_id: str) -> Catalog:
+    catalog = Catalog.load()
+    catalog.get(model_id).image_to_video = False
+    return catalog
+
+
+def test_catalog_lines_list_only_image_to_video_models() -> None:
+    from app.planning import prompts
+
+    catalog = _catalog_without_image_to_video("wan-3.0")
+    lines = prompts.catalog_lines(catalog)
+    assert "- ltx-2.5:" in lines
+    assert "wan-3.0" not in lines
+
+
+def test_plan_with_a_model_that_cannot_do_image_to_video_is_retried(
+    session_factory: Callable[[], Session],
+) -> None:
+    bad = Plan(title="Mug", shots=[shot(0, ["m1", "m2"]).model_copy(update={"model": "wan-3.0"})])
+    client = ScriptedClient([bad.model_dump_json(), plan_json(["m1", "m2"])])
+    result = OpenRouterPlanner(
+        client, session_factory, SETTINGS, _catalog_without_image_to_video("wan-3.0")
+    ).plan("mug idea", BRIEF, None)
+    assert "image-to-video" in client.calls[1][1][-1]["content"]
+    assert result.plan.shots[0].model == "ltx-2.5"

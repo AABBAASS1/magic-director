@@ -44,13 +44,13 @@ def shots_of(session: Session, run_id: str) -> list[ShotRow]:
 def test_approve_with_the_shown_numbers_starts_the_run(service: RunService) -> None:
     run = service.create_run(IDEA, None)
 
-    result = service.approve(run.id, budget=2500, forecast_total=1872)
+    result = service.approve(run.id, budget=2500, forecast_total=1877)
 
     assert result.changed is True
     assert result.run.status == RunStatus.DRAFTING
 
 
-@pytest.mark.parametrize(("budget", "total"), [(2400, 1872), (2500, 1944)])
+@pytest.mark.parametrize(("budget", "total"), [(2400, 1877), (2500, 1949)])
 def test_approve_with_numbers_the_run_no_longer_has_is_409(
     service: RunService, session: Session, budget: int, total: int
 ) -> None:
@@ -81,7 +81,7 @@ def test_plan_edit_between_approve_read_and_write_blocks_the_approve(
     monkeypatch.setattr(RunService, "_transition", edit_first)
 
     with pytest.raises(InvalidState, match="changed"):
-        service.approve(run.id, budget=2500, forecast_total=1872)
+        service.approve(run.id, budget=2500, forecast_total=1877)
 
     session.refresh(run)
     assert (run.status, run.budget, run.approved_at) == (RunStatus.PLANNED, 3000, None)

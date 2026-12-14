@@ -90,9 +90,10 @@ Nothing is charged. Phase 1 is demo mode only: the real providers (and the
 
 ### Demo numbers
 
-Every new demo run plans the same 3 shots and forecasts **1,872** credits against a
-plain full-quality baseline of **1,944**, so drafts are estimated to save **72**. These
-use the assumed re-roll rate of 0.50. They hold until 10 runs have finished
+Every new demo run plans the same 3 shots and forecasts **1,877** credits (the 5-credit anchor image
+plus 1,872 for the shots) against a plain full-quality baseline of **1,949**, so drafts
+are estimated to save **72**. Uploading your own anchor photo takes the 5 away: 1,872 and
+1,944. These use the assumed re-roll rate of 0.50. They hold until 10 runs have finished
 (`REROLL_MIN_RUNS`); after that, new forecasts use the re-roll rate observed in those
 runs (rounded to 2 decimals, as shown on screen), so the numbers change.
 

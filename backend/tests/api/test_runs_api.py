@@ -147,7 +147,7 @@ def test_create_run_returns_plan_forecast_and_tally(client: TestClient) -> None:
     assert body["status"] == "PLANNED"
     assert body["budget"] == 2500
     assert body["demo_mode"] is True
-    assert body["forecast"]["total"] == 1872
+    assert body["forecast"]["total"] == 1877
     assert body["tally"]["basis"] == "estimate"
     assert [shot["policy"] for shot in body["shots"]] == ["direct", "draft", "direct"]
     assert body["shots"][0]["model_reason"]
@@ -239,7 +239,7 @@ def test_unknown_run_404(client: TestClient) -> None:
     ]:
         kwargs: Json = {"json": {}} if method == "patch" else {}
         if path.endswith("/nope/approve"):
-            kwargs = {"json": {"budget": 2500, "forecast_total": 1872}}
+            kwargs = {"json": {"budget": 2500, "forecast_total": 1877}}
         assert client.request(method, path, **kwargs).status_code == 404, path
     assert client.post("/api/runs/nope/budget", json={"budget": 5, "confirm": True}).status_code == 404
 
@@ -308,6 +308,7 @@ def test_approve_twice_renders_one_review_job_per_shot(client: TestClient, app: 
     assert (first.status_code, second.status_code) == (202, 202)
     wait_for_status(client, run["id"], "DRAFTS_READY")
     counts = jobs_by_shot(app, run["id"])
+    assert counts.pop("anchor") == 1  # the anchor image, made once before the drafts
     assert len(counts) == 3
     assert set(counts.values()) == {1}
 
@@ -529,10 +530,10 @@ def test_pause_offers_cover_next_and_cover_rest(client: TestClient) -> None:
 
     pause = paused["pause"]
     assert (pause["needed"], pause["stage"]) == (192, "drafts")
-    # Forecast 1,872 minus 288 committed = 1,584 still to finish the plan.
+    # Forecast 1,877 minus 293 committed (the 5-credit anchor and the 288 shot) = 1,584 left.
     assert pause["to_finish"] == 1584
-    assert pause["cover_next_budget"] == 288 + 192
-    assert pause["cover_rest_budget"] == 1872
+    assert pause["cover_next_budget"] == 5 + 288 + 192
+    assert pause["cover_rest_budget"] == 1877
 
     raised = client.post(
         f"/api/runs/{run['id']}/budget",
@@ -544,7 +545,7 @@ def test_pause_offers_cover_next_and_cover_rest(client: TestClient) -> None:
         client.post(f"/api/runs/{run['id']}/shots/{shot['id']}/approve")
     client.post(f"/api/runs/{run['id']}/finalize")
     final = wait_for_status(client, run["id"], "FINAL_READY")
-    assert final["tally"]["spent"] == 1488
+    assert final["tally"]["spent"] == 5 + 1488
 
 
 def test_forecast_and_shots_carry_finalize_cost_and_per_shot_spend(client: TestClient) -> None:
@@ -560,8 +561,9 @@ def test_forecast_and_shots_carry_finalize_cost_and_per_shot_spend(client: TestC
     final = wait_for_status(client, run["id"], "FINAL_READY")
 
     assert [shot["spent"] for shot in final["shots"]] == [288, 192 + 720, 288]
-    assert sum(shot["spent"] for shot in final["shots"]) == final["tally"]["spent"]
-    assert final["tally"]["baseline_actual"] == 1296
+    # The anchor image belongs to the run, not to a shot: it is the 5 outside the receipt rows.
+    assert sum(shot["spent"] for shot in final["shots"]) + 5 == final["tally"]["spent"]
+    assert final["tally"]["baseline_actual"] == 1296 + 5
     assert (final["tally"]["forecast_left"], final["tally"]["closed"]) == (0, True)
 
 
@@ -598,7 +600,7 @@ def test_approve_with_stale_numbers_is_409_and_nothing_renders(
 
     # The tab still shows the old budget of 2,500.
     response = client.post(
-        f"/api/runs/{run['id']}/approve", json={"budget": 2500, "forecast_total": 1872}
+        f"/api/runs/{run['id']}/approve", json={"budget": 2500, "forecast_total": 1877}
     )
 
     assert response.status_code == 409

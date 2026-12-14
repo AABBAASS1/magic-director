@@ -1,0 +1,380 @@
+"""Anchor frame: one still image, made through the SpendGate or uploaded, then every shot
+renders image-to-video from it."""
+
+import sqlite3
+import struct
+from pathlib import Path
+
+import pytest
+from sqlalchemy import text
+from sqlmodel import Session, select
+
+from app.anchor.upload import InvalidUpload, validate_upload
+from app.catalog.catalog import Catalog
+from app.db import init_db, make_engine
+from app.forecast.forecast import Forecast
+from app.job_kind import ANCHOR_SHOT_ID
+from app.providers.base import JobSpec
+from app.providers.fake import FakeVideoProvider
+from app.runs.models import Job, JobKind, JobState, Run, RunStatus, ShotRow, ShotStatus
+from app.runs.service import InvalidState, RunService
+from app.runs.tally import tally
+from tests.runs.helpers import approve_as_shown
+
+IDEA = "A 30-second ad for a reusable water bottle"
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
+MB = 1024 * 1024
+
+
+def anchor_jobs(session: Session, run: Run) -> list[Job]:
+    jobs = session.exec(select(Job).where(Job.run_id == run.id, Job.kind == JobKind.ANCHOR)).all()
+    return sorted(jobs, key=lambda job: job.created_at)
+
+
+def specs_of(provider: FakeVideoProvider, kind: JobKind) -> list[JobSpec]:
+    return [spec for spec in provider.submitted_specs if spec.kind == kind]
+
+
+# ---- upload validation ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("data", "why"),
+    [
+        (b"GIF89a" + b"\x00" * 64, "gif"),
+        (b'<svg xmlns="http://www.w3.org/2000/svg"></svg>', "svg"),
+        (b"MZ\x90\x00" + b"\x00" * 64, "exe renamed .png"),
+        (b"", "empty"),
+        (PNG + b"\x00" * (11 * MB), "11 MB"),
+    ],
+)
+def test_anchor_upload_validation(data: bytes, why: str) -> None:
+    with pytest.raises(InvalidUpload):
+        validate_upload(data, max_mb=10)
+
+
+def test_valid_uploads_report_their_kind() -> None:
+    assert validate_upload(PNG, max_mb=10) == "png"
+    assert validate_upload(JPEG, max_mb=10) == "jpeg"
+
+
+def test_upload_at_exactly_the_limit_is_accepted() -> None:
+    assert validate_upload(PNG + b"\x00" * (10 * MB - len(PNG)), max_mb=10) == "png"
+    with pytest.raises(InvalidUpload):
+        validate_upload(PNG + b"\x00" * (10 * MB - len(PNG) + 1), max_mb=10)
+
+
+# ---- the fake provider ----------------------------------------------------------------
+
+
+def test_fake_provider_anchor_is_a_real_360x640_png(catalog: Catalog, tmp_path: Path) -> None:
+    provider = FakeVideoProvider(catalog)
+    spec = JobSpec(shot_id=ANCHOR_SHOT_ID, kind=JobKind.ANCHOR, model="z-image-turbo",
+                   resolution="640px", seconds=0, prompt="a bottle")
+    assert provider.quote(spec) == 5
+    path = provider.fetch(provider.submit(spec), tmp_path / "anchor.png")
+    data = path.read_bytes()
+    assert data.startswith(b"\x89PNG\r\n\x1a\n")
+    assert struct.unpack(">II", data[16:24]) == (360, 640)
+    assert validate_upload(data, max_mb=10) == "png"
+
+
+# ---- generated anchor through the gate ------------------------------------------------
+
+
+def test_anchor_rendered_once_before_drafts_through_gate(
+    service: RunService, session: Session, provider: FakeVideoProvider
+) -> None:
+    run = service.create_run(IDEA, None)
+    approve_as_shown(service, run.id)
+
+    service.render_drafts(run.id)
+    service.render_drafts(run.id)  # a repeated pass must not buy a second anchor
+
+    (job,) = anchor_jobs(session, run)
+    assert (job.state, job.quote, job.charged) == (JobState.SUCCEEDED, 5, 5)
+    # Made first: the first submit the provider ever saw was the anchor.
+    assert provider.submitted_specs[0].kind == JobKind.ANCHOR
+    session.refresh(run)
+    assert run.anchor_path == job.video_path
+    assert run.anchor_path is not None
+    assert Path(run.anchor_path).read_bytes().startswith(b"\x89PNG")
+    assert Path(run.anchor_path).parent == service.settings.media_dir / run.id
+    # Counted like any other job: it is in spent, and so in the tally.
+    assert tally(session, run, service.gate).spent == 5 + 192 + 288 + 288
+
+
+def test_every_shot_uses_anchor_image(
+    service: RunService, session: Session, provider: FakeVideoProvider
+) -> None:
+    run = service.create_run(IDEA, None)
+    approve_as_shown(service, run.id)
+    service.render_drafts(run.id)
+    for shot in session.exec(select(ShotRow).where(ShotRow.run_id == run.id)).all():
+        service.approve_shot(run.id, shot.id)
+    service.finalize(run.id)
+    service.render_finals(run.id)
+
+    session.refresh(run)
+    assert run.status == RunStatus.FINAL_READY
+    videos = [s for s in provider.submitted_specs if s.kind != JobKind.ANCHOR]
+    assert len(videos) == 4  # 3 review renders + 1 final of the drafted shot
+    assert {spec.image_path for spec in videos} == {run.anchor_path}
+    assert run.anchor_path is not None
+
+
+def test_actual_baseline_includes_the_anchor_so_the_subtraction_still_checks(
+    service: RunService, session: Session
+) -> None:
+    run = service.create_run(IDEA, None)
+    approve_as_shown(service, run.id)
+    service.render_drafts(run.id)
+    for shot in session.exec(select(ShotRow).where(ShotRow.run_id == run.id)).all():
+        service.approve_shot(run.id, shot.id)
+    service.finalize(run.id)
+    service.render_finals(run.id)
+
+    result = tally(session, run, service.gate)
+    assert result.baseline_actual is not None
+    assert result.baseline_actual - result.spent == result.saved
+    assert result.baseline_actual_formula is not None
+    assert "anchor image 5" in result.baseline_actual_formula
+
+
+def test_forecast_pins_with_the_anchor(service: RunService) -> None:
+    run = service.create_run(IDEA, None)
+    stored = Forecast.model_validate_json(run.forecast_json or "")
+    assert (stored.anchor, stored.total, stored.baseline, stored.saved) == (5, 1877, 1949, 72)
+
+
+def test_anchor_that_does_not_fit_pauses_before_anything_is_sent(
+    service: RunService, session: Session, provider: FakeVideoProvider
+) -> None:
+    run = service.create_run(IDEA, None)
+    service.update_plan_settings(run.id, budget=3, final_resolution=None)
+    approve_as_shown(service, run.id)
+
+    service.render_drafts(run.id)
+
+    session.refresh(run)
+    assert run.status == RunStatus.PAUSED_BUDGET
+    assert run.paused_from == RunStatus.DRAFTING.value
+    assert provider.submitted_specs == []
+    assert session.exec(select(Job)).all() == []
+
+
+def test_a_failed_anchor_fails_the_run_with_no_charge_and_no_drafts(
+    service: RunService, session: Session, provider: FakeVideoProvider
+) -> None:
+    run = service.create_run(IDEA, None)
+    approve_as_shown(service, run.id)
+    provider.fail_next = 1
+
+    service.render_drafts(run.id)
+
+    session.refresh(run)
+    assert run.status == RunStatus.FAILED
+    assert run.pause_reason is not None and "anchor" in run.pause_reason.lower()
+    assert [kind for kind in (s.kind for s in provider.submitted_specs)] == [JobKind.ANCHOR]
+    assert service.gate.ledger_for(session, run).spent == 0
+    assert service.gate.ledger_for(session, run).reserved_total == 0
+
+
+def test_a_succeeded_anchor_job_is_adopted_not_bought_again(
+    service: RunService, session: Session, provider: FakeVideoProvider
+) -> None:
+    """A crash between the job succeeding and the run saving its anchor_path."""
+    run = service.create_run(IDEA, None)
+    approve_as_shown(service, run.id)
+    service.render_anchor(run.id)
+    session.refresh(run)
+    saved = run.anchor_path
+    run.anchor_path = None  # the crash lost this write
+    session.commit()
+
+    service.render_drafts(run.id)
+
+    session.refresh(run)
+    assert run.anchor_path == saved
+    assert len(anchor_jobs(session, run)) == 1
+
+
+# ---- uploaded anchor ------------------------------------------------------------------
+
+
+def test_uploaded_anchor_costs_nothing(
+    service: RunService, session: Session, provider: FakeVideoProvider
+) -> None:
+    run = service.create_run(IDEA, None)
+    before = Forecast.model_validate_json(run.forecast_json or "")
+    assert before.total == 1877
+
+    run = service.use_uploaded_anchor(run.id, PNG)
+
+    after = Forecast.model_validate_json(run.forecast_json or "")
+    assert (after.anchor, after.total, after.baseline, after.saved) == (0, 1872, 1944, 72)
+    assert "5" not in after.anchor_formula.split("=")[-1]
+    assert run.anchor_source == "uploaded"
+    assert run.anchor_path is not None
+    stored = Path(run.anchor_path)
+    assert stored.read_bytes() == PNG
+    assert stored.parent == service.settings.media_dir / run.id
+    assert stored.name.startswith("anchor-") and stored.suffix == ".png"
+
+    approve_as_shown(service, run.id)
+    service.render_drafts(run.id)
+
+    assert anchor_jobs(session, run) == []
+    assert specs_of(provider, JobKind.ANCHOR) == []
+    videos = [s for s in provider.submitted_specs if s.kind != JobKind.ANCHOR]
+    assert {spec.image_path for spec in videos} == {run.anchor_path}
+    assert service.gate.ledger_for(session, run).spent == 192 + 288 + 288
+
+
+def test_jpeg_upload_is_stored_as_jpg(service: RunService) -> None:
+    run = service.use_uploaded_anchor(service.create_run(IDEA, None).id, JPEG)
+    assert run.anchor_path is not None and run.anchor_path.endswith(".jpg")
+
+
+def test_an_invalid_upload_changes_nothing_and_keeps_no_file(service: RunService) -> None:
+    run = service.create_run(IDEA, None)
+    before = run.forecast_json
+    with pytest.raises(InvalidUpload):
+        service.use_uploaded_anchor(run.id, b"GIF89a" + b"\x00" * 64)
+    service.session.refresh(run)
+    assert run.forecast_json == before
+    assert run.anchor_path is None
+    assert not (service.settings.media_dir / run.id).exists()
+
+
+def test_upload_replaces_an_earlier_upload_and_removes_its_file(service: RunService) -> None:
+    run = service.use_uploaded_anchor(service.create_run(IDEA, None).id, PNG)
+    first = Path(run.anchor_path or "")
+    run = service.use_uploaded_anchor(run.id, JPEG)
+    assert not first.exists()
+    assert Path(run.anchor_path or "").read_bytes() == JPEG
+
+
+def test_upload_is_refused_once_the_run_is_approved(service: RunService) -> None:
+    run = service.create_run(IDEA, None)
+    approve_as_shown(service, run.id)
+    with pytest.raises(InvalidState):
+        service.use_uploaded_anchor(run.id, PNG)
+    assert not (service.settings.media_dir / run.id).exists()
+
+
+def test_settings_and_brief_edits_keep_the_uploaded_anchor_out_of_the_price(
+    service: RunService,
+) -> None:
+    run = service.use_uploaded_anchor(service.create_run(IDEA, None).id, PNG)
+    run = service.update_plan_settings(run.id, budget=2000, final_resolution=None)
+    assert Forecast.model_validate_json(run.forecast_json or "").total == 1872
+
+
+# ---- regenerate -----------------------------------------------------------------------
+
+
+def test_regenerate_is_priced_through_the_gate_and_allowed_once(
+    service: RunService, session: Session
+) -> None:
+    run = service.create_run(IDEA, None)
+    approve_as_shown(service, run.id)
+    service.render_anchor(run.id)  # the window: anchor made, no draft started yet
+    first = (anchor_jobs(session, run)[0]).video_path
+
+    result = service.regenerate_anchor(run.id)
+    assert result.changed
+    service.render_drafts(run.id)
+
+    jobs = anchor_jobs(session, run)
+    assert [job.state for job in jobs] == [JobState.SUCCEEDED, JobState.SUCCEEDED]
+    assert service.gate.ledger_for(session, run).spent == 10 + 192 + 288 + 288
+    session.refresh(run)
+    assert run.anchor_path == jobs[1].video_path != first
+
+    with pytest.raises(InvalidState):
+        service.regenerate_anchor(run.id)
+
+
+def test_regenerate_is_refused_after_drafts_started(service: RunService, session: Session) -> None:
+    run = service.create_run(IDEA, None)
+    approve_as_shown(service, run.id)
+    service.render_drafts(run.id)
+    with pytest.raises(InvalidState):
+        service.regenerate_anchor(run.id)
+    assert len(anchor_jobs(session, run)) == 1
+
+
+def test_regenerate_is_refused_for_an_uploaded_anchor(service: RunService) -> None:
+    run = service.use_uploaded_anchor(service.create_run(IDEA, None).id, PNG)
+    approve_as_shown(service, run.id)
+    with pytest.raises(InvalidState):
+        service.regenerate_anchor(run.id)
+
+
+def test_regenerate_that_does_not_fit_the_budget_pauses_and_spends_nothing_more(
+    service: RunService, session: Session
+) -> None:
+    run = service.create_run(IDEA, None)
+    service.update_plan_settings(run.id, budget=7, final_resolution=None)
+    approve_as_shown(service, run.id)
+    service.render_anchor(run.id)
+    service.regenerate_anchor(run.id)
+
+    service.render_drafts(run.id)
+
+    session.refresh(run)
+    assert run.status == RunStatus.PAUSED_BUDGET
+    assert service.gate.ledger_for(session, run).spent == 5
+    assert len(anchor_jobs(session, run)) == 1
+    assert all(shot.status == ShotStatus.PENDING
+               for shot in session.exec(select(ShotRow).where(ShotRow.run_id == run.id)))
+
+
+# ---- restart --------------------------------------------------------------------------
+
+
+def test_a_restart_with_an_anchor_of_unknown_outcome_fails_the_run_and_holds_credits(
+    service: RunService, session: Session
+) -> None:
+    run = service.create_run(IDEA, None)
+    approve_as_shown(service, run.id)
+    session.add(Job(run_id=run.id, shot_id=ANCHOR_SHOT_ID, kind=JobKind.ANCHOR,
+                    model="z-image-turbo", resolution="640px", seconds=0, prompt="p", quote=5,
+                    state=JobState.SUBMITTED, provider_job_id="lost"))
+    session.commit()
+
+    pending = service.recover_after_restart()
+
+    session.refresh(run)
+    assert pending == []
+    assert run.status == RunStatus.FAILED
+    assert run.pause_reason is not None and "anchor" in run.pause_reason.lower()
+    assert service.gate.ledger_for(session, run).reserved_total == 5
+
+
+# ---- databases made before the anchor existed -----------------------------------------
+
+
+def test_old_databases_gain_the_anchor_columns(tmp_path: Path) -> None:
+    url = f"sqlite:///{tmp_path / 'old.db'}"
+    engine = make_engine(url)
+    init_db(engine)
+    with engine.begin() as connection:
+        for column in ("anchor_path", "anchor_source", "anchor_regenerated"):
+            connection.execute(text(f"ALTER TABLE run DROP COLUMN {column}"))
+        connection.execute(text(
+            "INSERT INTO run (id, created_at, idea, status, budget, final_resolution, "
+            "reroll_rate, reroll_source, overrun) VALUES ('old', '2026-01-01', 'i', 'FINAL_READY', "
+            "2500, '1080p', 0.5, 'assumption', 0)"
+        ))
+    init_db(make_engine(url))  # the upgrade
+
+    with Session(make_engine(url)) as session:
+        old = session.get(Run, "old")
+        assert old is not None
+        assert (old.anchor_path, old.anchor_source, old.anchor_regenerated) == (
+            None, "generated", False)
+    assert sqlite3.connect(tmp_path / "old.db").execute("select count(*) from run").fetchone() == (1,)
+

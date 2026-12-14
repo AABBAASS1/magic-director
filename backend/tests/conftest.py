@@ -59,6 +59,8 @@ class QuickClipProvider(FakeVideoProvider):
         self._clip = clip
 
     def fetch(self, provider_job_id: str, dest: Path) -> Path:
+        if self._jobs[provider_job_id].kind == JobKind.ANCHOR:
+            return super().fetch(provider_job_id, dest)  # a still image, not a clip
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(self._clip, dest)
         return dest

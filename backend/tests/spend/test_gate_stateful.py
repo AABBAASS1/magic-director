@@ -27,6 +27,7 @@ from app.budget.ledger import BudgetExceeded, BudgetFrozen
 from app.catalog.catalog import Catalog
 from app.config import Settings
 from app.db import init_db, make_engine
+from app.job_kind import ANCHOR_SHOT_ID
 from app.planning.fake import FakePlanner
 from app.providers.base import JobSpec, JobStatus
 from app.providers.fake import FakeVideoProvider
@@ -108,6 +109,14 @@ class GateMachine(RuleBasedStateMachine):
         spec = JobSpec(shot_id=self.shot.id, kind=JobKind.DRAFT, model=model,
                        resolution=resolution, seconds=4, prompt="p")
         with suppress(BudgetExceeded, BudgetFrozen):  # refused by the cap: nothing sent
+            self.gate.submit(self.session, self.run, spec)
+
+    @rule()
+    def submit_anchor(self) -> None:
+        """The anchor image is a job like any other: it must fit under the same cap."""
+        spec = JobSpec(shot_id=ANCHOR_SHOT_ID, kind=JobKind.ANCHOR, model="z-image-turbo",
+                       resolution="640px", seconds=0, prompt="anchor", aspect="9:16")
+        with suppress(BudgetExceeded, BudgetFrozen):
             self.gate.submit(self.session, self.run, spec)
 
     @precondition(lambda self: bool(self.submitted_jobs()))

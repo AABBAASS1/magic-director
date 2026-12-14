@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from sqlmodel import Session, select
 
 from app.forecast.forecast import Forecast, SavingsLine, drafts_caught
-from app.runs.models import Run, RunStatus, ShotRow
+from app.runs.models import Job, JobKind, JobState, Run, RunStatus, ShotRow
 from app.spend.gate import SpendGate
 
 # Nothing more is ever spent on a run in these states.
@@ -60,7 +60,7 @@ def tally(session: Session, run: Run, gate: SpendGate) -> Tally:
         basis = "actual"
         attempts = _attempts_by_index(session, run)
         savings = [_actual_drafts_caught(stored, attempts)]
-        baseline_actual = _actual_baseline(stored, attempts)
+        baseline_actual = _actual_baseline(stored, attempts, _anchor_spent(session, run))
     elif stored is not None:
         savings = list(stored.savings)
 
@@ -73,7 +73,7 @@ def tally(session: Session, run: Run, gate: SpendGate) -> Tally:
         reserved=ledger.reserved_total,
         remaining=ledger.available,
         baseline=baseline,
-        baseline_formula=f"baseline = sum of full-quality cost × (1 + {rate:.2f}) = {baseline:,}",
+        baseline_formula=_baseline_formula(rate, baseline, stored.anchor if stored else 0),
         savings=savings,
         saved=sum(line.credits for line in savings),
         basis=basis,
@@ -85,6 +85,21 @@ def tally(session: Session, run: Run, gate: SpendGate) -> Tally:
         baseline_actual=baseline_actual[0] if baseline_actual else None,
         baseline_actual_formula=baseline_actual[1] if baseline_actual else None,
     )
+
+
+def _baseline_formula(rate: float, baseline: int, anchor: int) -> str:
+    anchor_term = f" + anchor image {anchor:,}" if anchor else ""
+    return f"baseline = sum of full-quality cost × (1 + {rate:.2f}){anchor_term} = {baseline:,}"
+
+
+def _anchor_spent(session: Session, run: Run) -> int:
+    """Credits really charged for the anchor image (a regenerate counts too)."""
+    jobs = session.exec(
+        select(Job).where(
+            Job.run_id == run.id, Job.kind == JobKind.ANCHOR, Job.state == JobState.SUCCEEDED
+        )
+    ).all()
+    return sum(job.charged or 0 for job in jobs)
 
 
 def _attempts_by_index(session: Session, run: Run) -> dict[int, int]:
@@ -109,7 +124,9 @@ def _actual_drafts_caught(stored: Forecast, attempts: dict[int, int]) -> Savings
     return drafts_caught(drafted, direct_full, None)
 
 
-def _actual_baseline(stored: Forecast, attempts: dict[int, int]) -> tuple[int, str]:
+def _actual_baseline(
+    stored: Forecast, attempts: dict[int, int], anchor_spent: int
+) -> tuple[int, str]:
     """What this run's outcome would have cost with no drafts: sum of full price × review renders.
 
     A drafted shot's every draft attempt would have been a full-quality render instead
@@ -119,8 +136,11 @@ def _actual_baseline(stored: Forecast, attempts: dict[int, int]) -> tuple[int, s
     baseline_actual − spent equals the drafts-only saving.
     """
     terms = [(shot.final, attempts[shot.index]) for shot in stored.shots]
-    total = sum(full * count for full, count in terms)
+    # The anchor image was bought either way, so it sits in the baseline as it really cost.
+    total = sum(full * count for full, count in terms) + anchor_spent
     spelled = " + ".join(f"{full:,} × {count}" for full, count in terms)
+    if anchor_spent:
+        spelled += f" + anchor image {anchor_spent:,}"
     formula = (
         f"baseline (actual) = sum of (full-quality cost × review renders) = {spelled} = {total:,}"
     )

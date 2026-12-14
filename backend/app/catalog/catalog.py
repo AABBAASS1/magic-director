@@ -35,6 +35,9 @@ class ModelSpec(BaseModel):
     # included in the base rate or not supported. Phase 1 does not apply it.
     audio_extra: dict[str, int]
     free_plan: bool
+    # Can animate a still image. Shots render image-to-video from the anchor, so the
+    # planner only picks models where this is true.
+    image_to_video: bool = False
 
     def allows_duration(self, seconds: int) -> bool:
         if isinstance(self.durations, DurationRange):
@@ -42,10 +45,19 @@ class ModelSpec(BaseModel):
         return seconds in self.durations
 
 
+class ImageCatalog(BaseModel):
+    """Still-image prices, credits per image by size: {"z-image-turbo": {"640px": 5}}."""
+
+    source: str
+    retrieved: str
+    models: dict[str, dict[str, int]]
+
+
 class Catalog(BaseModel):
     source: str
     retrieved: str
     models: list[ModelSpec]
+    images: ImageCatalog
 
     @classmethod
     def load(cls, path: Path | None = None) -> "Catalog":
@@ -69,6 +81,26 @@ class Catalog(BaseModel):
         if not spec.allows_duration(seconds):
             raise ValueError(f"{model_id} does not support {seconds}s clips")
         return spec.rates[resolution] * seconds
+
+    def image_cost(self, model_id: str, size: str) -> int:
+        """Credits for one still image."""
+        if model_id not in self.images.models:
+            raise UnknownModel(model_id)
+        prices = self.images.models[model_id]
+        if size not in prices:
+            raise ValueError(
+                f"{model_id} does not support {size}; choose from {sorted(prices)}"
+            )
+        return prices[size]
+
+    def cheapest_image(self) -> tuple[str, str, int]:
+        """(model, size, credits) of the cheapest still image: the anchor's price."""
+        return min(
+            ((model, size, credits)
+             for model, prices in self.images.models.items()
+             for size, credits in prices.items()),
+            key=lambda option: (option[2], option[0], option[1]),
+        )
 
     def lowest_resolution(self, model_id: str) -> str:
         """The cheapest resolution for the model (lowest rate)."""

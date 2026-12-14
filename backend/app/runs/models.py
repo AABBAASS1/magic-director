@@ -79,6 +79,13 @@ class Run(SQLModel, table=True):
     tally_json: str | None = None
     # The editable Brief as JSON; None on runs made before Phase 2 and on COMING_SOON runs.
     brief_json: str | None = None
+    # The anchor image every shot renders from. anchor_source "generated" is made through
+    # the gate (5 credits); "uploaded" is the user's photo (free). The string default is
+    # a plain literal so databases made before the anchor can add the column.
+    anchor_path: str | None = None
+    anchor_source: str = "generated"
+    # True once the user spent their one regenerate.
+    anchor_regenerated: bool = False
 
 
 class ShotRow(SQLModel, table=True):

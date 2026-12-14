@@ -31,13 +31,14 @@ def _shot(index: int, model: str, seconds: int) -> Shot:
 
 
 def test_forecast_fake_plan_1080p() -> None:
-    result = forecast(_fake_shots(), CATALOG, "1080p", 0.5, "assumption")
+    result = forecast(_fake_shots(), CATALOG, "1080p", 0.5, "assumption", anchor=5)
     assert [s.policy for s in result.shots] == ["direct", "draft", "direct"]
     assert result.drafts == 192
     assert result.rerolls == 384
     assert result.finals == 1296
-    assert result.total == 1872
-    assert result.baseline == 1944
+    assert result.total == 1877
+    assert result.baseline == 1949
+    assert result.anchor == 5
     assert result.saved == 72
     assert result.saved == result.baseline - result.total
     assert result.reroll_rate == 0.5
@@ -173,8 +174,21 @@ def test_finalize_cost_is_the_full_price_of_drafted_shots() -> None:
 # ---- Task 17 fixes (critique F1, G1): every forecast figure carries its formula --------
 
 
-def test_forecast_formulas_fake_plan_1080p() -> None:
+def test_forecast_without_an_anchor_charge_keeps_the_old_totals() -> None:
+    """An uploaded photo (or a run made before the anchor existed) pays 0 for the anchor."""
     result = forecast(_fake_shots(), CATALOG, "1080p", 0.5, "assumption")
+    assert (result.anchor, result.total, result.baseline, result.saved) == (0, 1872, 1944, 72)
+    assert result.anchor_formula == "anchor image = your own photo, no credits = 0"
+    # A forecast saved before the field existed still loads, with no anchor charge.
+    legacy = result.model_dump(exclude={"finalize_cost", "drafts_formula", "rerolls_formula",
+        "finals_formula", "total_formula", "anchor_formula"})
+    legacy.pop("anchor")
+    assert type(result).model_validate(legacy).anchor == 0
+
+
+def test_forecast_formulas_fake_plan_1080p() -> None:
+    result = forecast(_fake_shots(), CATALOG, "1080p", 0.5, "assumption", anchor=5)
+    assert result.anchor_formula == "anchor image = one still of the subject, made once = 5"
     assert result.drafts_formula == "drafts = sum of draft prices over drafted shots = 192"
     assert result.rerolls_formula == (
         "re-rolls = 0.50 × (sum of drafts over drafted shots + sum of full quality "
@@ -184,7 +198,7 @@ def test_forecast_formulas_fake_plan_1080p() -> None:
         "full quality = sum of full-quality prices over all shots = 288 + 720 + 288 = 1,296"
     )
     assert result.total_formula == (
-        "total = drafts + re-rolls + full quality = 192 + 384 + 1,296 = 1,872"
+        "total = anchor image + drafts + re-rolls + full quality = 5 + 192 + 384 + 1,296 = 1,877"
     )
 
 

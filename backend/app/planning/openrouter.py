@@ -123,6 +123,11 @@ class OpenRouterPlanner:
                 raise ValueError(
                     f"shot {shot.index} uses unknown model {shot.model}; pick one from the list"
                 ) from None
+            if not spec.image_to_video:
+                raise ValueError(
+                    f"shot {shot.index}: {shot.model} cannot do image-to-video; "
+                    "pick a model from the list"
+                )
             if not spec.allows_duration(shot.seconds):
                 raise ValueError(
                     f"shot {shot.index}: {shot.model} does not allow {shot.seconds}s clips"

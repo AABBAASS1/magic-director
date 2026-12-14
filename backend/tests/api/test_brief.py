@@ -66,7 +66,7 @@ def test_coming_soon_run_has_no_brief(client: TestClient) -> None:
 
 def test_phase_one_numbers_still_hold(client: TestClient) -> None:
     forecast = make_run(client)["forecast"]
-    assert (forecast["total"], forecast["baseline"], forecast["saved"]) == (1872, 1944, 72)
+    assert (forecast["total"], forecast["baseline"], forecast["saved"]) == (1877, 1949, 72)
 
 
 def test_edit_brief_replans_and_reprices(app: FastAPI, client: TestClient) -> None:

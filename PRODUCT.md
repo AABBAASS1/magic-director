@@ -44,7 +44,7 @@ A five-step run: Idea → Plan + cost → Drafts → Final → Export. One persi
 ## Evidence on Hand
 
 - Real Magic Hour per-second rates (docs.magichour.ai models page, retrieved 2026-12-12) in `backend/app/catalog/catalog.json`.
-- Demo numbers pinned by tests: forecast total 1,872, baseline 1,944, drafts caught estimate 72; a run regenerating the drafted shot once shows 336 actual; a run with no regenerations shows −192 actual.
+- Demo numbers pinned by tests: forecast total 1,877 (1,872 with an uploaded anchor photo), baseline 1,949 (1,944), drafts caught estimate 72; a run regenerating the drafted shot once shows 336 actual; a run with no regenerations shows −192 actual.
 - No testimonials, user counts, or real savings history exist; do not fabricate any.
 
 ## Product Principles

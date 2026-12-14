@@ -15,6 +15,21 @@ def catalog() -> Catalog:
     return Catalog.load()
 
 
+def test_images_section_prices_the_anchor(catalog: Catalog) -> None:
+    assert catalog.images.retrieved == "2026-12-14"
+    assert catalog.images.source
+    assert catalog.image_cost("z-image-turbo", "640px") == 5
+    assert catalog.cheapest_image() == ("z-image-turbo", "640px", 5)
+    with pytest.raises(UnknownModel):
+        catalog.image_cost("nope", "640px")
+    with pytest.raises(ValueError):
+        catalog.image_cost("z-image-turbo", "4k")
+
+
+def test_video_models_are_marked_image_to_video(catalog: Catalog) -> None:
+    assert all(spec.image_to_video for spec in catalog.models)
+
+
 def test_cost_ltx_480p_5s(catalog: Catalog) -> None:
     assert catalog.cost("ltx-2.5", "480p", 5) == 120
 

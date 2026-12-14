@@ -19,6 +19,9 @@ class JobSpec:
     resolution: str
     seconds: int
     prompt: str
+    # Video jobs: the anchor image to animate (image-to-video). None for the anchor itself.
+    image_path: str | None = None
+    aspect: str = "9:16"
 
 
 @dataclass(frozen=True)

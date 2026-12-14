@@ -82,7 +82,7 @@ def test_create_run_plans_and_forecasts(service: RunService, session: Session) -
     assert all(shot.status == ShotStatus.PENDING for shot in shots)
     assert shots[1].policy_reason.startswith("Full quality (720) costs more than")
     assert run.forecast_json is not None
-    assert tally(session, run, service.gate).predicted == 1872
+    assert tally(session, run, service.gate).predicted == 1877
 
 
 def test_create_run_coming_soon(service: RunService, session: Session) -> None:
@@ -106,8 +106,9 @@ def test_approve_is_idempotent(service: RunService, session: Session) -> None:
     assert (first.changed, second.changed) == (True, False)
     assert second.run.approved_at == approved_at
     jobs = jobs_of(session, run.id)
-    assert len(jobs) == 3
-    assert sorted(job.kind for job in jobs) == [JobKind.DRAFT, JobKind.FINAL, JobKind.FINAL]
+    assert len(jobs) == 4
+    assert sorted(job.kind for job in jobs) == [
+        JobKind.ANCHOR, JobKind.DRAFT, JobKind.FINAL, JobKind.FINAL]
     session.refresh(run)
     assert run.status == RunStatus.DRAFTS_READY
 
@@ -135,9 +136,9 @@ def test_full_demo_flow(
     new_jobs = [job for job in jobs_of(session, run.id) if job.id not in review_job_ids]
     assert len(new_jobs) == 1
     assert (new_jobs[0].kind, new_jobs[0].shot_id) == (JobKind.FINAL, shots[1].id)
-    assert spent(session, run.id) == 1488
+    assert spent(session, run.id) == 1493  # the 5-credit anchor image plus 1,488
     result = tally(session, run, service.gate)
-    assert (result.spent, result.saved, result.basis) == (1488, -192, "actual")
+    assert (result.spent, result.saved, result.basis) == (1493, -192, "actual")
     assert run.tally_json is not None
     assert '"basis":"actual"' in run.tally_json
 
@@ -186,8 +187,8 @@ def test_budget_too_small_pauses_and_resume_after_raise(
     session.refresh(run)
     assert run.status == RunStatus.PAUSED_BUDGET
     assert run.pause_needed == 192
-    assert run.pause_reason == "Next render needs 192 credits but only 12 remain in the budget."
-    assert len(jobs_of(session, run.id)) == 1
+    assert run.pause_reason == "Next render needs 192 credits but only 7 remain in the budget."
+    assert len(jobs_of(session, run.id)) == 2  # the anchor image, then one shot
     assert [shot.status for shot in shots_of(session, run.id)] == [
         ShotStatus.DRAFT_READY, ShotStatus.PENDING, ShotStatus.PENDING]
 
@@ -200,7 +201,7 @@ def test_budget_too_small_pauses_and_resume_after_raise(
 
     session.refresh(run)
     assert run.status == RunStatus.DRAFTS_READY
-    assert len(jobs_of(session, run.id)) == 3
+    assert len(jobs_of(session, run.id)) == 4  # the anchor image and three shots
     changes = session.exec(select(BudgetChange).where(BudgetChange.run_id == run.id)).all()
     assert [(c.old_budget, c.new_budget) for c in changes] == [(2500, 300), (300, 2500)]
 
@@ -222,7 +223,7 @@ def test_final_failure_retries_only_that_shot(
     assert [job.kind for job in new_jobs] == [JobKind.FINAL, JobKind.FINAL]
     assert [job.state for job in new_jobs] == [JobState.FAILED, JobState.SUCCEEDED]
     assert new_jobs[0].charged is None
-    assert spent(session, run.id) == 1488
+    assert spent(session, run.id) == 1493
 
 
 def test_final_failing_twice_fails_shot_and_run(
@@ -259,6 +260,7 @@ def test_failed_review_render_marks_only_that_shot(
 ) -> None:
     run = service.create_run(IDEA, None)
     approve_as_shown(service, run.id)
+    service.render_anchor(run.id)  # so the failure below hits shot 0, not the anchor image
     provider.fail_next = 1  # the first review render (shot 0) fails
 
     service.render_drafts(run.id)
@@ -293,6 +295,7 @@ def test_resume_after_raise_does_not_rerender_failed_shot(
     run = service.create_run(IDEA, None)
     service.update_plan_settings(run.id, budget=300, final_resolution=None)
     approve_as_shown(service, run.id)
+    service.render_anchor(run.id)  # so the failure below hits shot 0, not the anchor image
     provider.fail_next = 1  # shot 0 fails (no charge); shot 1 (192) fits; shot 2 (288) doesn't
 
     service.render_drafts(run.id)
@@ -385,9 +388,11 @@ def test_overcharge_freezes_run(
 
 
 class StuckProvider(FakeVideoProvider):
-    """A provider whose jobs never finish."""
+    """A provider whose clips never finish (the anchor still does)."""
 
     def poll(self, provider_job_id: str) -> JobStatus:
+        if self._jobs[provider_job_id].kind == JobKind.ANCHOR:
+            return super().poll(provider_job_id)
         return JobStatus(state="running", credits_charged=None, error=None)
 
 
@@ -403,7 +408,8 @@ def test_render_that_never_finishes_keeps_credits_held(
     service.render_drafts(run.id)
 
     assert all(shot.status == ShotStatus.FAILED for shot in shots_of(session, run.id))
-    assert all(job.state == JobState.SUBMITTED for job in jobs_of(session, run.id))
+    clips = [job for job in jobs_of(session, run.id) if job.kind != JobKind.ANCHOR]
+    assert all(job.state == JobState.SUBMITTED for job in clips)
     assert tally(session, run, gate).reserved == 288 + 192 + 288
     session.refresh(run)
     assert run.status == RunStatus.DRAFTS_READY  # not stranded in DRAFTING

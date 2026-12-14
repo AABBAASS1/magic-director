@@ -16,15 +16,19 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Literal, Protocol
+from uuid import uuid4
 
-from sqlalchemy import ColumnElement, CursorResult, Update, update
+from sqlalchemy import ColumnElement, CursorResult, Update, exists, or_, update
 from sqlmodel import Session, col, select
 
+from app.anchor.prompt import anchor_prompt
+from app.anchor.upload import validate_upload
 from app.assembly.assemble import assemble
 from app.budget.ledger import BudgetExceeded, BudgetFrozen
 from app.catalog.catalog import Catalog
 from app.config import Settings
 from app.forecast.forecast import Forecast, forecast, reroll_rate_source
+from app.job_kind import ANCHOR_SHOT_ID
 from app.llm.validated import LlmFailed
 from app.planning.planner import Planner
 from app.planning.schema import Brief, Plan
@@ -163,6 +167,8 @@ class RunView:
     shots: list[ShotView]
     forecast: Forecast | None
     tally: Tally | None
+    # True only in the short window after the anchor is made and before any draft starts.
+    anchor_can_regenerate: bool = False
 
 
 @dataclass(frozen=True)
@@ -233,6 +239,19 @@ class RunService:
             shots=shots,
             forecast=Forecast.model_validate_json(run.forecast_json) if run.forecast_json else None,
             tally=tally(self.session, run, self.gate) if run.forecast_json is not None else None,
+            anchor_can_regenerate=self._anchor_can_regenerate(run),
+        )
+
+    def _anchor_can_regenerate(self, run: Run) -> bool:
+        return (
+            run.status == RunStatus.DRAFTING
+            and run.anchor_source == "generated"
+            and run.anchor_path is not None
+            and not run.anchor_regenerated
+            and all(
+                shot.status == ShotStatus.PENDING and shot.draft_attempts == 0
+                for shot in self._shots(run.id)
+            )
         )
 
     def _video_path(self, job_id: str | None) -> str | None:
@@ -308,6 +327,17 @@ class RunService:
         for run in stuck_runs:
             jobs = self.session.exec(select(Job).where(Job.run_id == run.id)).all()
             held = {job.shot_id: job for job in jobs if job.state in HOLDING_STATES}
+            if ANCHOR_SHOT_ID in held:
+                # The anchor image may still be charged and we can't ask the provider how
+                # it ended, so the run stops with its credits held, as for an unknown final.
+                run.status = RunStatus.FAILED
+                run.pause_reason = (
+                    "The anchor image was interrupted by a restart and its outcome is "
+                    "unknown, so the run stopped. Its credits stay held until the "
+                    "provider settles it."
+                )
+                self.session.commit()
+                continue
             unknown_final: ShotRow | None = None
             for shot in self._shots(run.id):
                 if shot.status not in (ShotStatus.DRAFTING, ShotStatus.FINALIZING):
@@ -383,7 +413,8 @@ class RunService:
             return run
 
         # Forecast before saving anything, so an unsupported model fails without a half-made run.
-        run_forecast = forecast(plan.shots, self.catalog, run.final_resolution, rate, source)
+        run_forecast = forecast(plan.shots, self.catalog, run.final_resolution, rate, source,
+                                anchor=self._anchor_credits(run))
         run.brief_json = brief.model_dump_json()
         run.plan_json = plan.model_dump_json()
         run.plan_validated_at = utc_now()
@@ -438,6 +469,8 @@ class RunService:
         priced_resolution = run.final_resolution
         priced_budget = run.budget
         priced_forecast = run.forecast_json
+        priced_anchor_source = run.anchor_source
+        priced_anchor = self._anchor_credits(run)
         try:
             plan = self._make_plan(run, brief)
         except (LlmFailed, ValueError) as error:
@@ -449,7 +482,8 @@ class RunService:
             self.session, self.settings.reroll_rate, self.settings.reroll_min_runs
         )
         try:
-            run_forecast = forecast(plan.shots, self.catalog, priced_resolution, rate, source)
+            run_forecast = forecast(plan.shots, self.catalog, priced_resolution, rate, source,
+                                    anchor=priced_anchor)
         except ValueError as error:
             raise InvalidSettings(str(error)) from error
 
@@ -460,6 +494,7 @@ class RunService:
             .where(col(Run.final_resolution) == priced_resolution)
             .where(col(Run.budget) == priced_budget)
             .where(col(Run.forecast_json) == priced_forecast)
+            .where(col(Run.anchor_source) == priced_anchor_source)
             .values(brief_json=brief.model_dump_json(), plan_json=plan.model_dump_json(),
                     plan_validated_at=utc_now(), forecast_json=run_forecast.model_dump_json(),
                     reroll_rate=rate, reroll_source=source, approved_at=None)
@@ -503,8 +538,10 @@ class RunService:
             self.session, self.settings.reroll_rate, self.settings.reroll_min_runs
         )
         plan = Plan.model_validate_json(run.plan_json)
+        priced_anchor_source = run.anchor_source
         try:
-            new_forecast = forecast(plan.shots, self.catalog, resolution, rate, source)
+            new_forecast = forecast(plan.shots, self.catalog, resolution, rate, source,
+                                    anchor=self._anchor_credits(run))
         except ValueError as error:
             raise InvalidSettings(str(error)) from error
 
@@ -519,6 +556,7 @@ class RunService:
             update(Run)
             .where(col(Run.id) == run.id)
             .where(col(Run.status) == RunStatus.PLANNED)
+            .where(col(Run.anchor_source) == priced_anchor_source)
             .values(budget=new_budget, final_resolution=resolution, reroll_rate=rate,
                     reroll_source=source, forecast_json=new_forecast.model_dump_json())
         )
@@ -595,6 +633,10 @@ class RunService:
         for shot in self._shots(run.id):
             if shot.status not in _NEEDS_REVIEW_RENDER:
                 continue
+            # The anchor comes first, and again here if a regenerate cleared it between
+            # shots. False: the run paused or failed, so nothing more is rendered.
+            if not self._ensure_anchor(run):
+                return
             previous_status = shot.status
             # Committed before submitting so a concurrent call skips this shot.
             shot.status = ShotStatus.DRAFTING
@@ -684,6 +726,160 @@ class RunService:
         self.session.commit()
         self.session.refresh(run)
         return run
+
+    # ---- Anchor image ------------------------------------------------------------
+
+    def _anchor_credits(self, run: Run) -> int:
+        """What the anchor adds to the forecast: its price, or 0 for the user's own photo."""
+        if run.anchor_source == "uploaded":
+            return 0
+        return self.catalog.cheapest_image()[2]
+
+    def use_uploaded_anchor(self, run_id: str, data: bytes) -> Run:
+        """Replace the anchor with the user's own PNG/JPEG: free, so the forecast drops it.
+
+        Only a PLANNED run takes an upload, since the forecast changes. The bytes are
+        validated first; the file is stored under a server-chosen name in the run's media
+        folder; and the new forecast is swapped in by one conditional UPDATE, so an approve
+        or an edit that lands in between wins and the file is removed again.
+        """
+        run = self._get_run(run_id)
+        self.session.refresh(run)
+        if run.status != RunStatus.PLANNED or run.plan_json is None:
+            raise InvalidState(
+                f"An anchor photo can only be uploaded while the run is PLANNED; it is {run.status.value}"
+            )
+        kind = validate_upload(data, self.settings.anchor_max_upload_mb)  # raises InvalidUpload
+        plan = Plan.model_validate_json(run.plan_json)
+        new_forecast = forecast(plan.shots, self.catalog, run.final_resolution, run.reroll_rate,
+                                run.reroll_source, anchor=0)
+        folder = self.settings.media_dir / run.id
+        folder.mkdir(parents=True, exist_ok=True)
+        dest = folder / f"anchor-{uuid4().hex}.{'png' if kind == 'png' else 'jpg'}"
+        dest.write_bytes(data)
+
+        old_path = run.anchor_path if run.anchor_source == "uploaded" else None
+        statement = (
+            update(Run)
+            .where(col(Run.id) == run.id)
+            .where(col(Run.status) == RunStatus.PLANNED)
+            .where(col(Run.forecast_json) == run.forecast_json)
+            .values(anchor_path=str(dest), anchor_source="uploaded",
+                    forecast_json=new_forecast.model_dump_json())
+        )
+        if self._execute(statement) != 1:
+            self.session.rollback()
+            dest.unlink(missing_ok=True)
+            self.session.refresh(run)
+            raise InvalidState(
+                "The run changed while the photo was uploaded, so nothing was saved. "
+                "Check the numbers and upload again."
+            )
+        self.session.commit()
+        if old_path is not None:
+            Path(old_path).unlink(missing_ok=True)
+        self.session.refresh(run)
+        return run
+
+    def render_anchor(self, run_id: str) -> bool:
+        """Make the anchor image through the gate unless the run already has one.
+
+        True when the run has its anchor. False when the run paused for budget or failed
+        (and so renders nothing more), or is not DRAFTING.
+        """
+        return self._ensure_anchor(self._get_run(run_id))
+
+    def _ensure_anchor(self, run: Run) -> bool:
+        self.session.refresh(run)  # a regenerate in another request may have cleared it
+        if run.status != RunStatus.DRAFTING:
+            return False
+        if run.anchor_path is not None:
+            return True
+        adopted = self._finished_anchor_job(run)
+        if adopted is not None:
+            run.anchor_path = adopted.video_path
+            self.session.commit()
+            return True
+
+        brief = Brief.model_validate_json(run.brief_json) if run.brief_json else None
+        model, size, _ = self.catalog.cheapest_image()
+        spec = JobSpec(shot_id=ANCHOR_SHOT_ID, kind=JobKind.ANCHOR, model=model, resolution=size,
+                       seconds=0, prompt=anchor_prompt(brief, run.idea))
+        try:
+            attempt = self._submit_and_wait(run, spec)
+        except (BudgetExceeded, BudgetFrozen) as error:
+            self._pause(run, error, RunStatus.DRAFTING)
+            return False
+        if attempt.job is not None and attempt.succeeded and attempt.job.video_path is not None:
+            run.anchor_path = attempt.job.video_path
+            self.session.commit()
+            return True
+        run.status = RunStatus.FAILED
+        run.pause_reason = (
+            "The anchor image did not finish and its outcome is unknown, so the run stopped. "
+            "Its credits stay held until the provider settles it."
+            if attempt.outcome_unknown
+            else "The anchor image could not be made, so the run stopped. No credits were spent."
+        )
+        self.session.commit()
+        return False
+
+    def _finished_anchor_job(self, run: Run) -> Job | None:
+        """An anchor that was paid for but never saved on the run (a crash between the job
+        succeeding and the run recording it), so it is reused instead of bought again.
+        A regenerate expects one more finished anchor, so it is not mistaken for this."""
+        finished = sorted(
+            self.session.exec(
+                select(Job).where(
+                    Job.run_id == run.id, Job.kind == JobKind.ANCHOR,
+                    Job.state == JobState.SUCCEEDED,
+                )
+            ).all(),
+            key=lambda job: job.created_at,
+        )
+        expected = 1 + int(run.anchor_regenerated)
+        return finished[-1] if len(finished) >= expected else None
+
+    def regenerate_anchor(self, run_id: str) -> Transition:
+        """Make a new anchor, once, and only before any draft starts. Priced through the gate.
+
+        This only clears the anchor and spends the one regenerate (one conditional UPDATE);
+        the caller schedules render_drafts, which pays for the new image through the gate
+        like any job, and pauses if it does not fit the budget.
+        """
+        run = self._get_run(run_id)
+        self.session.refresh(run)
+        draft_started = exists().where(
+            col(ShotRow.run_id) == run.id,
+            or_(col(ShotRow.status) != ShotStatus.PENDING, col(ShotRow.draft_attempts) > 0),
+        )
+        statement = (
+            update(Run)
+            .where(col(Run.id) == run.id)
+            .where(col(Run.status) == RunStatus.DRAFTING)
+            .where(col(Run.anchor_source) == "generated")
+            .where(col(Run.anchor_path).is_not(None))
+            .where(col(Run.anchor_regenerated).is_(False))
+            .where(~draft_started)
+            .values(anchor_path=None, anchor_regenerated=True)
+        )
+        if self._execute(statement) != 1:
+            self.session.rollback()
+            self.session.refresh(run)
+            raise InvalidState(self._why_no_regenerate(run))
+        self.session.commit()
+        self.session.refresh(run)
+        return Transition(run, True)
+
+    @staticmethod
+    def _why_no_regenerate(run: Run) -> str:
+        if run.anchor_source == "uploaded":
+            return "Your own photo can't be regenerated; upload another before approving."
+        if run.anchor_regenerated:
+            return "The anchor image can be regenerated once, and that was already used."
+        if run.status == RunStatus.DRAFTING and run.anchor_path is None:
+            return "The anchor image has not been made yet."
+        return "The anchor image can only be regenerated before the drafts start."
 
     def raise_budget(self, run_id: str, new_budget: int, confirm: bool) -> Transition:
         """Raise the budget mid-run (confirmed and logged, spec F6); resume a paused run.
@@ -866,22 +1062,27 @@ class RunService:
         the run, and UnvalidatedPlan / UnapprovedRun propagate as the bugs they are.
         """
         spec = JobSpec(shot_id=shot.id, kind=kind, model=shot.model, resolution=resolution,
-                       seconds=shot.seconds, prompt=shot.prompt)
+                       seconds=shot.seconds, prompt=shot.prompt, image_path=run.anchor_path)
+        return self._submit_and_wait(run, spec)
+
+    def _submit_and_wait(self, run: Run, spec: JobSpec) -> RenderAttempt:
+        """The gate submit and the wait, for any job: a clip or the anchor image."""
+        kind, shot_id = spec.kind, spec.shot_id
         try:
             job = self.gate.submit(self.session, run, spec)
         except (BudgetExceeded, BudgetFrozen, UnvalidatedPlan, UnapprovedRun):
             raise
         except ProviderRejected as error:
-            logger.warning("Provider rejected %s render for shot %s: %s", kind.value, shot.id, error)
+            logger.warning("Provider rejected %s render for shot %s: %s", kind.value, shot_id, error)
             return RenderAttempt(job=None, outcome_unknown=False)
-        except Exception as error:  # noqa: BLE001 - any other submit error fails only this shot
+        except Exception as error:  # noqa: BLE001 - any other submit error fails only this job
             logger.warning("Submit outcome unknown for %s render of shot %s (credits held): %r",
-                           kind.value, shot.id, error)
+                           kind.value, shot_id, error)
             return RenderAttempt(job=None, outcome_unknown=True)
         job = self._wait_for(job)
         finished = job.state in (JobState.SUCCEEDED, JobState.FAILED)
         if job.state == JobState.FAILED:
-            logger.warning("Render job %s for shot %s failed: %s", job.id, shot.id, job.error)
+            logger.warning("Render job %s for shot %s failed: %s", job.id, shot_id, job.error)
         return RenderAttempt(job=job, outcome_unknown=not finished)
 
     def _wait_for(self, job: Job) -> Job:
