@@ -1,32 +1,22 @@
-/*
- * The run stopped at its hard cap: red is the cap's colour, so one red rule opens the
- * notice. No box and no closing rule: space separates it from the shots below.
- */
+/* The run stopped at its hard cap: a card washed with the cap's red from the top. */
 .pause {
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
-  padding-top: var(--space-16);
-  border-top: 2px solid var(--color-cap);
-  font-size: var(--text-14);
-  animation: screen-in var(--duration-appear) var(--ease-settle);
+  font-size: var(--text-subhead);
+  background: linear-gradient(180deg, rgba(255, 59, 48, 0.08), transparent 60%), var(--color-card);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .pause {
-    animation: none;
-  }
-}
 
 .pause__title {
-  font-size: var(--text-20);
-  font-weight: 700;
+  font-size: var(--text-title2);
+  font-weight: 650;
   letter-spacing: -0.01em;
   color: var(--color-cap-text);
 }
 
 .pause__need {
-  font-size: var(--text-16);
+  font-size: var(--text-callout);
   font-weight: 600;
 }
 
@@ -77,7 +67,7 @@
   align-items: flex-start;
   min-height: 32px;
   gap: var(--space-8);
-  font-size: var(--text-14);
+  font-size: var(--text-subhead);
   font-weight: 600;
   cursor: pointer;
 }

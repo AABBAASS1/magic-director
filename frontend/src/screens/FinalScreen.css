@@ -1,24 +1,35 @@
-.final {
-  gap: var(--space-24);
-}
+/* ---- the finished Short beside what it cost ---- */
 
 .final__body {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: var(--space-32) var(--space-48);
+  gap: var(--space-32);
+  padding: var(--space-24);
 }
 
-/* The finished Short at a size that fits the first screen: 9:16, never taller than the view. */
+/* The Short in a rounded frame with depth, never taller than about half the view. */
 .final__video {
   display: block;
-  /* Never taller than about half the view, so Download stays in the first screen. */
   height: min(32rem, 56svh);
   width: auto;
   max-width: 100%;
   aspect-ratio: 9 / 16;
-  background: var(--color-ink);
-  border-radius: var(--radius);
+  background: #1d1d1f;
+  border-radius: var(--radius-frame);
+  box-shadow: var(--shadow-frame);
+}
+
+@media (max-width: 560px) {
+  .final__body {
+    padding: var(--space-16);
+    gap: var(--space-20);
+  }
+
+  .final__video {
+    height: min(32rem, 42svh);
+    margin: 0 auto;
+  }
 }
 
 .final__side {
@@ -30,12 +41,13 @@
 }
 
 .final__idea {
-  max-width: 60ch;
-  overflow-wrap: anywhere;
+  color: var(--color-ink);
+  font-weight: 600;
 }
 
 .final__facts {
-  font-size: var(--text-14);
+  font-size: var(--text-footnote);
+  letter-spacing: 0;
   color: var(--color-ink-muted);
 }
 
@@ -44,78 +56,56 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8) var(--space-24);
-  margin-top: var(--space-16);
-  font-size: var(--text-14);
-  font-weight: 600;
+  margin-top: var(--space-12);
 }
 
-.final__next .button {
-  text-decoration: none;
-}
-
-/* ---- the money story: the subtraction up front, the sentence one level deeper ---- */
+/* ---- the money story: the savings chart, the subtraction, the sentence deeper ---- */
 
 .money {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  margin-top: var(--space-32);
-  max-width: 60ch;
+  gap: var(--space-8);
+  margin-top: var(--space-24);
+  padding-top: var(--space-24);
+  background: linear-gradient(var(--color-hairline), var(--color-hairline)) 0 0 / 100% 1px
+    no-repeat;
 }
 
 .money__title {
-  margin-bottom: var(--space-4);
-  font-size: var(--text-14);
+  margin-bottom: var(--space-8);
+  font-size: var(--text-title3);
   font-weight: 700;
-  color: var(--color-ink-muted);
+  letter-spacing: -0.015em;
+}
+
+.money .savings {
+  margin-bottom: var(--space-8);
 }
 
 .money__check {
-  font-size: var(--text-16);
-  font-weight: 700;
+  font-size: var(--text-callout);
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
 
 .money__check--quiet {
-  font-size: var(--text-14);
+  font-size: var(--text-footnote);
   font-weight: 500;
+  letter-spacing: 0;
   color: var(--color-ink-muted);
 }
 
-.final__reserved {
-  font-size: var(--text-14);
-  color: var(--color-ink-muted);
+.money .math {
+  margin-top: var(--space-8);
 }
 
-.final__shots {
-  display: flex;
-  flex-direction: column;
-  max-width: 34rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--text-14);
-}
-
-.final__shot {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-16);
-  padding: var(--space-8) 0;
-  border-top: var(--rule);
-}
-
-.final__shot-name {
-  font-weight: 700;
-}
-
-/* ---- progress while full quality renders: a blue bar, blue being full quality ---- */
+/* ---- progress while full quality renders ---- */
 
 .final__progress {
   display: flex;
   flex-direction: column;
-  gap: var(--space-8);
-  max-width: 34rem;
+  gap: var(--space-12);
+  max-width: 40rem;
 }
 
 .final__bar {
@@ -123,26 +113,61 @@
   height: 12px;
   appearance: none;
   border: 0;
-  border-radius: var(--radius);
-  background: var(--color-tint);
+  border-radius: var(--radius-pill);
+  background: var(--color-headroom);
   overflow: hidden;
 }
 
 .final__bar::-webkit-progress-bar {
-  background: var(--color-tint);
+  background: var(--color-headroom);
+  border-radius: var(--radius-pill);
 }
 
 .final__bar::-webkit-progress-value {
-  background: var(--color-full-quality);
-  transition: width var(--duration-appear) var(--ease-settle);
+  background: var(--fill-full-quality);
+  border-radius: var(--radius-pill);
+  transition: width var(--duration-bar) var(--ease-settle);
 }
 
 .final__bar::-moz-progress-bar {
-  background: var(--color-full-quality);
+  background: var(--fill-full-quality);
+  border-radius: var(--radius-pill);
 }
 
 .final__count {
-  font-size: var(--text-14);
+  font-size: var(--text-subhead);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+.final__reserved {
+  font-size: var(--text-footnote);
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
+}
+
+.final__shots {
+  display: flex;
+  flex-direction: column;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-subhead);
+}
+
+.final__shot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+  padding: 10px 0;
+}
+
+.final__shot + .final__shot {
+  background: linear-gradient(var(--color-hairline), var(--color-hairline)) 0 0 / 100% 1px
+    no-repeat;
+}
+
+.final__shot-name {
+  font-weight: 600;
 }

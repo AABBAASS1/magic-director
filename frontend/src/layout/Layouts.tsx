@@ -19,7 +19,7 @@ function Workspace({ rail, children }: { rail?: ReactNode; children: ReactNode }
         {children}
       </main>
       {rail && (
-        <aside className="workspace__rail" aria-label="Credits tally">
+        <aside className="workspace__rail card rise" aria-label="Credits tally">
           {rail}
         </aside>
       )}

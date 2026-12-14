@@ -108,9 +108,11 @@ describe("TallyPanel", () => {
   });
 
   it("hides percent when monthly credits unset", () => {
-    render(<TallyPanel tally={makeTally()} budget={2500} />);
+    const { container } = render(<TallyPanel tally={makeTally()} budget={2500} />);
 
-    expect(screen.queryByText(/%/)).not.toBeInTheDocument();
+    // The ring's own percent (forecast of budget) is the only one shown.
+    expect(container.querySelector(".tally__budget")).toBeNull();
+    expect(screen.queryAllByText(/%/).every((node) => node.closest(".ring"))).toBe(true);
     // The cap already shows the budget; a bare "Budget 2,500" line would only repeat it.
     expect(screen.queryByText(/^Budget/)).not.toBeInTheDocument();
   });
@@ -282,5 +284,19 @@ describe("TallyPanel", () => {
     // The forecast's baseline stays as the secondary line, labelled as such.
     expect(screen.getByText(BASELINE_FORMULA)).toBeInTheDocument();
     expect(screen.getByText(/at approval \(estimate\)/i)).toBeInTheDocument();
+  });
+
+  it("draws the forecast against the budget as a ring with a text alternative", () => {
+    render(<TallyPanel tally={makeTally()} budget={2500} />);
+    expect(
+      screen.getByRole("img", {
+        name: "Forecast 1,872 credits, 75% of the 2,500 budget, within the budget",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("turns the ring's words to over the budget when the forecast passes the cap", () => {
+    render(<TallyPanel tally={makeTally()} budget={1500} />);
+    expect(screen.getByRole("img", { name: /125% of the 1,500 budget, over the budget/ })).toBeInTheDocument();
   });
 });

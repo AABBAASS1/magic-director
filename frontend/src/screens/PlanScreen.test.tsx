@@ -198,7 +198,7 @@ describe("PlanScreen", () => {
     const user = userEvent.setup();
     renderPlan(run);
 
-    await user.selectOptions(screen.getByLabelText("Final resolution"), "480p");
+    await user.click(screen.getByRole("radio", { name: "480p" }));
     expect(screen.getByText("Re-pricing…")).toBeInTheDocument();
 
     await act(async () => {
@@ -217,7 +217,7 @@ describe("PlanScreen", () => {
     const user = userEvent.setup();
     const context = renderPlan(run);
 
-    await user.selectOptions(screen.getByLabelText("Final resolution"), "720p");
+    await user.click(screen.getByRole("radio", { name: "720p" }));
 
     expect(updatePlanMock).toHaveBeenCalledWith("run-1", { final_resolution: "720p" });
     expect(context.refresh).toHaveBeenCalled();
@@ -377,5 +377,33 @@ describe("PlanScreen", () => {
     const context = renderPlan(plannedRun());
     fireEvent.change(screen.getByLabelText("Monthly credits"), { target: { value: "10000" } });
     expect(context.setMonthlyCredits).toHaveBeenLastCalledWith(10000);
+  });
+
+  it("offers the resolution as a segmented control, the run's choice selected", () => {
+    renderPlan(plannedRun());
+    const group = screen.getByRole("radiogroup", { name: "Final resolution" });
+    const options = within(group).getAllByRole("radio");
+
+    expect(options.map((option) => option.getAttribute("value"))).toEqual(["480p", "720p", "1080p"]);
+    expect(within(group).getByRole("radio", { name: "1080p" })).toBeChecked();
+    expect(within(group).getByRole("radio", { name: "480p" })).not.toBeChecked();
+  });
+
+  it("locks the segmented control once the plan is approved", async () => {
+    renderPlan(plannedRun({ status: "DRAFTING" }));
+    for (const option of screen.getAllByRole("radio")) expect(option).toBeDisabled();
+    await userEvent.setup().click(screen.getByRole("radio", { name: "720p" }));
+    expect(updatePlanMock).not.toHaveBeenCalled();
+  });
+
+  it("draws each shot's draft and full-quality cost, with the figures as its text", () => {
+    renderPlan(plannedRun());
+    expect(
+      screen.getByRole("img", {
+        name:
+          "Cost per shot: shot 1: no draft, full quality 288; shot 2: draft 192, full quality 720; " +
+          "shot 3: no draft, full quality 288",
+      }),
+    ).toBeInTheDocument();
   });
 });

@@ -93,7 +93,7 @@ export function IdeaScreen() {
 
   return (
     <div className="screen idea">
-      <form className="idea__form" onSubmit={onSubmit} noValidate>
+      <form className="card idea__form" onSubmit={onSubmit} noValidate>
         <h1 className="screen__title">
           <label htmlFor="idea-text">What do you want to make?</label>
         </h1>
@@ -157,7 +157,7 @@ export function IdeaScreen() {
       )}
 
       {comingSoon && (
-        <section className="idea__coming-soon" aria-labelledby="coming-soon-title">
+        <section className="card idea__coming-soon" aria-labelledby="coming-soon-title">
           <h2
             id="coming-soon-title"
             className="idea__coming-soon-title"
@@ -228,7 +228,7 @@ function RecentRuns() {
   if (state.kind === "loaded" && state.runs.length === 0) return null;
 
   return (
-    <section ref={section} id="recent" className="recent" aria-labelledby="recent-title">
+    <section ref={section} id="recent" className="card recent" aria-labelledby="recent-title">
       <h2 id="recent-title" className="recent__title">
         Recent runs
       </h2>
@@ -245,7 +245,7 @@ function RecentRuns() {
               <Link to={runStepPath(run.id, run.status)} className="recent__idea">
                 {run.idea}
               </Link>
-              <span className="recent__status">{STATUS_LABELS[run.status]}</span>
+              <span className="recent__status pill">{STATUS_LABELS[run.status]}</span>
               <span className="recent__spend">
                 <span className="num">{formatCredits(run.spent)}</span> of{" "}
                 <span className="num">{formatCredits(run.budget)}</span> credits spent

@@ -1,36 +1,141 @@
-/* The plan needs the full work area for its table; prose inside keeps its measure. */
-.screen--wide {
-  max-width: none;
-}
-
-.plan {
-  gap: var(--space-48);
-}
-
 .plan__header {
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
 }
 
-.plan__idea {
-  max-width: 68ch;
-  overflow-wrap: anywhere;
-}
-
 .plan__locked {
-  max-width: 68ch;
-  font-size: var(--text-14);
+  max-width: 62ch;
+  font-size: var(--text-subhead);
   font-weight: 600;
 }
 
-/* The math sits right under the settings it explains, not as its own section. */
-.plan__math {
-  margin-top: calc(-1 * var(--space-32));
+.plan__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+/* ---- the decision card: the total, the cost per shot, and Approve ---- */
+
+.verdict {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+  padding: var(--space-24) var(--space-24) var(--space-20);
+}
+
+.verdict__top {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: var(--space-24) var(--space-32);
+  align-items: center;
+}
+
+.verdict__summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.verdict__total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-8);
+}
+
+.verdict__figure {
+  font-size: var(--text-large-title);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+}
+
+.verdict__of {
+  font-size: var(--text-body);
+  font-weight: 500;
+  color: var(--color-ink-muted);
+}
+
+.verdict__of .num {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.verdict__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.verdict__baseline {
+  font-size: var(--text-footnote);
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
+}
+
+.verdict__baseline .num {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.verdict__pricing {
+  font-size: var(--text-footnote);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--color-link);
+  font-variant-numeric: tabular-nums;
+}
+
+.verdict__pricing:empty {
+  display: none;
+}
+
+/* Margins, not gap: the always-present (often empty) live region must take no room. */
+.verdict__form {
+  display: flex;
+  flex-direction: column;
+}
+
+.verdict__form > * + * {
+  margin-top: var(--space-12);
+}
+
+.verdict__form > #over-budget:empty {
+  margin-top: 0;
+}
+
+.verdict__form > #over-budget:empty + * {
+  margin-top: 0;
+}
+
+.verdict__approve {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+}
+
+.verdict__approve .field__hint {
+  flex: 1 1 20ch;
+}
+
+.plan__over {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-12) var(--space-16) var(--space-4);
+  font-size: var(--text-subhead);
+  line-height: var(--leading-snug);
+  background: var(--color-cap-tint);
+  border-radius: var(--radius-field);
 }
 
 .plan__math .breakdown {
-  font-size: var(--text-14);
+  font-size: var(--text-footnote);
   color: var(--color-ink);
 }
 
@@ -52,37 +157,26 @@
   max-width: 68ch;
 }
 
-.plan__section .math {
-  margin-top: calc(-1 * var(--space-8));
+@media (max-width: 1100px) {
+  .verdict__top {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
-.plan__section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-}
-
-.plan__title {
-  font-size: var(--text-20);
-  font-weight: 700;
-  letter-spacing: -0.012em;
-}
-
-/* ---- shots table ---- */
+/* ---- shots: an inset-grouped list, hairlines between rows ---- */
 
 .shots {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--text-14);
+  font-size: var(--text-subhead);
   line-height: var(--leading-snug);
 }
 
 .shots th,
 .shots td {
-  padding: var(--space-12) var(--space-8);
+  padding: 14px var(--space-12);
   text-align: left;
-  vertical-align: top;
-  border-top: var(--rule);
+  vertical-align: middle;
 }
 
 .shots th:first-child,
@@ -95,50 +189,61 @@
   padding-right: 0;
 }
 
+.shots tbody tr + tr > * {
+  background: linear-gradient(var(--color-hairline), var(--color-hairline)) 0 0 / 100% 1px
+    no-repeat;
+}
+
+/* The hairline starts after the index column, inset from the left like a grouped list. */
+.shots tbody tr + tr > .shots__index {
+  background: none;
+}
+
 .shots thead th {
   padding-top: 0;
   padding-bottom: var(--space-8);
-  font-size: var(--text-12);
+  font-size: var(--text-caption);
   font-weight: 600;
-  color: var(--color-ink-muted);
-  border-top: none;
-  border-bottom: var(--rule);
-}
-
-.shots tbody tr:first-child > * {
-  border-top: none;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--color-ink-faint);
 }
 
 .shots tfoot th,
 .shots tfoot td {
   padding-top: var(--space-8);
-  border-top: none;
+  padding-bottom: 0;
   font-weight: 600;
 }
 
 .shots tfoot th {
   text-align: right;
-  font-size: var(--text-12);
+  font-size: var(--text-footnote);
+  letter-spacing: 0;
   color: var(--color-ink-muted);
 }
 
+/* The index as a small round badge. */
 .shots__index {
-  width: 2.5rem;
+  width: 2.75rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
+.shots tbody .shots__index {
+  font-size: var(--text-footnote);
+}
+
 .shots__figure {
-  text-align: right;
   white-space: nowrap;
 }
 
-.shots th.shots__figure {
+.shots th.shots__figure,
+.shots td.shots__figure {
   text-align: right;
 }
 
 .shots td.shots__figure {
-  text-align: right;
   font-weight: 600;
 }
 
@@ -147,18 +252,41 @@
 }
 
 .shots__model {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--text-footnote);
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
+}
+
+.shots__costs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--text-footnote);
+  letter-spacing: 0;
+}
+
+.shots__cost {
+  display: grid;
+  grid-template-columns: 8px 2.25rem auto;
+  align-items: center;
+  gap: 6px;
   white-space: nowrap;
+}
+
+.shots__cost-name {
+  color: var(--color-ink-muted);
+}
+
+.shots__cost-value {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
 }
 
 .shots__none {
   font-weight: 400;
   color: var(--color-ink-muted);
-}
-
-.decision {
-  display: flex;
-  align-items: center;
-  font-weight: 600;
 }
 
 /* Narrow screens: each shot becomes a short labelled block instead of a wide row. */
@@ -185,24 +313,27 @@
     flex-direction: column;
     gap: var(--space-8);
     padding: var(--space-16) 0;
-    border-top: var(--rule);
+  }
+
+  .shots tbody tr + tr {
+    background: linear-gradient(var(--color-hairline), var(--color-hairline)) 0 0 / 100% 1px
+      no-repeat;
   }
 
   .shots tbody tr:first-child {
-    border-top: none;
     padding-top: 0;
   }
 
   .shots th,
   .shots td,
-  .shots tbody tr:last-child > * {
+  .shots tbody tr + tr > * {
     padding: 0;
-    border: none;
+    background: none;
   }
 
   .shots tr > .shots__index {
     width: auto;
-    font-size: var(--text-16);
+    font-size: var(--text-callout);
   }
 
   .shots tr > .shots__index .visually-hidden {
@@ -214,10 +345,9 @@
     overflow: visible;
   }
 
-  /* Each cell is one labelled line: its column name left, its content right. */
   .shots td {
     display: grid;
-    grid-template-columns: 6.5rem minmax(0, 1fr);
+    grid-template-columns: 6rem minmax(0, 1fr);
     column-gap: var(--space-12);
     align-items: baseline;
   }
@@ -225,29 +355,35 @@
   .shots td::before {
     content: attr(data-label);
     grid-row: 1 / span 3;
-    font-size: var(--text-12);
+    font-size: var(--text-footnote);
     font-weight: 600;
+    letter-spacing: 0;
     color: var(--color-ink-muted);
   }
 
   .shots td > * {
     grid-column: 2;
+    justify-self: start;
   }
 
   .shots td.shots__figure {
     text-align: left;
   }
 
-  /* Total length: one line, label left, seconds right after it. */
   .shots tfoot tr {
     flex-direction: row;
     gap: var(--space-12);
-    border-top: none;
-    padding-top: var(--space-8);
+    padding: var(--space-12) 0 0;
+    background: linear-gradient(var(--color-hairline), var(--color-hairline)) 0 0 / 100% 1px
+      no-repeat;
   }
 
   .shots tfoot td {
     display: block;
+  }
+
+  .shots tfoot td::before {
+    content: none;
   }
 
   .shots tfoot td:empty {
@@ -255,18 +391,26 @@
   }
 }
 
-/* ---- settings fields ---- */
+/* ---- settings ---- */
 
 .plan__fields {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-16) var(--space-24);
   align-items: start;
+}
+
+.plan__resolution .segmented {
+  align-self: flex-start;
 }
 
 @media (max-width: 1100px) {
   .plan__fields {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .plan__resolution {
+    grid-column: 1 / -1;
   }
 }
 
@@ -274,28 +418,36 @@
   .plan__fields {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .plan__resolution .segmented {
+    align-self: stretch;
+  }
 }
 
-/* ---- forecast breakdown ---- */
+/* ---- forecast breakdown (inside Show the math) ---- */
 
 .breakdown {
   width: 100%;
-  max-width: 34rem;
+  max-width: 40rem;
   border-collapse: collapse;
 }
 
 .breakdown__caption {
   padding-bottom: var(--space-4);
   text-align: left;
-  font-size: var(--text-12);
+  font-size: var(--text-footnote);
   font-weight: 600;
 }
 
 .breakdown th,
 .breakdown td {
   padding: var(--space-8) 0;
-  border-top: var(--rule);
   vertical-align: baseline;
+}
+
+.breakdown tr + tr > * {
+  background: linear-gradient(var(--color-hairline), var(--color-hairline)) 0 0 / 100% 1px
+    no-repeat;
 }
 
 .breakdown th {
@@ -307,7 +459,7 @@
   padding-left: var(--space-16);
   text-align: right;
   white-space: nowrap;
-  font-size: var(--text-16);
+  font-size: var(--text-subhead);
   font-weight: 600;
 }
 
@@ -318,130 +470,22 @@
 .breakdown__definition {
   display: block;
   margin-top: 2px;
-  font-size: var(--text-12);
+  font-size: var(--text-caption);
   line-height: var(--leading-snug);
   color: var(--color-ink-muted);
 }
 
-/* The backend's formula under each figure, verbatim: smaller, muted, tabular. */
 .breakdown__formula {
   display: block;
   margin-top: 2px;
-  max-width: 28rem;
-  font-size: var(--text-12);
+  max-width: 32rem;
+  font-size: var(--text-caption);
   font-weight: 400;
   line-height: var(--leading-snug);
   color: var(--color-ink-muted);
-  font-variant-numeric: tabular-nums;
 }
 
 .breakdown__total th,
 .breakdown__total td {
   font-weight: 700;
 }
-
-/* ---- the decision bar: total against budget, and Approve ---- */
-
-/* No band of rules: the total and its one primary action, grouped by space. */
-.verdict {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-}
-
-.verdict__summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-8) var(--space-32);
-}
-
-/* The total against the budget as one body-size line; the decision is the button. */
-.verdict__total {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-4) var(--space-12);
-  margin: 0;
-  font-size: var(--text-20);
-  font-weight: 600;
-  letter-spacing: -0.012em;
-}
-
-.verdict__baseline {
-  font-size: var(--text-14);
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--color-ink-muted);
-}
-
-/* Words, not only colour, say the forecast is over the budget. */
-.verdict__over {
-  white-space: nowrap;
-  padding: 2px var(--space-8);
-  font-size: var(--text-12);
-  font-weight: 700;
-  letter-spacing: 0;
-  color: var(--color-cap-text);
-  background: var(--color-cap-tint);
-  border-radius: var(--radius);
-}
-
-.verdict__pricing {
-  font-size: var(--text-14);
-  font-weight: 600;
-  color: var(--color-ink-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.verdict__pricing:empty {
-  display: none;
-}
-
-/* Margins, not gap: the always-present (often empty) live region must take no room. */
-.verdict__form {
-  display: flex;
-  flex-direction: column;
-}
-
-.verdict__form > * + * {
-  margin-top: var(--space-12);
-}
-
-.verdict__form > #over-budget:empty {
-  margin-top: 0;
-}
-
-.verdict__form > #over-budget:empty + * {
-  margin-top: 0;
-}
-
-.plan__header + .verdict {
-  margin-top: calc(-1 * var(--space-16));
-}
-
-.verdict__approve {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8) var(--space-16);
-}
-
-.verdict__approve .field__hint {
-  flex: 1 1 20ch;
-}
-
-/* ---- approval ---- */
-
-.plan__over {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  max-width: 68ch;
-  padding: var(--space-12) var(--space-16) var(--space-4);
-  font-size: var(--text-14);
-  line-height: var(--leading-snug);
-  background: var(--color-cap-tint);
-  border-radius: var(--radius);
-}
-

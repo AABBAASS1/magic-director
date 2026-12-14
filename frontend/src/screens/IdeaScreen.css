@@ -1,11 +1,12 @@
 .idea {
-  gap: var(--space-48);
+  max-width: 46rem;
 }
 
 .idea__form {
   display: flex;
   flex-direction: column;
   gap: var(--space-16);
+  padding: var(--space-32);
 }
 
 .idea__form .screen__lead {
@@ -13,7 +14,9 @@
 }
 
 .idea__text {
-  min-height: 8rem;
+  min-height: 9rem;
+  padding: var(--space-16);
+  border-radius: var(--radius-frame);
 }
 
 .idea__actions {
@@ -31,68 +34,72 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
-  animation: screen-in var(--duration-appear) var(--ease-settle);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .idea__coming-soon {
-    animation: none;
-  }
 }
 
 .idea__coming-soon-title {
-  font-size: var(--text-20);
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-size: var(--text-title2);
+  font-weight: 650;
 }
 
 .idea__suggestion {
   padding: var(--space-12) var(--space-16);
-  font-size: var(--text-16);
   font-weight: 600;
-  background: var(--color-tint);
-  border-radius: var(--radius);
+  background: var(--color-fill);
+  border-radius: var(--radius-field);
 }
 
-/* ---- example ideas: plain text buttons that fill the box ---- */
+/* ---- example ideas: tinted chips that fill the box ---- */
 
 .idea__examples {
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: var(--space-8);
+  padding-top: var(--space-4);
 }
 
 .idea__example-list {
   list-style: none;
   padding: 0;
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  gap: var(--space-8);
 }
 
 .idea__example {
   display: block;
-  width: 100%;
   min-height: 36px;
-  padding: var(--space-4) 0;
+  padding: var(--space-8) 14px;
   font: inherit;
-  font-size: var(--text-14);
+  font-size: var(--text-footnote);
+  font-weight: 500;
+  letter-spacing: 0;
   line-height: var(--leading-snug);
   text-align: left;
-  text-decoration: underline;
-  text-decoration-color: var(--color-rule);
-  text-underline-offset: 3px;
-  color: var(--color-ink-muted);
-  background: none;
+  color: var(--color-ink);
+  background: var(--color-fill);
   border: none;
+  border-radius: var(--radius-pill);
   cursor: pointer;
+  transition:
+    background-color 150ms ease-out,
+    transform var(--duration-press) ease-out;
 }
 
 .idea__example:hover {
-  color: var(--color-ink);
-  text-decoration-color: currentColor;
+  background: var(--color-fill-strong);
 }
 
-/* ---- recent runs ---- */
+.idea__example:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .idea__example:active {
+    transform: none;
+  }
+}
+
+/* ---- recent runs: an inset-grouped list ---- */
 
 .recent {
   display: flex;
@@ -101,9 +108,9 @@
 }
 
 .recent__title {
-  font-size: var(--text-14);
+  font-size: var(--text-title3);
   font-weight: 700;
-  color: var(--color-ink-muted);
+  letter-spacing: -0.015em;
 }
 
 .recent__list {
@@ -111,28 +118,35 @@
   padding: 0;
 }
 
-/* One run per line: the idea leads; status and spend sit to its right. */
 .recent__item {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-4) var(--space-16);
   padding: var(--space-12) 0;
-  border-top: var(--rule);
-  font-size: var(--text-14);
+  font-size: var(--text-subhead);
+}
+
+.recent__item + .recent__item {
+  background: linear-gradient(var(--color-hairline), var(--color-hairline)) 0 0 / 100% 1px
+    no-repeat;
 }
 
 .recent__idea {
   font-weight: 600;
   color: var(--color-ink);
   overflow-wrap: anywhere;
-  text-underline-offset: 3px;
 }
 
 .recent__status,
 .recent__spend {
-  color: var(--color-ink-muted);
   white-space: nowrap;
+}
+
+.recent__spend {
+  font-size: var(--text-footnote);
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
 }
 
 .recent__spend .num {
@@ -141,7 +155,15 @@
 }
 
 @media (max-width: 560px) {
+  .idea__form {
+    padding: var(--space-20);
+  }
+
   .recent__item {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .recent__idea {
+    grid-column: 1 / -1;
   }
 }

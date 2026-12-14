@@ -95,4 +95,11 @@ describe("ExportScreen", () => {
       "/runs/run-1/final",
     );
   });
+
+  it("draws without drafts against spent beside the download, with a text alternative", () => {
+    renderStep("export", <ExportScreen />, finishedRun());
+    expect(
+      screen.getByRole("img", { name: "Without drafts 2,016 credits, spent 1,680, 336 saved" }),
+    ).toBeInTheDocument();
+  });
 });

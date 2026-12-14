@@ -1,86 +1,110 @@
 /*
- * Design tokens for the "broadcast test card" direction
- * (.impeccable/surfaces/frontend-src-app-tsx.md). Each colour-bar hue owns exactly
- * one meaning and is used only where that meaning is shown.
+ * Design tokens for the "glass and light" direction (owner instruction, 2026-12-14:
+ * rounded, gradients, visualizations, system type, blur). Apple system colours, each
+ * owning one credit meaning, used as fills; text stays ink so contrast holds.
  */
 :root {
-  /* Ground and surfaces */
-  --color-ground: #f1f1ee;
-  --color-panel: #ffffff;
-  --color-rule: #d5d5d0;
-  --color-ink: #121212;
-  /* Secondary text: 7:1 on white, 6.3:1 on the ground. */
-  --color-ink-muted: #55554f;
-  --color-on-ink: #ffffff;
-  --color-on-ink-muted: #b9b9b3;
-  /* Steps not reached yet, on the translucent black bar: 5.1:1 on its lightest (#202020). */
-  --color-on-ink-unavailable: #90908a;
+  /* Canvas and materials */
+  --color-canvas: #f5f5f7;
+  --color-card: rgba(255, 255, 255, 0.86);
+  --color-card-solid: #ffffff;
+  --color-glass: rgba(255, 255, 255, 0.72);
+  --color-hairline: rgba(60, 60, 67, 0.14);
+  --color-ink: #1d1d1f;
+  /* Secondary text: 7.4:1 on white, 6.8:1 on the canvas. */
+  --color-ink-muted: #5e5e66;
+  /* Tertiary labels (column heads, steps not reached): 4.8:1 on the step track. */
+  --color-ink-faint: #636369;
+  --color-on-fill: #ffffff;
 
-  /* Colour-bar hues, one meaning each */
-  --color-reserved: #e3c800;
-  --color-drafts: #00a9ba;
-  --color-saved: #2e9e4c;
-  --color-reroll: #b8168f;
-  --color-full-quality: #1f4fd1; /* also the primary action and the focus ring */
-  --color-cap: #d62828; /* cap, overrun and errors */
-  --color-forecast: #bfbfbf; /* forecast not yet spent (75% grey) */
+  /* One meaning each (Apple system palette) */
+  --color-full-quality: #007aff; /* full quality and the primary action */
+  --color-drafts: #30b0c7;
+  --color-reroll: #af52de;
+  --color-saved: #34c759;
+  --color-reserved: #ffcc00; /* fill only */
+  --color-cap: #ff3b30; /* cap, overrun and errors */
+  --color-forecast: #c7c7cc;
+  --color-headroom: rgba(118, 118, 128, 0.12);
 
-  /* Tints for messages that sit on a hue */
-  --color-cap-tint: #fbeaea;
-  /* The cap red darkened for text: 6.9:1 on white, 6.1:1 on the ground. */
-  --color-cap-text: #b01f1f;
+  /* Text versions of the hues, darkened to pass 4.5:1 on white */
+  --color-link: #0066cc;
+  --color-cap-text: #c4170c;
+  --color-saved-text: #1f7a35;
 
-  /* Control states */
-  --color-primary-hover: #1a43b3;
-  --color-primary-active: #163a9b;
-  /* The primary blue lifted for the black bar (5.7:1 on the bar at its lightest): the "next step" mark. */
-  --color-primary-on-ink: #6f93ff;
-  /* A visible field edge: 3.5:1 against white. */
-  --color-field-border: #8a8a84;
+  /* Gradient fills: a lighter top-left to the hue, so bars read as lit material */
+  --fill-full-quality: linear-gradient(135deg, #3d9bff, #007aff);
+  /* Drafts stay a flat teal: a teal gradient reads as decoration, not data. */
+  --fill-drafts: #30b0c7;
+  --fill-reroll: linear-gradient(135deg, #c77df0, #af52de);
+  --fill-saved: linear-gradient(135deg, #5ad97a, #34c759);
+  --fill-reserved: linear-gradient(135deg, #ffdb4d, #ffcc00);
+  --fill-cap: linear-gradient(135deg, #ff6a61, #ff3b30);
+  --fill-spent: linear-gradient(135deg, #48484f, #1d1d1f);
+  --fill-forecast: linear-gradient(135deg, #d8d8dc, #c7c7cc);
 
-  /* Type */
-  --font-sans: "Archivo", system-ui, sans-serif;
-  --text-12: 0.75rem;
-  --text-14: 0.875rem;
-  --text-16: 1rem;
-  --text-20: 1.25rem;
-  --text-28: 1.75rem;
+  /* Tints for messages */
+  --color-cap-tint: rgba(255, 59, 48, 0.1);
+  --color-blue-tint: rgba(0, 122, 255, 0.1);
+  --color-blue-tint-strong: rgba(0, 122, 255, 0.16);
+  --color-fill: rgba(118, 118, 128, 0.12);
+  --color-fill-strong: rgba(118, 118, 128, 0.2);
+
+  /* Primary control */
+  --fill-primary: linear-gradient(180deg, #0a84ff, #0066dd);
+  --fill-primary-hover: linear-gradient(180deg, #1a8cff, #005fcc);
+  --shadow-primary: 0 1px 2px rgba(0, 102, 221, 0.24), 0 6px 16px rgba(0, 122, 255, 0.28);
+
+  /* Depth: soft, layered, offset shadows */
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.06);
+  --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 12px rgba(0, 0, 0, 0.08);
+  --shadow-frame: 0 2px 6px rgba(0, 0, 0, 0.1), 0 12px 28px rgba(0, 0, 0, 0.14);
+
+  /* Type: the platform system face, optical sizing on */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui,
+    "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --text-large-title: 2.125rem; /* 34 */
+  --text-title2: 1.375rem; /* 22 */
+  --text-title3: 1.25rem; /* 20 */
+  --text-body: 1.0625rem; /* 17 */
+  --text-callout: 1rem; /* 16 */
+  --text-subhead: 0.9375rem; /* 15 */
+  --text-footnote: 0.8125rem; /* 13 */
+  --text-caption: 0.75rem; /* 12 */
   --leading-tight: 1.2;
   --leading-snug: 1.35;
-  --leading-body: 1.5;
+  --leading-body: 1.47;
 
   /* Spacing scale */
   --space-4: 0.25rem;
   --space-8: 0.5rem;
   --space-12: 0.75rem;
   --space-16: 1rem;
+  --space-20: 1.25rem;
   --space-24: 1.5rem;
   --space-32: 2rem;
   --space-48: 3rem;
 
-  --radius: 2px;
-  --rule: 1px solid var(--color-rule);
+  /* Radii: continuous, larger surfaces rounder */
+  --radius-card: 22px;
+  --radius-frame: 16px;
+  --radius-field: 12px;
+  --radius-pill: 999px;
 
-  /* Quiet fills instead of boxes: a secondary button and a hovered row sit on these. */
-  --color-tint: rgba(18, 18, 18, 0.06);
-  --color-tint-strong: rgba(18, 18, 18, 0.11);
-  /* The top bar is a translucent layer: the ink at 94%, blurred, with content under it. */
-  --color-topbar: rgba(18, 18, 18, 0.94);
-
-  /* Motion: a critically damped curve (no overshoot) for things that appear, and a
-     short ease-out for press feedback, which starts on pointer-down. */
-  --ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Motion: critically damped (no overshoot) and a short press */
+  --ease-settle: cubic-bezier(0.2, 0.8, 0.2, 1);
   --duration-press: 100ms;
-  --duration-appear: 320ms;
+  --duration-appear: 300ms;
+  --duration-bar: 600ms;
 
   /* Layout */
-  --rail-width: 320px;
-  --topbar-height: 56px;
+  --rail-width: 340px;
+  --topbar-height: 60px;
 }
 
 /* The top bar wraps to two rows on narrow screens (layout/Shell.css). */
 @media (max-width: 720px) {
   :root {
-    --topbar-height: 80px;
+    --topbar-height: 100px;
   }
 }

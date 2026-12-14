@@ -1,41 +1,38 @@
-/* ---- two columns: work area and the sticky tally rail ---- */
+/* ---- two columns: the work and the sticky tally card ---- */
 
 .workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--rail-width);
   grid-template-areas: "main rail";
-  column-gap: var(--space-48);
-  max-width: 1280px;
+  column-gap: var(--space-32);
+  max-width: 1320px;
   margin: 0 auto;
-  padding: var(--space-48) var(--space-24);
+  padding: var(--space-32) var(--space-24) var(--space-48);
   align-items: start;
 }
 
-/* No panel around the work: it sits on the ground, grouped by space and type. */
 .workspace__main {
   grid-area: main;
   display: flex;
   flex-direction: column;
-  gap: var(--space-16);
+  gap: var(--space-20);
   min-width: 0;
 }
 
-/* The rail is set apart by space alone; it stays in view while the work scrolls. */
 .workspace__rail {
   grid-area: rail;
   position: sticky;
-  top: calc(var(--topbar-height) + var(--space-48));
+  top: calc(var(--topbar-height) + var(--space-24));
 }
 
-/* Narrow screens: the work first (its primary action in the first view), the tally after. */
 @media (max-width: 900px) {
   .workspace {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "main"
       "rail";
-    row-gap: var(--space-48);
-    padding: var(--space-24) var(--space-16) var(--space-48);
+    row-gap: var(--space-24);
+    padding: var(--space-20) var(--space-16) var(--space-48);
   }
 
   .workspace__rail {
@@ -46,16 +43,16 @@
 .rail-message {
   display: flex;
   flex-direction: column;
-  gap: var(--space-12);
-  font-size: var(--text-14);
+  gap: var(--space-16);
+  font-size: var(--text-subhead);
   color: var(--color-ink-muted);
 }
 
 .rail-message__title {
-  font-size: var(--text-14);
+  font-size: var(--text-title3);
   font-weight: 700;
-  letter-spacing: 0;
-  color: var(--color-ink-muted);
+  letter-spacing: -0.015em;
+  color: var(--color-ink);
 }
 
 /* ---- step screens ---- */
@@ -63,25 +60,39 @@
 .screen {
   display: flex;
   flex-direction: column;
-  gap: var(--space-16);
-  max-width: 68ch;
+  gap: var(--space-20);
+  min-width: 0;
 }
 
-/* A screen arrives settled, not snapped: a short, critically damped fade up. */
-.workspace__main > .screen {
-  animation: screen-in var(--duration-appear) var(--ease-settle);
+.screen > .card,
+.screen > section,
+.screen > header {
+  animation: rise-in var(--duration-appear) var(--ease-settle) both;
 }
 
-@keyframes screen-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
+/* The cards of a screen arrive one after another, 40ms apart. */
+.screen > :nth-child(2) {
+  animation-delay: 40ms;
+}
+
+.screen > :nth-child(3) {
+  animation-delay: 80ms;
+}
+
+.screen > :nth-child(4) {
+  animation-delay: 120ms;
+}
+
+.screen > :nth-child(n + 5) {
+  animation-delay: 160ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .workspace__main > .screen {
-    animation: none;
+  .screen > .card,
+  .screen > section,
+  .screen > header {
+    animation: fade-in 150ms linear both;
+    animation-delay: 0ms;
   }
 }
 
@@ -90,29 +101,37 @@
   padding: 0 var(--space-24);
 }
 
+/* Large title: 34px, bold, tight tracking. */
 .screen__title {
-  font-size: var(--text-28);
+  font-size: var(--text-large-title);
   font-weight: 700;
   letter-spacing: -0.022em;
-  line-height: 1.1;
+  line-height: 1.12;
 }
 
-/* The one line of context under a title: quieter than the title, never a paragraph. */
 .screen__lead {
-  font-size: var(--text-16);
+  max-width: 62ch;
+  font-size: var(--text-body);
   color: var(--color-ink-muted);
+  overflow-wrap: anywhere;
+}
+
+/* A section title inside a card (title 2: 22px semibold). */
+.card__title {
+  font-size: var(--text-title2);
+  font-weight: 650;
+  letter-spacing: -0.01em;
 }
 
 .screen__error {
-  padding: var(--space-12);
+  padding: var(--space-12) var(--space-16);
+  font-size: var(--text-subhead);
+  line-height: var(--leading-snug);
+  color: var(--color-cap-text);
   background: var(--color-cap-tint);
-  border-radius: var(--radius);
-  box-shadow: inset 0 0 0 1px var(--color-cap);
-  font-size: var(--text-14);
+  border-radius: var(--radius-field);
 }
 
-/* The lost-contact message and its retry sit on one line; the button wraps under on
-   narrow screens. */
 .lost-contact {
   display: flex;
   flex-wrap: wrap;
@@ -127,17 +146,17 @@
 .lost-contact__retry {
   flex: none;
   min-height: 44px;
-  padding: 0 var(--space-16);
+  padding: 0 var(--space-20);
   font: inherit;
-  font-size: var(--text-14);
+  font-size: var(--text-subhead);
   font-weight: 600;
-  color: var(--color-ink);
-  background: var(--color-tint);
+  color: var(--color-link);
+  background: var(--color-blue-tint);
   border: 0;
-  border-radius: var(--radius);
+  border-radius: var(--radius-pill);
   cursor: pointer;
 }
 
 .lost-contact__retry:hover {
-  background: var(--color-tint-strong);
+  background: var(--color-blue-tint-strong);
 }

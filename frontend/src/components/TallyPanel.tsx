@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import type { Basis, SavingsSource, Tally } from "../api/types";
 import { formatCredits, formatRate } from "../lib/format";
 import { type MeterFigures, meterDescription, meterSegments, shareOfBudget } from "./budgetMeter";
+import { ForecastRing } from "./Charts";
 import { ShowTheMath } from "./ShowTheMath";
 import "./TallyPanel.css";
 
@@ -35,6 +36,20 @@ export function TallyPanel({ tally, budget, monthlyCredits }: TallyPanelProps) {
       <h2 id="tally-heading" className="tally__title">
         Tally
       </h2>
+
+      {/* The forecast against the budget as a ring; the figures below repeat it in words. */}
+      <div className="tally__gauge">
+        <ForecastRing forecast={tally.predicted} budget={budget} />
+        <div className="tally__gauge-text" aria-hidden="true">
+          <span className="tally__gauge-figure num">{formatCredits(budget)}</span>
+          <span className="tally__gauge-of">budget</span>
+          {tally.predicted > budget ? (
+            <span className="pill pill--red">Over budget</span>
+          ) : (
+            <span className="pill pill--blue">Within budget</span>
+          )}
+        </div>
+      </div>
 
       <BudgetMeter tally={tally} budget={budget} />
 
@@ -179,9 +194,9 @@ function FigureRow({
 }
 
 /**
- * The signature strip. Its full width is the budget; segments run spent (ink), reserved
- * (yellow), forecast still to spend (grey), headroom (white). A red edge marks the hard
- * cap, and a forecast past the cap spills over that edge in red.
+ * The signature capsule. Its full width is the budget; gradient segments run spent
+ * (graphite), reserved (yellow), forecast still to spend (grey), and the empty track is
+ * headroom. A rounded red marker is the hard cap; a forecast past it spills on in red.
  */
 export function BudgetMeter({
   tally,
@@ -206,18 +221,26 @@ export function BudgetMeter({
     <figure className="meter">
       <div className="meter__frame">
         <div className="meter__track" role="img" aria-label={meterDescription(segments, budget, spentPastCap, closed)}>
-          <span
-            className="meter__segment meter__segment--spent"
-            style={{ width: shareOfBudget(segments.spent, budget) }}
-          />
-          <span
-            className="meter__segment meter__segment--reserved"
-            style={{ width: shareOfBudget(segments.reserved, budget) }}
-          />
-          <span
-            className="meter__segment meter__segment--forecast"
-            style={{ width: shareOfBudget(segments.forecastLeft, budget) }}
-          />
+          <span className="meter__fill">
+            {segments.spent > 0 && (
+              <span
+                className="meter__segment meter__segment--spent"
+                style={{ width: shareOfBudget(segments.spent, budget) }}
+              />
+            )}
+            {segments.reserved > 0 && (
+              <span
+                className="meter__segment meter__segment--reserved"
+                style={{ width: shareOfBudget(segments.reserved, budget) }}
+              />
+            )}
+            {segments.forecastLeft > 0 && (
+              <span
+                className="meter__segment meter__segment--forecast"
+                style={{ width: shareOfBudget(segments.forecastLeft, budget) }}
+              />
+            )}
+          </span>
           {segments.overCap > 0 && <span className="meter__overflow" style={overflowStyle} />}
           <span className="meter__cap" />
         </div>

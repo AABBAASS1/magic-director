@@ -11,6 +11,7 @@ import type {
 } from "../api/types";
 import { STATUS_LABELS, useRunContext } from "../layout/runContext";
 import { WHOLE_NUMBER, budgetErrorText, errorText, sentence } from "../lib/errors";
+import { ShotCostBars } from "../components/Charts";
 import { ShowTheMath } from "../components/ShowTheMath";
 import { formatCredits, formatRate } from "../lib/format";
 import "./PlanScreen.css";
@@ -133,10 +134,6 @@ function PlanDetails({ run, forecast }: { run: RunOut; forecast: Forecast }) {
       />
       <ShotsTable shots={run.shots} forecast={forecast} />
       <CostSection run={run} editable={editable} saving={saving} save={save} />
-      <ShowTheMath className="plan__math">
-        <ForecastTable forecast={forecast} />
-        <DraftReasons shots={run.shots} forecast={forecast} />
-      </ShowTheMath>
     </div>
   );
 }
@@ -197,24 +194,29 @@ function DecisionBar({
   }
 
   return (
-    <section className="verdict" aria-label="Decision">
-      <div className="verdict__summary">
-        {/* One body-size line, no hero number: the total against the cap it must fit. */}
-        <p className="verdict__total">
-          <span>
-            <span className="num">{formatCredits(forecast.total)}</span> of{" "}
-            <span className="num">{formatCredits(run.budget)}</span> budget
-          </span>
-          {overBudget && <span className="verdict__over">Over budget</span>}
-          {/* The backend's baseline: the same plan with no drafts, so the saving reads at a glance. */}
-          <span className="verdict__baseline">
-            without drafts <span className="num">{formatCredits(forecast.baseline)}</span>
-          </span>
-        </p>
-        {/* Always in the page, so screen readers hear each change to it. */}
-        <p className="verdict__pricing" aria-live="polite">
-          {pricingText}
-        </p>
+    <section className="card verdict" aria-label="Decision">
+      <div className="verdict__top">
+        <div className="verdict__summary">
+          {/* The total against the cap it must fit, and the baseline beside it. */}
+          <p className="verdict__total">
+            <span className="num verdict__figure">{formatCredits(forecast.total)}</span>{" "}
+            <span className="verdict__of">
+              of <span className="num">{formatCredits(run.budget)}</span> budget
+            </span>
+          </p>
+          <p className="verdict__meta">
+            {overBudget && <span className="pill pill--red">Over budget</span>}
+            {/* The backend's baseline: the same plan with no drafts. */}
+            <span className="verdict__baseline">
+              without drafts <span className="num">{formatCredits(forecast.baseline)}</span>
+            </span>
+          </p>
+          {/* Always in the page, so screen readers hear each change to it. */}
+          <p className="verdict__pricing" aria-live="polite">
+            {pricingText}
+          </p>
+        </div>
+        <ShotCostBars shots={forecast.shots} />
       </div>
 
       {editable && (
@@ -263,6 +265,10 @@ function DecisionBar({
           )}
         </form>
       )}
+      <ShowTheMath className="plan__math">
+        <ForecastTable forecast={forecast} />
+        <DraftReasons shots={run.shots} forecast={forecast} />
+      </ShowTheMath>
     </section>
   );
 }
@@ -284,8 +290,8 @@ function ShotsTable({ shots, forecast }: { shots: ShotOut[]; forecast: Forecast 
   const totalSeconds = shots.reduce((sum, shot) => sum + shot.seconds, 0);
 
   return (
-    <section className="plan__section" aria-labelledby="plan-shots-title">
-      <h2 id="plan-shots-title" className="plan__title">
+    <section className="card plan__section" aria-labelledby="plan-shots-title">
+      <h2 id="plan-shots-title" className="card__title">
         Shots
       </h2>
       <table className="shots">
@@ -295,16 +301,10 @@ function ShotsTable({ shots, forecast }: { shots: ShotOut[]; forecast: Forecast 
               #
             </th>
             <th scope="col">Shot</th>
-            <th scope="col">Model</th>
             <th scope="col" className="shots__figure">
               Length
             </th>
-            <th scope="col" className="shots__figure">
-              Draft
-            </th>
-            <th scope="col" className="shots__figure">
-              Full quality
-            </th>
+            <th scope="col">Cost</th>
             <th scope="col">Draft decision</th>
           </tr>
         </thead>
@@ -319,34 +319,41 @@ function ShotsTable({ shots, forecast }: { shots: ShotOut[]; forecast: Forecast 
                 </th>
                 <td data-label="Shot">
                   <p className="shots__description">{shot.description}</p>
-                </td>
-                <td data-label="Model">
                   <span className="shots__model">{shot.model}</span>
                 </td>
                 <td data-label="Length" className="shots__figure">
                   <span className="num">{shot.seconds} s</span>
                 </td>
-                <td data-label="Draft" className="shots__figure" data-testid="draft-cost">
-                  {cost && cost.draft > 0 ? (
-                    <span className="num">{formatCredits(cost.draft)}</span>
-                  ) : (
-                    <NoCost label="no draft" />
-                  )}
-                </td>
-                <td data-label="Full quality" className="shots__figure" data-testid="full-cost">
-                  {cost ? (
-                    <span className="num">{formatCredits(cost.final)}</span>
-                  ) : (
-                    <NoCost label="not priced" />
-                  )}
+                <td data-label="Cost">
+                  <span className="shots__costs">
+                    <span className="shots__cost">
+                      <span className="dot dot--drafts" aria-hidden="true" />
+                      <span className="shots__cost-name">Draft</span>
+                      <span className="shots__cost-value" data-testid="draft-cost">
+                        {cost && cost.draft > 0 ? (
+                          <span className="num">{formatCredits(cost.draft)}</span>
+                        ) : (
+                          <NoCost label="no draft" />
+                        )}
+                      </span>
+                    </span>
+                    <span className="shots__cost">
+                      <span className="dot dot--full-quality" aria-hidden="true" />
+                      <span className="shots__cost-name">Full</span>
+                      <span className="shots__cost-value" data-testid="full-cost">
+                        {cost ? (
+                          <span className="num">{formatCredits(cost.final)}</span>
+                        ) : (
+                          <NoCost label="not priced" />
+                        )}
+                      </span>
+                    </span>
+                  </span>
                 </td>
                 <td data-label="Draft decision">
-                  <p className="decision">
-                    <span
-                      className={`swatch swatch--${policy === "draft" ? "drafts" : "full-quality"}`}
-                    />
+                  <span className={`pill ${policy === "draft" ? "pill--teal" : "pill--blue"}`}>
                     {policy === "draft" ? "Draft first" : "Full quality, draft skipped"}
-                  </p>
+                  </span>
                 </td>
               </tr>
             );
@@ -354,17 +361,17 @@ function ShotsTable({ shots, forecast }: { shots: ShotOut[]; forecast: Forecast 
         </tbody>
         <tfoot>
           <tr className="shots__total">
-            <th scope="row" colSpan={3}>
+            <th scope="row" colSpan={2}>
               Total length
             </th>
             <td className="shots__figure">
               <span className="num">{totalSeconds} s</span>
             </td>
-            <td colSpan={3} />
+            <td colSpan={2} />
           </tr>
         </tfoot>
       </table>
-      <details className="math">
+      <details className="math plan__prompts-toggle">
         <summary className="math__summary">Show prompts</summary>
         <ol className="math__body plan__prompts">
           {shots.map((shot) => (
@@ -474,30 +481,37 @@ function CostSection({
   const budgetDescribedBy = budgetError ? "budget-hint budget-error" : "budget-hint";
 
   return (
-    <section className="plan__section" aria-labelledby="plan-cost-title">
-      <h2 id="plan-cost-title" className="plan__title">
+    <section className="card plan__section" aria-labelledby="plan-cost-title">
+      <h2 id="plan-cost-title" className="card__title">
         Settings
       </h2>
 
       <div className="plan__fields">
-        <div className="field">
-          <label className="field__label" htmlFor="plan-resolution">
+        <div className="field plan__resolution">
+          {/* A segmented control: three radios in one track, the choice a raised pill. */}
+          <span className="field__label" id="plan-resolution-label">
             Final resolution
-          </label>
-          <select
-            id="plan-resolution"
-            className="select"
-            value={resolutionChoice ?? run.final_resolution}
-            disabled={!editable || saving}
+          </span>
+          <div
+            className="segmented"
+            role="radiogroup"
+            aria-labelledby="plan-resolution-label"
             aria-describedby={resolutionError ? "resolution-error" : undefined}
-            onChange={(event) => void changeResolution(event.target.value)}
           >
             {RESOLUTIONS.map((resolution) => (
-              <option key={resolution} value={resolution}>
-                {resolution}
-              </option>
+              <label key={resolution} className="segmented__option">
+                <input
+                  type="radio"
+                  name="plan-resolution"
+                  value={resolution}
+                  checked={(resolutionChoice ?? run.final_resolution) === resolution}
+                  disabled={!editable || saving}
+                  onChange={(event) => void changeResolution(event.target.value)}
+                />
+                <span className="segmented__label">{resolution}</span>
+              </label>
             ))}
-          </select>
+          </div>
           {resolutionError && (
             <p className="field__error" id="resolution-error" role="alert">
               {resolutionError}

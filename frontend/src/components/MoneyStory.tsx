@@ -1,6 +1,7 @@
 import type { ShotOut, Tally } from "../api/types";
 import { formatCredits } from "../lib/format";
 import { moneySentence } from "../lib/moneyStory";
+import { SavingsBars } from "./Charts";
 import { ShowTheMath } from "./ShowTheMath";
 
 /**
@@ -49,6 +50,9 @@ export function MoneyStory({ tally, shots }: { tally: Tally; shots: ShotOut[] })
       <h2 id="money-title" className="money__title">
         What this run cost
       </h2>
+      {tally.baseline_actual !== null && (
+        <SavingsBars baseline={tally.baseline_actual} spent={tally.spent} saved={tally.saved} />
+      )}
       <BaselineCheck tally={tally} className="money__check" />
       <ForecastCheck tally={tally} className="money__check money__check--quiet" />
       <ShowTheMath>

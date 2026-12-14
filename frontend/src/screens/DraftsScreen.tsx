@@ -20,6 +20,18 @@ const SHOT_STATUS_TEXT: Record<ShotStatus, string> = {
   FAILED: "Failed",
 };
 
+/** The pill colour of each status: green approved, red failed, blue in progress. */
+const SHOT_STATUS_PILL: Record<ShotStatus, string> = {
+  PENDING: "pill",
+  DRAFTING: "pill pill--blue",
+  DRAFT_READY: "pill pill--blue",
+  APPROVED: "pill pill--green",
+  REJECTED: "pill pill--purple",
+  FINALIZING: "pill pill--blue",
+  FINAL_READY: "pill pill--green",
+  FAILED: "pill pill--red",
+};
+
 /** Statuses in which a shot is being (or about to be) rendered: its frame shows motion. */
 const RENDERING: ReadonlySet<ShotStatus> = new Set(["DRAFTING", "REJECTED", "FINALIZING"]);
 
@@ -98,7 +110,7 @@ function DraftsReview({ run, forecast }: { run: RunOut; forecast: Forecast }) {
 
       {run.status === "PAUSED_BUDGET" && <PauseNotice run={run} onResumed={resumed} />}
       {run.status === "FAILED" && (
-        <section className="drafts__failed" aria-labelledby="run-failed-title">
+        <section className="card drafts__failed" aria-labelledby="run-failed-title">
           <h2 id="run-failed-title" className="drafts__failed-title">
             This run failed
           </h2>
@@ -168,7 +180,7 @@ function FinalizeBar({ run, forecast }: { run: RunOut; forecast: Forecast }) {
   if (run.status === "FAILED" || run.status === "PAUSED_BUDGET") return null;
   if (run.status === "FINALIZING" || run.status === "FINAL_READY") {
     return (
-      <p className="finalize__moved">
+      <p className="card finalize__moved">
         {run.status === "FINALIZING"
           ? "Every shot is approved and full quality is rendering. "
           : "Full quality is done and the final video is ready. "}
@@ -214,7 +226,7 @@ function FinalizeBar({ run, forecast }: { run: RunOut; forecast: Forecast }) {
   }
 
   return (
-    <section className="finalize" aria-label="Full quality">
+    <section className="card finalize" aria-label="Full quality">
       <div className="finalize__actions">
         {/* One primary at a time (critique F3): while shots wait, approving them is the
             next step; the render button appears once every shot is approved. */}
@@ -236,10 +248,7 @@ function FinalizeBar({ run, forecast }: { run: RunOut; forecast: Forecast }) {
             ) : (
               <>
                 Approve the remaining {unapproved.length} and render full quality
-                <span className="finalize__price">
-                  <span className="swatch swatch--full-quality" />
-                  <span className="num">{cost}</span>
-                </span>
+                <span className="finalize__price num">{cost}</span>
               </>
             )}
           </button>
@@ -259,10 +268,7 @@ function FinalizeBar({ run, forecast }: { run: RunOut; forecast: Forecast }) {
             ) : (
               <>
                 Render full quality
-                <span className="finalize__price">
-                  <span className="swatch swatch--full-quality" />
-                  <span className="num">{cost}</span>
-                </span>
+                <span className="finalize__price num">{cost}</span>
               </>
             )}
           </button>
@@ -360,26 +366,26 @@ function ShotCard({
       : `Regenerate shot ${number}, ${formatCredits(regenerateCost)} credits`;
 
   return (
-    <article className="take" aria-labelledby={titleId}>
+    <article className="card take" aria-labelledby={titleId}>
       <header className="take__head">
         <h2 id={titleId} className="take__title">
           Shot {number}
         </h2>
         {/* "Ready for review" would repeat on every card; the Approve button says it. */}
         <p
-          className={`take__status take__status--${shot.status.toLowerCase()}${shot.status === "DRAFT_READY" ? " visually-hidden" : ""}`}
+          className={`take__status ${SHOT_STATUS_PILL[shot.status]}${shot.status === "DRAFT_READY" ? " visually-hidden" : ""}`}
         >
           {SHOT_STATUS_TEXT[shot.status]}
         </p>
       </header>
 
       <p className="take__kind">
-        <span className={`swatch swatch--${drafted ? "drafts" : "full-quality"}`} />
+        <span className={`dot dot--${drafted ? "drafts" : "full-quality"}`} aria-hidden="true" />
         {drafted ? "Draft" : "Full quality, draft skipped"}
       </p>
 
       <div
-        className={`take__frame${RENDERING.has(shot.status) ? ` take__frame--rendering take__frame--${drafted ? "drafts" : "full-quality"}` : ""}`}
+        className={`take__frame${shot.draft_url ? "" : " take__frame--empty"}${RENDERING.has(shot.status) ? ` take__frame--rendering take__frame--${drafted ? "drafts" : "full-quality"}` : ""}`}
       >
         {shot.draft_url ? (
           <video
@@ -407,7 +413,7 @@ function ShotCard({
       </p>
       {drafted && price && (
         <p className="take__next">
-          <span className="swatch swatch--full-quality" />
+          <span className="dot dot--full-quality" aria-hidden="true" />
           {fullQualityLabel(runStatus, shot.status)} <span className="num">{formatCredits(price.final)}</span>
         </p>
       )}
@@ -437,17 +443,14 @@ function ShotCard({
           </button>
           <button
             type="button"
-            className="button"
+            className="button button--reroll"
             disabled={!canRegenerate}
             aria-label={regenerateLabel}
             onClick={() => void act("regenerate")}
           >
             Regenerate
             {regenerateCost !== null && (
-              <span className="take__price">
-                <span className="swatch swatch--reroll" />
-                <span className="num">{formatCredits(regenerateCost)}</span>
-              </span>
+              <span className="take__price num">{formatCredits(regenerateCost)}</span>
             )}
           </button>
         </div>

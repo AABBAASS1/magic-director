@@ -105,7 +105,7 @@ describe("FinalScreen", () => {
     renderStep("final", <FinalScreen />, run);
     const main = screen.getByRole("region", { name: "What this run cost" });
 
-    expect(within(main).getByText(/Without drafts/)).toHaveTextContent(
+    expect(within(main).getByText(/Without drafts, every render/)).toHaveTextContent(
       "Without drafts, every render would have been full quality: 2,016 credits. " +
         "1 re-roll was caught at draft price, so this run cost 1,680, 336 less.",
     );
@@ -124,11 +124,11 @@ describe("FinalScreen", () => {
     const main = screen.getByRole("region", { name: "What this run cost" });
 
     expect(within(main).getByText(/baseline \(actual\) −/)).toBeVisible();
-    expect(within(main).getByText(/Without drafts/)).not.toBeVisible();
+    expect(within(main).getByText(/Without drafts, every render/)).not.toBeVisible();
     expect(within(main).getAllByText("Show the math")).toHaveLength(1);
 
     await userEvent.setup().click(within(main).getByText("Show the math"));
-    expect(within(main).getByText(/Without drafts/)).toBeVisible();
+    expect(within(main).getByText(/Without drafts, every render/)).toBeVisible();
     expect(within(main).getByText(run.tally!.baseline_actual_formula!)).toBeVisible();
   });
 
@@ -159,7 +159,7 @@ describe("FinalScreen", () => {
       baseline_actual_formula: "f",
     });
     renderStep("final", <FinalScreen />, run);
-    expect(screen.getByText(/Without drafts/)).toHaveTextContent(
+    expect(screen.getByText(/Without drafts, every render/)).toHaveTextContent(
       "Without drafts, every render would have been full quality: 1,296 credits. " +
         "No draft needed a re-roll, so drafting caught nothing: this run cost 1,488, 192 more.",
     );
@@ -278,5 +278,13 @@ describe("FinalScreen", () => {
       "href",
       "/runs/run-1/drafts",
     );
+  });
+
+  it("draws without drafts against spent, the saving named in its text alternative", () => {
+    renderStep("final", <FinalScreen />, finishedRun());
+    const main = screen.getByRole("region", { name: "What this run cost" });
+    expect(
+      within(main).getByRole("img", { name: "Without drafts 2,016 credits, spent 1,680, 336 saved" }),
+    ).toBeInTheDocument();
   });
 });

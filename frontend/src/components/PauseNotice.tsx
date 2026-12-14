@@ -36,7 +36,7 @@ export function PauseNotice({
   const stage = pause ? ` during ${STAGE_NAMES[pause.stage]}` : "";
 
   return (
-    <section className="pause" aria-labelledby="pause-title">
+    <section className="card pause" aria-labelledby="pause-title">
       <h2 id="pause-title" className="pause__title">
         Paused at the budget cap{stage}
       </h2>

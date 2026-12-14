@@ -37,13 +37,14 @@ export function Shell() {
       <header className="topbar">
         <div className="topbar__inner">
           <Link to="/" className="topbar__name">
+            <span className="topbar__mark" aria-hidden="true" />
             Imagine Engine
           </Link>
           <StepNav runStatus={runStatus} />
           {demoMode && (
             // The meaning is in the words, not a tooltip; narrow screens show "Demo" and
             // keep the full sentence for screen readers.
-            <span className="topbar__demo">
+            <span className="topbar__demo pill">
               <span className="topbar__demo-long">Demo: nothing is charged</span>
               <span className="topbar__demo-short" aria-hidden="true">
                 Demo
@@ -67,7 +68,7 @@ export interface ShellContext {
 
 /**
  * Plain tabs for the run's steps, answering "where am I, and where next?": the current
- * step is underlined, the step where the run's work waits carries a blue "next" mark,
+ * step is a raised white pill, the step where the run's work waits carries a blue "next" mark,
  * and steps the run has not reached yet are dimmed. Before a run exists only Idea leads
  * anywhere; the others are plain text, not controls, so they carry no disabled state.
  */

@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import type { ShotOut } from "../api/types";
 import { videoUrl } from "../api/client";
+import { SavingsBars } from "../components/Charts";
 import { BaselineCheck, ForecastCheck } from "../components/MoneyStory";
 import { ShowTheMath } from "../components/ShowTheMath";
 import { useRunContext } from "../layout/runContext";
@@ -60,13 +61,26 @@ export function ExportScreen() {
   return (
     <div className="screen export">
       <h1 className="screen__title">Export</h1>
-      <div className="export__file">
-        <a className="button button--primary export__download" href={videoUrl(run.id)} download={name}>
-          Download MP4
-        </a>
-        <p className="export__name">{name}</p>
+      <div className="card export__file">
+        <div className="export__download-row">
+          <a
+            className="button button--primary export__download"
+            href={videoUrl(run.id)}
+            download={name}
+          >
+            Download MP4
+          </a>
+          <p className="export__name">{name}</p>
+        </div>
+        {tally && tally.baseline_actual !== null && (
+          <SavingsBars baseline={tally.baseline_actual} spent={tally.spent} saved={tally.saved} />
+        )}
       </div>
 
+      <section className="card export__receipt" aria-labelledby="receipt-title">
+      <h2 id="receipt-title" className="card__title">
+        Receipt
+      </h2>
       <table className="receipt" aria-label="Credits by shot">
         <thead>
           <tr>
@@ -83,10 +97,9 @@ export function ExportScreen() {
             <tr key={shot.id}>
               <th scope="row">Shot {shot.index + 1}</th>
               <td>
-                <span
-                  className={`swatch swatch--${shot.policy === "draft" ? "drafts" : "full-quality"}`}
-                />
-                {shot.policy === "draft" ? "Draft first" : "Full quality, draft skipped"}
+                <span className={`pill ${shot.policy === "draft" ? "pill--teal" : "pill--blue"}`}>
+                  {shot.policy === "draft" ? "Draft first" : "Full quality, draft skipped"}
+                </span>
               </td>
               <td>{rendersText(shot)}</td>
               <td className="receipt__credits num">{formatCredits(shot.spent)}</td>
@@ -119,6 +132,7 @@ export function ExportScreen() {
           ))}
         </ul>
       </ShowTheMath>
+      </section>
 
       <p className="export__new">
         <Link className="text-action" to="/">

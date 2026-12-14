@@ -34,9 +34,9 @@ export function FinalScreen() {
   if (run.status === "FINAL_READY" && run.video_url) {
     const seconds = run.shots.reduce((sum, shot) => sum + shot.seconds, 0);
     return (
-      <div className="screen screen--wide final">
+      <div className="screen final">
         <h1 className="screen__title">Final</h1>
-        <div className="final__body">
+        <div className="card final__body">
           <video
             className="final__video"
             src={run.video_url}
@@ -92,7 +92,7 @@ export function FinalScreen() {
       <div className="screen final">
         <h1 className="screen__title">Final</h1>
         <p className="screen__lead">Rendering full quality, then joining the shots into one video.</p>
-        <div className="final__progress">
+        <div className="card final__progress">
           <progress
             className="final__bar"
             value={done}
@@ -108,17 +108,19 @@ export function FinalScreen() {
               renders in progress.
             </p>
           )}
-        </div>
-        <ul className="final__shots" aria-label="Shots">
+          <ul className="final__shots" aria-label="Shots">
           {run.shots.map((shot) => (
             <li key={shot.id} className="final__shot">
               <span className="final__shot-name">Shot {shot.index + 1}</span>
-              <span className="final__shot-state">
+              <span
+                className={`final__shot-state pill${shot.status === "FINAL_READY" ? " pill--green" : shot.status === "FINALIZING" ? " pill--blue" : shot.status === "FAILED" ? " pill--red" : ""}`}
+              >
                 {FULL_QUALITY_TEXT[shot.status] ?? "Waiting for full quality"}
               </span>
             </li>
           ))}
-        </ul>
+          </ul>
+        </div>
       </div>
     );
   }

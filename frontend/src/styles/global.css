@@ -1,24 +1,7 @@
-/* Archivo, self-hosted variable font (weights 400–700). */
-@font-face {
-  font-family: "Archivo";
-  font-style: normal;
-  font-weight: 400 700;
-  font-display: swap;
-  src: url("/fonts/archivo-latin-ext.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
-    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0,
-    U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-
-@font-face {
-  font-family: "Archivo";
-  font-style: normal;
-  font-weight: 400 700;
-  font-display: swap;
-  src: url("/fonts/archivo-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
-    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
+/*
+ * System type, a soft lit canvas, rounded material cards and pill controls
+ * (.impeccable/surfaces/frontend-src-app-tsx.md, owner instruction of 2026-12-14).
+ */
 
 *,
 *::before,
@@ -28,19 +11,32 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* Lets "Show the math" animate to its content's height where the browser can. */
+  interpolate-size: allow-keywords;
   /* Keyboard focus and in-page jumps never land under the sticky top bar. */
   scroll-padding-top: calc(var(--topbar-height) + var(--space-24));
 }
 
 body {
   margin: 0;
-  background: var(--color-ground);
+  min-height: 100vh;
   color: var(--color-ink);
   font-family: var(--font-sans);
-  font-size: var(--text-16);
+  font-optical-sizing: auto;
+  font-size: var(--text-body);
   line-height: var(--leading-body);
+  letter-spacing: -0.012em;
   caret-color: var(--color-full-quality);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background-color: var(--color-canvas);
+  /* A still, light mesh behind everything: blue, teal and a little pink, fixed. */
+  background-image:
+    radial-gradient(60rem 40rem at 8% -10%, rgba(0, 122, 255, 0.11), transparent 60%),
+    radial-gradient(50rem 36rem at 100% 0%, rgba(48, 176, 199, 0.12), transparent 60%),
+    radial-gradient(48rem 40rem at 70% 110%, rgba(255, 45, 135, 0.07), transparent 60%),
+    radial-gradient(40rem 30rem at 0% 100%, rgba(175, 82, 222, 0.06), transparent 60%);
+  background-attachment: fixed;
 }
 
 h1,
@@ -48,6 +44,7 @@ h2,
 h3,
 p,
 ul,
+ol,
 figure {
   margin: 0;
 }
@@ -59,39 +56,42 @@ h3 {
   text-wrap: balance;
 }
 
-/* Tracking is size-specific: large type tightens, small type stays near zero. */
+/* Size-specific tracking: large type tightens, small type opens up. */
 h1 {
   letter-spacing: -0.022em;
-  line-height: 1.1;
+  line-height: 1.12;
 }
 
 h2 {
-  letter-spacing: -0.012em;
+  letter-spacing: -0.01em;
 }
 
-/* Avoid a lone word on a paragraph's last line. */
 p {
   text-wrap: pretty;
 }
 
 ::selection {
-  background: var(--color-reserved);
+  background: rgba(0, 122, 255, 0.22);
   color: var(--color-ink);
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-full-quality);
+  outline: 3px solid rgba(0, 122, 255, 0.55);
   outline-offset: 2px;
 }
 
 a {
-  color: inherit;
+  color: var(--color-link);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
   text-underline-offset: 0.2em;
 }
 
 /* Every credit figure lines up in columns. */
-.num,
-table {
+.num {
   font-variant-numeric: tabular-nums;
 }
 
@@ -107,77 +107,163 @@ table {
   border: 0;
 }
 
-/* ---- standard controls: buttons and form fields ---- */
+/* ---- material card: the one surface level; never one inside another ---- */
+
+.card {
+  background: var(--color-card);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  padding: var(--space-24);
+}
+
+/* Things arrive: a short rise and fade, critically damped. */
+.rise {
+  animation: rise-in var(--duration-appear) var(--ease-settle) both;
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* A small rounded label: status, demo, over budget. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0;
+  white-space: nowrap;
+  color: var(--color-ink-muted);
+  background: var(--color-fill);
+}
+
+.pill--blue {
+  color: #0058b8;
+  background: var(--color-blue-tint);
+}
+
+.pill--teal {
+  color: #136d7c;
+  background: rgba(48, 176, 199, 0.14);
+}
+
+.pill--green {
+  color: var(--color-saved-text);
+  background: rgba(52, 199, 89, 0.14);
+}
+
+.pill--red {
+  color: var(--color-cap-text);
+  background: var(--color-cap-tint);
+}
+
+.pill--purple {
+  color: #8135a8;
+  background: rgba(175, 82, 222, 0.13);
+}
+
+/* A coloured dot that keys a hue to its meaning. */
+.dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.dot--drafts {
+  background: var(--fill-drafts);
+}
+
+.dot--full-quality {
+  background: var(--fill-full-quality);
+}
+
+.dot--reroll {
+  background: var(--fill-reroll);
+}
+
+.dot--saved {
+  background: var(--fill-saved);
+}
+
+/* ---- buttons: pills ---- */
 
 .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: var(--space-8);
   min-height: 44px;
-  padding: 0 var(--space-16);
+  padding: 0 var(--space-20);
   font: inherit;
-  font-size: var(--text-14);
+  font-size: var(--text-subhead);
   font-weight: 600;
+  letter-spacing: -0.01em;
   line-height: var(--leading-tight);
-  color: var(--color-ink);
-  /* Secondary actions are a quiet tint, not a box: only the primary carries colour. */
-  background: var(--color-tint);
-  border: 1px solid transparent;
-  border-radius: var(--radius);
+  /* The blue darkened for text on tints (4.9:1 on the grey fill, 5.2:1 on the blue tint). */
+  color: var(--color-link);
+  background: var(--color-blue-tint);
+  border: 0;
+  border-radius: var(--radius-pill);
   cursor: pointer;
+  text-decoration: none;
   transition:
-    background-color 120ms var(--ease-settle),
+    background-color 150ms ease-out,
+    box-shadow 150ms ease-out,
     transform var(--duration-press) ease-out;
 }
 
 .button:hover {
-  background: var(--color-tint-strong);
+  background: var(--color-blue-tint-strong);
+  text-decoration: none;
 }
 
-/* Feedback on pointer-down, not on release: the button gives a little under the press. */
+/* Feedback on pointer-down: the control gives a little under the press. */
 .button:active:not(:disabled) {
   transform: scale(0.97);
 }
 
-/* Blue is the colour of the primary action (and full quality). One per screen. */
+/* The one primary per screen: a lit blue pill with a soft coloured shadow. */
 .button--primary {
-  min-height: 48px;
+  min-height: 50px;
   padding: 0 var(--space-24);
-  font-size: var(--text-16);
-  color: var(--color-on-ink);
-  background: var(--color-full-quality);
-  border-color: var(--color-full-quality);
+  font-size: var(--text-callout);
+  color: var(--color-on-fill);
+  background: var(--fill-primary);
+  box-shadow: var(--shadow-primary);
 }
 
 .button--primary:hover {
-  background: var(--color-primary-hover);
+  background: var(--fill-primary-hover);
 }
 
-.button--primary:active:not(:disabled) {
-  background: var(--color-primary-active);
-}
-
-/* A smaller secondary button for actions beside a field, such as Reset. */
 .button--small {
-  min-height: 36px;
+  min-height: 34px;
   padding: 0 var(--space-12);
-  font-size: var(--text-12);
+  font-size: var(--text-footnote);
 }
 
 .button:disabled,
 .button:disabled:hover {
-  color: var(--color-ink-muted);
-  background: var(--color-tint);
-  border-color: transparent;
+  color: rgba(60, 60, 67, 0.45);
+  background: var(--color-fill);
+  box-shadow: none;
   cursor: not-allowed;
 }
 
 /* The primary stays recognisably the primary while it waits: dimmed blue, not grey. */
 .button--primary:disabled,
 .button--primary:disabled:hover {
-  color: var(--color-on-ink);
-  background: var(--color-full-quality);
-  border-color: var(--color-full-quality);
+  color: var(--color-on-fill);
+  background: var(--fill-primary);
   opacity: 0.4;
 }
 
@@ -185,89 +271,109 @@ table {
   cursor: progress;
 }
 
-/* A text action: a link that does something. Quiet until hovered. */
 .text-action {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
   padding: 0;
   font: inherit;
-  font-size: var(--text-14);
+  font-size: var(--text-subhead);
   font-weight: 600;
-  color: var(--color-ink);
+  color: var(--color-link);
   background: none;
   border: 0;
-  text-decoration: underline;
-  text-decoration-color: var(--color-field-border);
-  text-underline-offset: 0.25em;
   cursor: pointer;
 }
 
-.text-action:hover {
-  text-decoration-color: currentColor;
-}
-
-/* ---- "Show the math": formulas one level deeper, closed by default ---- */
+/* ---- "Show the math": a rounded row with a turning chevron ---- */
 
 .math {
-  font-size: var(--text-12);
+  font-size: var(--text-footnote);
   line-height: var(--leading-snug);
+  letter-spacing: 0;
   color: var(--color-ink-muted);
+  border-radius: var(--radius-field);
 }
 
 .math__summary {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-8);
   min-height: 44px;
-  font-size: var(--text-14);
+  padding: 0 var(--space-16);
+  font-size: var(--text-subhead);
   font-weight: 600;
-  color: var(--color-ink);
+  letter-spacing: -0.01em;
+  color: var(--color-link);
+  background: var(--color-fill);
+  border-radius: var(--radius-field);
   cursor: pointer;
   list-style: none;
   user-select: none;
+  transition:
+    background-color 150ms ease-out,
+    transform var(--duration-press) ease-out;
+}
+
+.math__summary:hover {
+  background: var(--color-fill-strong);
+}
+
+.math__summary:active {
+  transform: scale(0.99);
 }
 
 .math__summary::-webkit-details-marker {
   display: none;
 }
 
-/* An authored chevron, two borders, that turns as the disclosure opens. */
-.math__summary::before {
+/* An authored chevron, two strokes, that turns as the disclosure opens. */
+.math__summary::after {
   content: "";
-  width: 6px;
-  height: 6px;
-  margin-top: -2px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: rotate(-45deg);
-  transition: transform 200ms var(--ease-settle);
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  border-radius: 1px;
+  transform: rotate(45deg);
+  transition: transform 300ms var(--ease-settle);
 }
 
-.math[open] > .math__summary::before {
-  margin-top: -4px;
-  transform: rotate(45deg);
+.math[open] > .math__summary::after {
+  margin-top: 2px;
+  transform: rotate(225deg);
+}
+
+/* Height and opacity open together where the browser can animate to auto. */
+.math::details-content {
+  block-size: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition:
+    block-size 360ms var(--ease-settle),
+    opacity 260ms ease-out,
+    content-visibility 360ms allow-discrete;
+}
+
+.math[open]::details-content {
+  block-size: auto;
+  opacity: 1;
 }
 
 .math__body {
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
-  padding: var(--space-4) 0 var(--space-8);
+  padding: var(--space-16) var(--space-4) var(--space-8);
   overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
 }
 
-/* The content settles in from just above, critically damped (no overshoot). */
-.math[open] > .math__body {
-  animation: math-in var(--duration-appear) var(--ease-settle);
-}
-
-@keyframes math-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
+.math__body h3 {
+  font-size: inherit;
+  letter-spacing: 0;
 }
 
 .math__term {
@@ -275,21 +381,26 @@ table {
   font-weight: 600;
 }
 
+/* ---- fields: filled, rounded, no border ---- */
+
 .field {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: 6px;
   min-width: 0;
 }
 
 .field__label {
-  font-size: var(--text-14);
+  font-size: var(--text-footnote);
   font-weight: 600;
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
 }
 
 .field__hint {
-  font-size: var(--text-12);
+  font-size: var(--text-footnote);
   line-height: var(--leading-snug);
+  letter-spacing: 0;
   color: var(--color-ink-muted);
 }
 
@@ -301,8 +412,9 @@ table {
 }
 
 .field__error {
-  font-size: var(--text-14);
+  font-size: var(--text-footnote);
   line-height: var(--leading-snug);
+  letter-spacing: 0;
   color: var(--color-cap-text);
   font-weight: 500;
 }
@@ -312,13 +424,17 @@ table {
 .textarea {
   width: 100%;
   min-height: 44px;
-  padding: var(--space-8) var(--space-12);
+  padding: 10px 14px;
   font: inherit;
-  font-size: var(--text-16);
+  font-size: var(--text-body);
   color: var(--color-ink);
-  background: var(--color-panel);
-  border: 1px solid var(--color-field-border);
-  border-radius: var(--radius);
+  background: var(--color-fill);
+  border: 0;
+  border-radius: var(--radius-field);
+  outline: none;
+  transition:
+    background-color 150ms ease-out,
+    box-shadow 200ms ease-out;
 }
 
 .input {
@@ -328,21 +444,35 @@ table {
 .input:hover,
 .select:hover,
 .textarea:hover {
-  border-color: var(--color-ink);
+  background: var(--color-fill-strong);
+}
+
+/* Focus: the field lifts to white with a soft blue ring. */
+.input:focus-visible,
+.select:focus-visible,
+.textarea:focus-visible,
+.input:focus,
+.textarea:focus {
+  background: var(--color-card-solid);
+  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.35);
+}
+
+.input::placeholder,
+.textarea::placeholder {
+  color: rgba(60, 60, 67, 0.75);
 }
 
 .input:disabled,
 .select:disabled,
 .textarea:disabled {
   color: var(--color-ink-muted);
-  background: var(--color-tint);
-  border-color: transparent;
+  background: var(--color-fill);
   cursor: not-allowed;
 }
 
 .input[aria-invalid="true"] {
-  border-color: var(--color-cap);
-  box-shadow: inset 0 0 0 1px var(--color-cap);
+  background: var(--color-cap-tint);
+  box-shadow: 0 0 0 2px rgba(255, 59, 48, 0.6);
 }
 
 .textarea {
@@ -355,76 +485,161 @@ table {
   align-items: center;
   gap: var(--space-8);
   min-height: 44px;
-  font-size: var(--text-14);
+  font-size: var(--text-subhead);
   font-weight: 600;
   cursor: pointer;
 }
 
 .checkbox input {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   margin: 0;
   accent-color: var(--color-full-quality);
 }
 
-/* ---- colour keys: each hue means what it means in the tally ---- */
+/* ---- segmented control: radios in a rounded track, the choice a raised white pill ---- */
+
+.segmented {
+  display: inline-flex;
+  margin: 0;
+  padding: 3px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--color-fill);
+  min-width: 0;
+}
+
+.segmented__option {
+  position: relative;
+  flex: 1 1 0;
+}
+
+.segmented__option input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.segmented__label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  min-width: 4.5rem;
+  padding: 0 var(--space-12);
+  border-radius: 8px;
+  font-size: var(--text-footnote);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--color-ink);
+  transition:
+    background-color 200ms var(--ease-settle),
+    box-shadow 200ms var(--ease-settle),
+    transform var(--duration-press) ease-out;
+}
+
+.segmented__option input:checked + .segmented__label {
+  background: var(--color-card-solid);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04), 0 3px 8px rgba(0, 0, 0, 0.12);
+}
+
+.segmented__option input:active:not(:disabled) + .segmented__label {
+  transform: scale(0.97);
+}
+
+.segmented__option input:focus-visible + .segmented__label {
+  outline: 3px solid rgba(0, 122, 255, 0.55);
+  outline-offset: 1px;
+}
+
+.segmented__option input:disabled {
+  cursor: not-allowed;
+}
+
+.segmented__option input:disabled + .segmented__label {
+  color: var(--color-ink-muted);
+}
+
+/* ---- colour keys ---- */
 
 .swatch {
   display: inline-block;
   flex: none;
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
   margin-right: var(--space-8);
-  outline: 1px solid var(--color-ink);
-  outline-offset: -1px;
+  border-radius: 50%;
 }
 
 .swatch--drafts {
-  background: var(--color-drafts);
+  background: var(--fill-drafts);
 }
 
 .swatch--full-quality {
-  background: var(--color-full-quality);
+  background: var(--fill-full-quality);
 }
 
 .swatch--spent {
-  background: var(--color-ink);
+  background: var(--fill-spent);
 }
 
 .swatch--saved {
-  background: var(--color-saved);
+  background: var(--fill-saved);
 }
 
 .swatch--reroll {
-  background: var(--color-reroll);
+  background: var(--fill-reroll);
 }
 
 /* ---- reduced motion, transparency and higher contrast ---- */
 
 @media (prefers-reduced-motion: reduce) {
-  /* Gentler, not absent: no movement, the colour change on press stays. */
   .button,
-  .math__summary::before {
+  .math__summary,
+  .math__summary::after,
+  .segmented__label {
     transition: background-color 120ms linear;
   }
 
-  .button:active:not(:disabled) {
+  .button:active:not(:disabled),
+  .math__summary:active,
+  .segmented__option input:active + .segmented__label {
     transform: none;
   }
 
-  .math[open] > .math__body {
-    animation: math-fade 150ms linear;
+  .math::details-content {
+    transition: opacity 150ms linear, content-visibility 150ms allow-discrete;
   }
 
-  @keyframes math-fade {
+  .rise {
+    animation: fade-in 150ms linear both;
+  }
+
+  @keyframes fade-in {
     from {
       opacity: 0;
     }
   }
 }
 
+@media (prefers-reduced-transparency: reduce) {
+  .card {
+    background: var(--color-card-solid);
+  }
+}
+
 @media (prefers-contrast: more) {
-  .button:not(.button--primary) {
-    border-color: var(--color-ink);
+  .card {
+    background: var(--color-card-solid);
+    box-shadow: 0 0 0 1px var(--color-ink);
+  }
+
+  .button:not(.button--primary),
+  .input,
+  .select,
+  .textarea {
+    box-shadow: inset 0 0 0 1px var(--color-ink);
   }
 }
