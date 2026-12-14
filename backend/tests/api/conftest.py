@@ -22,13 +22,15 @@ class SpyPlanner(FakePlanner):
         self.route_calls = 0
         self.plan_calls = 0
 
-    def route(self, idea: str) -> RouteResult:
+    def route(self, idea: str, *, run_id: str | None = None) -> RouteResult:
         self.route_calls += 1
-        return super().route(idea)
+        return super().route(idea, run_id=run_id)
 
-    def plan(self, idea: str, brief: Brief, preset: str | None) -> PlanResult:
+    def plan(
+        self, idea: str, brief: Brief, preset: str | None, *, run_id: str | None = None
+    ) -> PlanResult:
         self.plan_calls += 1
-        return super().plan(idea, brief, preset)
+        return super().plan(idea, brief, preset, run_id=run_id)
 
 
 @pytest.fixture

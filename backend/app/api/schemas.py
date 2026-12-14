@@ -10,6 +10,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, StrictBool, StringConstraints
 
 from app.forecast.forecast import Forecast
+from app.planning.schema import Brief
 from app.runs.tally import Tally
 
 # Strip first, then length-check, so "   " counts as empty.
@@ -57,6 +58,8 @@ class ShotOut(BaseModel):
     policy: str
     policy_reason: str
     draft_attempts: int
+    # Brief must_show ids this shot covers.
+    covers: list[str]
     # Latest review render: a draft, or the full render of a shot that skipped drafting.
     draft_url: str | None
     final_url: str | None
@@ -83,6 +86,10 @@ class RunOut(BaseModel):
     status: str
     idea: str
     coming_soon_suggestion: str | None
+    # None for COMING_SOON runs, failed plans and runs made before Phase 2.
+    brief: Brief | None
+    # Why a FAILED run failed; None otherwise.
+    failure_reason: str | None
     budget: int
     final_resolution: str
     forecast: Forecast | None

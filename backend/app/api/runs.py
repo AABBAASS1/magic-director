@@ -7,6 +7,7 @@ A route schedules a render only when its call actually changed the run's state
 double click never starts two renders of one run.
 """
 
+import json
 import logging
 from pathlib import Path
 from typing import Literal
@@ -27,11 +28,13 @@ from app.api.schemas import (
 )
 from app.config import Settings
 from app.db import get_session
+from app.planning.schema import Brief
 from app.runs.models import Run, RunStatus
 from app.runs.service import (
     ConfirmationRequired,
     InvalidSettings,
     InvalidState,
+    PlannerUnavailable,
     RunNotFound,
     RunService,
 )
@@ -55,6 +58,9 @@ def install_error_handlers(app: FastAPI) -> None:
         assert isinstance(exc, InvalidState)
         return JSONResponse(status_code=409, content={"detail": exc.detail})
 
+    async def bad_gateway(_: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse(status_code=502, content={"detail": str(exc)})
+
     async def unprocessable(_: Request, exc: Exception) -> JSONResponse:
         return JSONResponse(status_code=422, content={"detail": str(exc)})
 
@@ -62,6 +68,7 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(InvalidState, conflict)
     app.add_exception_handler(ConfirmationRequired, unprocessable)
     app.add_exception_handler(InvalidSettings, unprocessable)
+    app.add_exception_handler(PlannerUnavailable, bad_gateway)
 
 
 def build_service(app: FastAPI, session: Session) -> RunService:
@@ -172,6 +179,7 @@ def to_run_out(service: RunService, run: Run) -> RunOut:
             prompt=shot.row.prompt, model=shot.row.model, model_reason=shot.model_reason,
             seconds=shot.row.seconds, status=shot.row.status.value, policy=shot.row.policy,
             policy_reason=shot.row.policy_reason, draft_attempts=shot.row.draft_attempts,
+            covers=json.loads(shot.row.covers_json),
             draft_url=_media_url(settings, shot.draft_video_path),
             final_url=_media_url(settings, shot.final_video_path),
             spent=sum(shot.charges),
@@ -184,6 +192,8 @@ def to_run_out(service: RunService, run: Run) -> RunOut:
         status=run.status.value,
         idea=run.idea,
         coming_soon_suggestion=run.coming_soon_suggestion,
+        brief=Brief.model_validate_json(run.brief_json) if run.brief_json else None,
+        failure_reason=run.pause_reason if run.status == RunStatus.FAILED else None,
         budget=run.budget,
         final_resolution=run.final_resolution,
         forecast=view.forecast,
@@ -229,6 +239,14 @@ def update_plan(
 ) -> RunOut:
     run = service.update_plan_settings(run_id, body.budget, body.final_resolution)
     return to_run_out(service, run)
+
+
+@router.put("/runs/{run_id}/brief")
+def edit_brief(
+    run_id: str, body: Brief, service: RunService = Depends(get_service)
+) -> RunOut:
+    """Replace the brief before approval; the plan and forecast are remade from it."""
+    return to_run_out(service, service.edit_brief(run_id, body))
 
 
 @router.post("/runs/{run_id}/approve", status_code=202)

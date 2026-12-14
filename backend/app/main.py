@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import httpx
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session
@@ -13,7 +14,10 @@ from app.api.runs import build_service, install_error_handlers, router, schedule
 from app.catalog.catalog import Catalog
 from app.config import Settings
 from app.db import init_db, make_engine
+from app.llm.openrouter import OpenRouterClient
 from app.planning.fake import FakePlanner
+from app.planning.openrouter import OpenRouterPlanner
+from app.planning.planner import Planner
 from app.providers.fake import FakeVideoProvider
 from app.runs.scheduler import RenderScheduler
 from app.runs.service import PendingRender
@@ -62,7 +66,16 @@ def create_app(settings: Settings) -> FastAPI:
     # instance: it holds the per-run locks that keep concurrent renders under budget.
     catalog = Catalog.load()
     app.state.catalog = catalog
-    app.state.planner = FakePlanner()
+    planner: Planner
+    if settings.llm_enabled:
+        # The planner logs each LLM attempt in its own short session on this engine.
+        planner = OpenRouterPlanner(
+            OpenRouterClient(settings.openrouter_api_key.strip(), httpx.Client()),
+            lambda: Session(engine), settings, catalog,
+        )
+    else:
+        planner = FakePlanner()
+    app.state.planner = planner
     app.state.gate = SpendGate(FakeVideoProvider(catalog))
     # Also one per app: it keeps each run down to one render task at a time.
     app.state.scheduler = RenderScheduler()

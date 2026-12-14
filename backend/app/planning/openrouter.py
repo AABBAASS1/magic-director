@@ -1,7 +1,7 @@
 """The real planner: prompts go through `validated_call`, so nothing unchecked comes back.
 
 The LLM only plans. This class never touches credits; LLM dollars are read from the replies
-and returned separately. Not wired into the app yet (that is the settings task).
+and returned separately. Wired in by main.py when OPENROUTER_API_KEY is set.
 """
 
 from collections.abc import Callable
@@ -71,39 +71,42 @@ class OpenRouterPlanner:
         messages: list[LlmMessage],
         schema: type[T],
         extra_check: Callable[[T], None] | None = None,
+        run_id: str | None = None,
     ) -> tuple[T, _Meter]:
         meter = _Meter(self._client)
         # Fresh session per call: validated_call commits after every attempt.
         with self._session_factory() as session:
             answer = validated_call(
-                meter, session, run_id=None, purpose=purpose, primary=primary,
+                meter, session, run_id=run_id, purpose=purpose, primary=primary,
                 fallback=fallback, messages=messages, schema=schema, extra_check=extra_check,
             )
         return answer, meter
 
-    def route(self, idea: str) -> RouteResult:
+    def route(self, idea: str, *, run_id: str | None = None) -> RouteResult:
         model = self._settings.small_job_model
         result, _ = self._call(
             "route", model, self._settings.fallback_model, prompts.route_messages(idea),
-            RouteResult,
+            RouteResult, run_id=run_id,
         )
         return result
 
-    def brief(self, idea: str) -> BriefResult:
+    def brief(self, idea: str, *, run_id: str | None = None) -> BriefResult:
         brief, meter = self._call(
             "brief", self._settings.planner_model, self._settings.fallback_model,
-            prompts.brief_messages(idea), Brief,
+            prompts.brief_messages(idea), Brief, run_id=run_id,
         )
         return BriefResult(
             brief=brief, model_used=meter.model_used, tokens_in=meter.tokens_in,
             tokens_out=meter.tokens_out, cost_usd=meter.cost_usd,
         )
 
-    def plan(self, idea: str, brief: Brief, preset: str | None) -> PlanResult:
+    def plan(
+        self, idea: str, brief: Brief, preset: str | None, *, run_id: str | None = None
+    ) -> PlanResult:
         plan, meter = self._call(
             "plan", self._settings.planner_model, self._settings.fallback_model,
             prompts.plan_messages(idea, brief, preset, self._catalog), Plan,
-            extra_check=lambda p: self._check_plan(p, brief),
+            extra_check=lambda p: self._check_plan(p, brief), run_id=run_id,
         )
         return PlanResult(
             plan=plan, model_used=meter.model_used, tokens_in=meter.tokens_in,
@@ -125,9 +128,11 @@ class OpenRouterPlanner:
                     f"shot {shot.index}: {shot.model} does not allow {shot.seconds}s clips"
                 )
 
-    def rewrite_shot(self, brief: Brief, shot: Shot, feedback: str) -> RewriteResult:
+    def rewrite_shot(
+        self, brief: Brief, shot: Shot, feedback: str, *, run_id: str | None = None
+    ) -> RewriteResult:
         result, _ = self._call(
             "rewrite", self._settings.planner_model, self._settings.fallback_model,
-            prompts.rewrite_messages(brief, shot, feedback), RewriteResult,
+            prompts.rewrite_messages(brief, shot, feedback), RewriteResult, run_id=run_id,
         )
         return result

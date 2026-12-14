@@ -77,6 +77,8 @@ class Run(SQLModel, table=True):
     approved_at: datetime | None = None
     # The final Tally as JSON, saved when the run reaches FINAL_READY (spec F12).
     tally_json: str | None = None
+    # The editable Brief as JSON; None on runs made before Phase 2 and on COMING_SOON runs.
+    brief_json: str | None = None
 
 
 class ShotRow(SQLModel, table=True):
@@ -95,6 +97,8 @@ class ShotRow(SQLModel, table=True):
     draft_attempts: int = 0
     draft_job_id: str | None = None
     final_job_id: str | None = None
+    # Brief must_show ids this shot covers, as a JSON list; "[]" on Phase 1 rows.
+    covers_json: str = "[]"
 
 
 class Job(SQLModel, table=True):

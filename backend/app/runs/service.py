@@ -8,6 +8,7 @@ the gate decides whether a render fits, and this module only reacts (pausing the
 when the gate says no). The LLM (the Planner) only plans; it never touches spend.
 """
 
+import json
 import logging
 import time
 from collections.abc import Sequence
@@ -24,8 +25,9 @@ from app.budget.ledger import BudgetExceeded, BudgetFrozen
 from app.catalog.catalog import Catalog
 from app.config import Settings
 from app.forecast.forecast import Forecast, forecast, reroll_rate_source
+from app.llm.validated import LlmFailed
 from app.planning.planner import Planner
-from app.planning.schema import Plan
+from app.planning.schema import Brief, Plan
 from app.providers.base import JobSpec, ProviderRejected
 from app.runs.models import (
     BudgetChange,
@@ -43,6 +45,8 @@ from app.spend.gate import HOLDING_STATES, SpendGate, UnapprovedRun, Unvalidated
 
 logger = logging.getLogger(__name__)
 
+# Shown on a run whose planner never produced a valid brief or plan.
+FAILED_PLANNER_REASON = "The planner could not make a valid plan"
 # How long to keep polling one render before giving up on it. A render we gave up on
 # keeps its credits held (its job stays SUBMITTED): the provider may still charge.
 MAX_WAIT_SECONDS = 600.0
@@ -82,6 +86,10 @@ class ConfirmationRequired(Exception):
 
     def __init__(self) -> None:
         super().__init__("Raising the budget needs confirm=true")
+
+
+class PlannerUnavailable(Exception):
+    """The planner could not make a valid plan for an edit; nothing was changed. Maps to 502."""
 
 
 class InvalidSettings(ValueError):
@@ -351,29 +359,55 @@ class RunService:
             reroll_rate=rate,
             reroll_source=source,
         )
-        route = self.planner.route(idea)
-        if route.recipe is None:
-            run.status = RunStatus.COMING_SOON
-            run.coming_soon_suggestion = route.suggestion
+        # The run's id exists before its row does, so every LLM attempt is logged against it
+        # even when the planner fails and the run is saved as FAILED.
+        try:
+            route = self.planner.route(idea, run_id=run.id)
+            if route.recipe is None:
+                run.status = RunStatus.COMING_SOON
+                run.coming_soon_suggestion = route.suggestion
+                self.session.add(run)
+                self.session.commit()
+                self.session.refresh(run)
+                return run
+            brief = self.planner.brief(idea, run_id=run.id).brief
+            plan = self._make_plan(run, brief)
+        except (LlmFailed, ValueError) as error:
+            # No brief, no plan, no Job rows: nothing was ever submitted, so 0 credits.
+            logger.warning("Planner failed for run %s: %s", run.id, error)
+            run.status = RunStatus.FAILED
+            run.pause_reason = FAILED_PLANNER_REASON
             self.session.add(run)
             self.session.commit()
             self.session.refresh(run)
             return run
 
-        # Validate again here, whatever the planner claims: an LLM's output is untrusted.
-        # Task 5 wires the editable brief into the run; until then plan from a fresh brief.
-        brief = self.planner.brief(idea).brief
-        plan = Plan.model_validate(self.planner.plan(idea, brief, preset).plan.model_dump())
         # Forecast before saving anything, so an unsupported model fails without a half-made run.
         run_forecast = forecast(plan.shots, self.catalog, run.final_resolution, rate, source)
+        run.brief_json = brief.model_dump_json()
         run.plan_json = plan.model_dump_json()
         run.plan_validated_at = utc_now()
         run.forecast_json = run_forecast.model_dump_json()
         self.session.add(run)
+        self._add_shots(run.id, plan, run_forecast)
+        self.session.commit()
+        self.session.refresh(run)
+        return run
+
+    def _make_plan(self, run: Run, brief: Brief) -> Plan:
+        """Plan from the brief and validate again here, whatever the planner claims: an
+        LLM's output is untrusted. Raises ValueError if the plan and brief disagree."""
+        plan = Plan.model_validate(
+            self.planner.plan(run.idea, brief, run.preset, run_id=run.id).plan.model_dump()
+        )
+        plan.validate_against(brief)
+        return plan
+
+    def _add_shots(self, run_id: str, plan: Plan, run_forecast: Forecast) -> None:
         for shot, shot_forecast in zip(plan.shots, run_forecast.shots, strict=True):
             self.session.add(
                 ShotRow(
-                    run_id=run.id,
+                    run_id=run_id,
                     index=shot.index,
                     description=shot.description,
                     prompt=shot.prompt,
@@ -382,8 +416,58 @@ class RunService:
                     status=ShotStatus.PENDING,
                     policy=shot_forecast.policy,
                     policy_reason=shot_forecast.reason,
+                    covers_json=json.dumps(shot.covers),
                 )
             )
+
+    def edit_brief(self, run_id: str, brief: Brief) -> Run:
+        """Replace the brief before approval: re-plan, re-forecast and reset approved_at.
+
+        Only a PLANNED run can be edited. The plan and forecast are made first (no write),
+        then one conditional UPDATE ... WHERE status = 'PLANNED' swaps them in, so an approve
+        that lands in between wins and the edit is refused with nothing written. Because the
+        forecast changes, an approve sent with the old numbers is refused too.
+        """
+        run = self._get_run(run_id)
+        if run.status != RunStatus.PLANNED:
+            raise InvalidState(
+                f"The brief can only be edited while the run is PLANNED; it is {run.status.value}"
+            )
+        try:
+            plan = self._make_plan(run, brief)
+        except (LlmFailed, ValueError) as error:
+            logger.warning("Re-plan failed for run %s: %s", run.id, error)
+            raise PlannerUnavailable(
+                f"{FAILED_PLANNER_REASON}. Your brief was not changed; try again."
+            ) from error
+        rate, source = reroll_rate_source(
+            self.session, self.settings.reroll_rate, self.settings.reroll_min_runs
+        )
+        try:
+            run_forecast = forecast(plan.shots, self.catalog, run.final_resolution, rate, source)
+        except ValueError as error:
+            raise InvalidSettings(str(error)) from error
+
+        statement = (
+            update(Run)
+            .where(col(Run.id) == run.id)
+            .where(col(Run.status) == RunStatus.PLANNED)
+            .values(brief_json=brief.model_dump_json(), plan_json=plan.model_dump_json(),
+                    plan_validated_at=utc_now(), forecast_json=run_forecast.model_dump_json(),
+                    reroll_rate=rate, reroll_source=source, approved_at=None)
+        )
+        if self._execute(statement) != 1:
+            self.session.rollback()
+            self.session.refresh(run)
+            raise InvalidState(
+                f"The brief can only be edited while the run is PLANNED; it is {run.status.value}"
+            )
+        # Same transaction as the UPDATE above, which holds the write lock: a PLANNED run
+        # has no jobs, so its shot rows can be swapped freely.
+        for old in self._shots(run.id):
+            self.session.delete(old)
+        self.session.flush()
+        self._add_shots(run.id, plan, run_forecast)
         self.session.commit()
         self.session.refresh(run)
         return run

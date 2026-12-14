@@ -40,7 +40,7 @@ def _short_topic(text: str) -> str:
 
 
 class FakePlanner:
-    def route(self, idea: str) -> RouteResult:
+    def route(self, idea: str, *, run_id: str | None = None) -> RouteResult:
         lowered = idea.lower()
         if any(word in lowered for word in _LONG_FORM_WORDS):
             # Strip the long-form words so the suggestion itself routes to a Short.
@@ -49,7 +49,7 @@ class FakePlanner:
             return RouteResult(recipe=None, suggestion=f"A 30-second Short teaser: {topic}")
         return RouteResult(recipe="shorts_ugc")
 
-    def brief(self, idea: str) -> BriefResult:
+    def brief(self, idea: str, *, run_id: str | None = None) -> BriefResult:
         topic = _short_topic(idea.strip())
         brief = Brief(
             subject=topic,
@@ -65,11 +65,17 @@ class FakePlanner:
         )
         return BriefResult(brief=brief, model_used="fake", tokens_in=0, tokens_out=0, cost_usd=0.0)
 
-    def plan(self, idea: str, brief: Brief, preset: str | None) -> PlanResult:
+    def plan(
+        self, idea: str, brief: Brief, preset: str | None, *, run_id: str | None = None
+    ) -> PlanResult:
         """`preset` is accepted for the Planner interface but ignored in Phase 1."""
         text = idea.strip()
         quoted = text[:_IDEA_IN_PROMPT_CHARS]
         topic = _short_topic(text)
+        ids = [item.id for item in brief.must_show]
+        # Whatever the brief says, every must_show is covered: the first on the opening and
+        # closing shots, the rest on the middle one.
+        middle = ids[1:] or ids[:1]
         look = f"{brief.subject}, {brief.setting}, {brief.style}"
         shots = [
             Shot(
@@ -79,7 +85,7 @@ class FakePlanner:
                 model="ltx-2.5",
                 seconds=4,
                 model_reason="Cheap model is enough for a simple hook",
-                covers=["m1"],
+                covers=ids[:1],
             ),
             Shot(
                 index=1,
@@ -88,7 +94,7 @@ class FakePlanner:
                 model="wan-3.0",
                 seconds=4,
                 model_reason="The key shot gets the stronger model",
-                covers=["m2"],
+                covers=middle,
             ),
             Shot(
                 index=2,
@@ -97,11 +103,13 @@ class FakePlanner:
                 model="ltx-2.5",
                 seconds=4,
                 model_reason="Cheap model is enough for a simple closing shot",
-                covers=["m1"],
+                covers=ids[:1],
             ),
         ]
         plan = Plan(title=text[:_TITLE_CHARS], shots=shots)
         return PlanResult(plan=plan, model_used="fake", tokens_in=0, tokens_out=0, cost_usd=0.0)
 
-    def rewrite_shot(self, brief: Brief, shot: Shot, feedback: str) -> RewriteResult:
+    def rewrite_shot(
+        self, brief: Brief, shot: Shot, feedback: str, *, run_id: str | None = None
+    ) -> RewriteResult:
         return RewriteResult(prompt=f"{shot.prompt}. {feedback}"[:1000], reason="fake rewrite")
