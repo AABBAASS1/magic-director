@@ -10,7 +10,7 @@ from typing import Any
 from pydantic import BaseModel
 from sqlmodel import Session
 
-from app.catalog.catalog import Catalog
+from app.catalog.catalog import Catalog, UnknownModel
 from app.config import Settings
 from app.llm.client import LlmClient, LlmMessage, LlmReply
 from app.llm.validated import validated_call
@@ -103,12 +103,27 @@ class OpenRouterPlanner:
         plan, meter = self._call(
             "plan", self._settings.planner_model, self._settings.fallback_model,
             prompts.plan_messages(idea, brief, preset, self._catalog), Plan,
-            extra_check=lambda p: p.validate_against(brief),
+            extra_check=lambda p: self._check_plan(p, brief),
         )
         return PlanResult(
             plan=plan, model_used=meter.model_used, tokens_in=meter.tokens_in,
             tokens_out=meter.tokens_out, cost_usd=meter.cost_usd,
         )
+
+    def _check_plan(self, plan: Plan, brief: Brief) -> None:
+        """Reject a plan the forecast could not price, so the model gets a retry."""
+        plan.validate_against(brief)
+        for shot in plan.shots:
+            try:
+                spec = self._catalog.get(shot.model)
+            except UnknownModel:
+                raise ValueError(
+                    f"shot {shot.index} uses unknown model {shot.model}; pick one from the list"
+                ) from None
+            if not spec.allows_duration(shot.seconds):
+                raise ValueError(
+                    f"shot {shot.index}: {shot.model} does not allow {shot.seconds}s clips"
+                )
 
     def rewrite_shot(self, brief: Brief, shot: Shot, feedback: str) -> RewriteResult:
         result, _ = self._call(
