@@ -1,4 +1,5 @@
 import type { RunOut, RunStatus } from "../api/types";
+import { makingFirstFrame } from "./anchor";
 import { STEPS, type StepSlug, runStepSlug } from "../steps";
 import { formatCredits } from "./format";
 
@@ -67,6 +68,16 @@ export function nowNext(run: RunOut, here: StepSlug): NowNext {
         next: { kind: "go", to: "new", label: "Try another idea" },
       };
     case "DRAFTING": {
+      if (makingFirstFrame(run)) {
+        return {
+          activity: "working",
+          now: "Making the first frame",
+          next:
+            here === "drafts"
+              ? { kind: "none", label: "Then you check it before any clip is made" }
+              : goToStage,
+        };
+      }
       const making = count("PENDING", "DRAFTING");
       const ready = count("DRAFT_READY", "APPROVED");
       return {
@@ -79,7 +90,10 @@ export function nowNext(run: RunOut, here: StepSlug): NowNext {
       return {
         activity: "waiting",
         now: "Your anchor image is ready. Check it before any clip is made",
-        next: goToStage,
+        next:
+          here === "drafts"
+            ? { kind: "focus", target: "anchor-accept", label: "Check the image, then go on" }
+            : goToStage,
       };
     case "DRAFTS_READY": {
       const approved = count("APPROVED");

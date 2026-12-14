@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import type { RunOut, ShotStatus } from "../api/types";
+import type { RunOut, ShotOut, ShotStatus } from "../api/types";
 import { MoneyStory } from "../components/MoneyStory";
 import { PauseNotice } from "../components/PauseNotice";
 import { useRunContext } from "../layout/runContext";
@@ -33,6 +33,16 @@ export function FinalScreen() {
 
   if (run.status === "FINAL_READY" && run.video_url) {
     const seconds = run.shots.reduce((sum, shot) => sum + shot.seconds, 0);
+    const download = (
+      <p className="final__next">
+        <a className="button button--primary" href={run.video_url} download>
+          Download MP4
+        </a>
+        <Link className="text-action" to={`/runs/${run.id}/export`}>
+          See the receipt
+        </Link>
+      </p>
+    );
     return (
       <div className="screen final">
         <h1 className="screen__title">Your final video</h1>
@@ -51,17 +61,10 @@ export function FinalScreen() {
               {run.shots.length} shots, <span className="num">{seconds}</span> s,{" "}
               {run.final_resolution}
             </p>
-            <p className="final__next">
-              <a className="button button--primary" href={run.video_url} download>
-                Download MP4
-              </a>
-              <Link className="text-action" to={`/runs/${run.id}/export`}>
-                See the receipt
-              </Link>
-            </p>
-            {run.tally && <MoneyStory tally={run.tally} shots={run.shots} />}
+            {run.tally ? <MoneyStory tally={run.tally} shots={run.shots} action={download} /> : download}
           </div>
         </div>
+        <Receipt shots={run.shots} />
       </div>
     );
   }
@@ -160,5 +163,52 @@ export function FinalScreen() {
       <h1 className="screen__title">Your final video</h1>
       <p className="screen__lead">Full quality starts once every clip is approved.</p>
     </div>
+  );
+}
+
+/**
+ * What changed along the way: every applied prompt rewrite, by shot, with what was asked
+ * and why it was made. Cancelled rewrites changed nothing, so they are not here. The
+ * before and after prompts are one tap deeper.
+ */
+function Receipt({ shots }: { shots: ShotOut[] }) {
+  const changed = shots
+    .map((shot) => ({
+      shot,
+      changes: shot.history.filter((change) => change.status === "applied").reverse(),
+    }))
+    .filter((entry) => entry.changes.length > 0);
+  if (changed.length === 0) return null;
+
+  return (
+    <section className="receipt" aria-labelledby="receipt-title">
+      <h2 id="receipt-title" className="receipt__title">
+        What changed along the way
+      </h2>
+      <ul className="receipt__shots">
+        {changed.map(({ shot, changes }) => (
+          <li key={shot.id} className="receipt__shot">
+            <h3 className="receipt__shot-title">Shot {shot.index + 1}</h3>
+            <ul className="receipt__changes">
+              {changes.map((change) => (
+                <li key={change.id} className="receipt__change">
+                  <p className="receipt__asked">{change.feedback}</p>
+                  <p className="receipt__why">{change.reason}</p>
+                  <details className="receipt__prompts">
+                    <summary>See the prompt before and after</summary>
+                    <p>
+                      <span className="receipt__tag">Before</span> {change.old_prompt}
+                    </p>
+                    <p>
+                      <span className="receipt__tag">After</span> {change.new_prompt}
+                    </p>
+                  </details>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

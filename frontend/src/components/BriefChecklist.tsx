@@ -95,6 +95,8 @@ function ChipList({
   editable,
   addLabel,
   placeholder,
+  pending,
+  onPending,
   onChange,
 }: {
   title: string;
@@ -107,16 +109,19 @@ function ChipList({
   editable: boolean;
   addLabel: string;
   placeholder: string;
-  onChange: (items: string[], pending: string) => void;
+  /** Text typed in the Add field and not yet added; Save includes it. */
+  pending: string;
+  onPending: (text: string) => void;
+  onChange: (items: string[]) => void;
 }) {
-  const [text, setText] = useState("");
+  const text = pending;
   const full = items.length >= max;
 
   function add() {
     const next = text.trim();
     if (!next || full) return;
-    onChange([...items, next], "");
-    setText("");
+    onChange([...items, next]);
+    onPending("");
   }
 
   return (
@@ -132,14 +137,14 @@ function ChipList({
                 label={`${itemName} ${index + 1}`}
                 maxLength={ITEM_MAX}
                 editable={editable}
-                onCommit={(next) => onChange(items.map((old, at) => (at === index ? next : old)), text)}
+                onCommit={(next) => onChange(items.map((old, at) => (at === index ? next : old)))}
               />
               {editable && (
                 <button
                   type="button"
                   className="brief__remove"
                   aria-label={`Remove ${item}`}
-                  onClick={() => onChange(items.filter((_, at) => at !== index), text)}
+                  onClick={() => onChange(items.filter((_, at) => at !== index))}
                 >
                   <svg viewBox="0 0 12 12" aria-hidden="true">
                     <path d="M3 3l6 6M9 3l-6 6" />
@@ -161,7 +166,7 @@ function ChipList({
               placeholder={placeholder}
               value={text}
               maxLength={ITEM_MAX}
-              onChange={(event) => setText(event.target.value)}
+              onChange={(event) => onPending(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter") {
                   event.preventDefault();
@@ -189,15 +194,21 @@ export function BriefChecklist({ brief, editable, onSave }: BriefChecklistProps)
   const [subject, setSubject] = useState(brief.subject);
   const [mustShow, setMustShow] = useState(brief.must_show.map((item) => item.text));
   const [avoid, setAvoid] = useState(brief.avoid.map((item) => item.text));
+  const [pendingMust, setPendingMust] = useState("");
+  const [pendingAvoid, setPendingAvoid] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sending = useRef(false);
 
+  // Text typed in an Add field counts as added: Save must not drop what the person can see.
+  const withPending = (items: string[], pending: string, max: number) =>
+    pending.trim() !== "" && items.length < max ? [...items, pending.trim()] : items;
+  const allMust = withPending(mustShow, pendingMust, MUST_SHOW_MAX);
+  const allAvoid = withPending(avoid, pendingAvoid, AVOID_MAX);
+
   const unchanged =
-    subject === brief.subject &&
-    same(mustShow, brief.must_show) &&
-    same(avoid, brief.avoid);
-  const noMustShow = mustShow.length === 0;
+    subject === brief.subject && same(allMust, brief.must_show) && same(allAvoid, brief.avoid);
+  const noMustShow = allMust.length === 0;
   const canSave = editable && !unchanged && !noMustShow && subject.trim() !== "" && !saving;
 
   async function save(event: FormEvent) {
@@ -209,11 +220,15 @@ export function BriefChecklist({ brief, editable, onSave }: BriefChecklistProps)
     const next: Brief = {
       ...brief,
       subject: subject.trim(),
-      must_show: mustShow.map((text, index) => ({ id: `m${index + 1}` as MustShow["id"], text })),
-      avoid: avoid.map((text, index) => ({ id: `a${index + 1}` as AvoidItem["id"], text })),
+      must_show: allMust.map((text, index) => ({ id: `m${index + 1}` as MustShow["id"], text })),
+      avoid: allAvoid.map((text, index) => ({ id: `a${index + 1}` as AvoidItem["id"], text })),
     };
     try {
       await onSave(next);
+      setMustShow(allMust);
+      setAvoid(allAvoid);
+      setPendingMust("");
+      setPendingAvoid("");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The brief was not saved.");
     } finally {
@@ -246,7 +261,9 @@ export function BriefChecklist({ brief, editable, onSave }: BriefChecklistProps)
         editable={editable}
         addLabel="Add something it must show"
         placeholder="Add another"
-        onChange={(items) => setMustShow(items)}
+        pending={pendingMust}
+        onPending={setPendingMust}
+        onChange={setMustShow}
       />
       {editable && noMustShow && (
         <p className="field__error" id="brief-needs-one">
@@ -262,7 +279,9 @@ export function BriefChecklist({ brief, editable, onSave }: BriefChecklistProps)
         editable={editable}
         addLabel="Add something to avoid"
         placeholder="Add another"
-        onChange={(items) => setAvoid(items)}
+        pending={pendingAvoid}
+        onPending={setPendingAvoid}
+        onChange={setAvoid}
       />
 
       {editable && (

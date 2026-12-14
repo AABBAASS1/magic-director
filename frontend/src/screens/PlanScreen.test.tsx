@@ -251,6 +251,25 @@ describe("PlanScreen", () => {
     expect(screen.getByText("Starts now: 1 draft, 2 full-quality renders.")).toBeInTheDocument();
   });
 
+  it("says approve makes only the first frame, then waits for your OK", () => {
+    renderPlan(plannedRun({ forecast: makeForecast({ anchor: 5 }) }));
+    expect(
+      screen.getByText("Makes the first frame now (5 credits), then waits for your OK before any clip."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Starts now/)).not.toBeInTheDocument();
+  });
+
+  it("with your own photo, approve starts the clips straight away", () => {
+    renderPlan(
+      plannedRun({
+        forecast: makeForecast({ anchor: 0 }),
+        anchor_source: "uploaded",
+        anchor_url: "/api/media/run-1/anchor.png",
+      }),
+    );
+    expect(screen.getByText("Starts now: 1 draft, 2 full-quality renders.")).toBeInTheDocument();
+  });
+
   it("puts the decision (total, budget, Approve) before the shot table", () => {
     renderPlan(plannedRun({ budget: 2500 }));
     const approve = screen.getByRole("button", { name: APPROVE });

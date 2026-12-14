@@ -1,0 +1,72 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { makeProposal, makeShots } from "../test/fixtures";
+import { FeedbackBox } from "./FeedbackBox";
+
+const shot = () => makeShots()[1];
+
+describe("FeedbackBox", () => {
+  it("feedback shows old and new prompt and the price before spending", () => {
+    const onConfirm = vi.fn();
+    render(
+      <FeedbackBox
+        shot={{ ...shot(), proposal: makeProposal() }}
+        enabled
+        onPropose={vi.fn()}
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("The main subject in action, detailed and realistic")).toBeInTheDocument();
+    expect(
+      screen.getByText("The lighthouse fills the frame at night, the main subject in action"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("The lighthouse was missing, so the prompt now names it first.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Re-roll for 192 credits" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it("sends the typed feedback, trimmed, and nothing when it is empty", async () => {
+    const user = userEvent.setup();
+    const onPropose = vi.fn(async () => {});
+    render(<FeedbackBox shot={shot()} enabled onPropose={onPropose} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+
+    await user.click(screen.getByRole("button", { name: "Ask for a change" }));
+    const send = screen.getByRole("button", { name: "Suggest a change" });
+    expect(send).toBeDisabled();
+    await user.type(screen.getByRole("textbox", { name: /What should change/ }), "  Make the bottle bigger ");
+    expect(screen.getByText(/Free\. Nothing re-renders/)).toBeInTheDocument();
+    await user.click(send);
+    expect(onPropose).toHaveBeenCalledWith("Make the bottle bigger");
+  });
+
+  it("limits feedback to 500 characters", async () => {
+    render(<FeedbackBox shot={shot()} enabled onPropose={vi.fn()} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Ask for a change" }));
+    expect(screen.getByRole("textbox", { name: /What should change/ })).toHaveAttribute("maxlength", "500");
+  });
+
+  it("keeps the old prompt on Cancel", async () => {
+    const user = userEvent.setup();
+    const onCancel = vi.fn(async () => {});
+    const proposal = makeProposal();
+    render(
+      <FeedbackBox shot={{ ...shot(), proposal }} enabled onPropose={vi.fn()} onConfirm={vi.fn()} onCancel={onCancel} />,
+    );
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onCancel).toHaveBeenCalledWith(proposal);
+  });
+
+  it("lists applied and cancelled changes compactly", () => {
+    const history = [
+      makeProposal({ id: "c1", status: "applied", feedback: "Make the bottle bigger" }),
+      makeProposal({ id: "c2", status: "cancelled", feedback: "Add rain" }),
+    ];
+    render(<FeedbackBox shot={{ ...shot(), history }} enabled onPropose={vi.fn()} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    expect(screen.getByText("Changed: Make the bottle bigger")).toBeInTheDocument();
+    expect(screen.getByText("Kept the old prompt: Add rain")).toBeInTheDocument();
+  });
+});

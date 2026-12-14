@@ -108,4 +108,25 @@ describe("BriefChecklist", () => {
     expect(screen.queryByRole("button", { name: "Save brief" })).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
+
+  it("saves text typed in an Add field but not yet added", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn(async (_brief: Brief) => {});
+    render(<BriefChecklist brief={makeBrief()} editable onSave={onSave} />);
+
+    expect(screen.getByRole("button", { name: "Save brief" })).toBeDisabled();
+    await user.type(screen.getByRole("textbox", { name: "Add something it must show" }), "A red door");
+    await user.type(screen.getByRole("textbox", { name: "Add something to avoid" }), "Crowds");
+    // Typing alone is a change: Save wakes up, no Add press needed.
+    await user.click(screen.getByRole("button", { name: "Save brief" }));
+
+    const saved = onSave.mock.calls[0][0];
+    expect(saved.must_show.map((item) => item.text)).toEqual([
+      "The glowing seed",
+      "The lighthouse at night",
+      "A red door",
+    ]);
+    expect(saved.avoid.map((item) => item.text)).toEqual(["Any text on screen", "Crowds"]);
+    expect(saved.must_show[2].id).toBe("m3");
+  });
 });

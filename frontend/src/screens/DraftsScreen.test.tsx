@@ -1,9 +1,20 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, approveShot, finalizeRun, raiseBudget, rejectShot } from "../api/client";
+import {
+  ApiError,
+  acceptAnchor,
+  approveShot,
+  cancelFeedback,
+  confirmFeedback,
+  finalizeRun,
+  proposeFeedback,
+  raiseBudget,
+  regenerateAnchor,
+  rejectShot,
+} from "../api/client";
 import type { RunOut, ShotOut, ShotStatus } from "../api/types";
-import { makeForecast, makeRun, makeShots, makeTally } from "../test/fixtures";
+import { makeBrief, makeCheck, makeForecast, makeProposal, makeRun, makeShots, makeTally } from "../test/fixtures";
 import { renderStep } from "../test/renderStep";
 import { DraftsScreen } from "./DraftsScreen";
 
@@ -13,12 +24,22 @@ vi.mock("../api/client", async (importOriginal) => ({
   rejectShot: vi.fn(),
   raiseBudget: vi.fn(),
   finalizeRun: vi.fn(),
+  acceptAnchor: vi.fn(),
+  regenerateAnchor: vi.fn(),
+  proposeFeedback: vi.fn(),
+  confirmFeedback: vi.fn(),
+  cancelFeedback: vi.fn(),
 }));
 
 const approveShotMock = vi.mocked(approveShot);
 const rejectShotMock = vi.mocked(rejectShot);
 const raiseBudgetMock = vi.mocked(raiseBudget);
 const finalizeRunMock = vi.mocked(finalizeRun);
+const acceptAnchorMock = vi.mocked(acceptAnchor);
+const regenerateAnchorMock = vi.mocked(regenerateAnchor);
+const proposeFeedbackMock = vi.mocked(proposeFeedback);
+const confirmFeedbackMock = vi.mocked(confirmFeedback);
+const cancelFeedbackMock = vi.mocked(cancelFeedback);
 
 /** The demo shots with the given statuses; a shot with a render gets its URL and an attempt. */
 function shotsWith(statuses: ShotStatus[]): ShotOut[] {
@@ -495,5 +516,142 @@ describe("DraftsScreen", () => {
       expect(screen.getByText("Nothing is made until the plan is approved.")).toBeInTheDocument(),
     );
     expect(screen.queryByRole("button", { name: RENDER_FULL })).not.toBeInTheDocument();
+  });
+});
+
+// ---- Phase 2: the anchor step, on-brief chips and per-shot feedback ----
+
+function anchorRun(overrides: Partial<RunOut> = {}): RunOut {
+  return makeRun({
+    status: "ANCHOR_READY",
+    brief: makeBrief(),
+    forecast: makeForecast({ anchor: 5 }),
+    shots: makeShots(),
+    anchor_url: "/api/media/run-1/anchor.png",
+    anchor_can_regenerate: true,
+    ...overrides,
+  });
+}
+
+/** Shot 2 (index 1) flagged: the lighthouse is missing. The brief and its covers are set. */
+function flaggedRun(shotOverrides: Partial<ShotOut> = {}): RunOut {
+  const run = draftsRun(["DRAFT_READY", "DRAFT_READY", "DRAFT_READY"], {
+    brief: makeBrief(),
+    anchor_url: "/api/media/run-1/anchor.png",
+  });
+  run.shots[1] = {
+    ...run.shots[1],
+    covers: ["m1", "m2"],
+    check: makeCheck(),
+    ...shotOverrides,
+  };
+  return run;
+}
+
+describe("DraftsScreen: anchor step", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("making the first frame: says so, with no actions", () => {
+    renderStep(
+      "drafts",
+      <DraftsScreen />,
+      makeRun({ status: "DRAFTING", forecast: makeForecast({ anchor: 5 }), shots: makeShots() }),
+    );
+    expect(screen.getByText("Making the first frame…")).toBeInTheDocument();
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+  });
+
+  it("Use this image accepts the anchor and re-reads the run", async () => {
+    const run = anchorRun();
+    acceptAnchorMock.mockResolvedValueOnce({ ...run, status: "DRAFTING" });
+    const user = userEvent.setup();
+    const context = renderStep("drafts", <DraftsScreen />, run);
+
+    await user.click(screen.getByRole("button", { name: "Use this image, 768 credits" }));
+    expect(acceptAnchorMock).toHaveBeenCalledWith("run-1");
+    expect(context.refresh).toHaveBeenCalled();
+  });
+
+  it("Make a new one regenerates the anchor, and is gone once it was used", async () => {
+    const run = anchorRun();
+    regenerateAnchorMock.mockResolvedValueOnce({ ...run, status: "DRAFTING", anchor_url: null });
+    const user = userEvent.setup();
+    const context = renderStep("drafts", <DraftsScreen />, run);
+
+    await user.click(screen.getByRole("button", { name: "Make a new one (5 credits)" }));
+    expect(regenerateAnchorMock).toHaveBeenCalledWith("run-1");
+    expect(context.refresh).toHaveBeenCalled();
+
+    context.showRun(anchorRun({ anchor_can_regenerate: false }));
+    expect(screen.queryByRole("button", { name: /Make a new one/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("DraftsScreen: on-brief chips and feedback", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("a flagged shot says what is missing, on its own card", () => {
+    renderStep("drafts", <DraftsScreen />, flaggedRun());
+    const card = screen.getAllByRole("article")[1];
+    expect(within(card).getByText("The lighthouse at night missing")).toBeInTheDocument();
+    // Unflagged, unchecked shots stay quiet.
+    expect(within(screen.getAllByRole("article")[0]).getByText("Not checked")).toBeInTheDocument();
+  });
+
+  it("feedback shows old and new prompt and the price before spending", () => {
+    renderStep("drafts", <DraftsScreen />, flaggedRun({ proposal: makeProposal({ source: "check" }) }));
+    const card = screen.getAllByRole("article")[1];
+    expect(within(card).getByText(/The lighthouse fills the frame at night/)).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Re-roll for 192 credits" })).toBeInTheDocument();
+    expect(confirmFeedbackMock).not.toHaveBeenCalled();
+  });
+
+  it("proposing feedback sends the text and re-reads the run", async () => {
+    proposeFeedbackMock.mockResolvedValueOnce(makeProposal());
+    const user = userEvent.setup();
+    const context = renderStep("drafts", <DraftsScreen />, flaggedRun());
+    const card = screen.getAllByRole("article")[1];
+
+    await user.click(within(card).getByRole("button", { name: "Ask for a change" }));
+    await user.type(within(card).getByRole("textbox", { name: /What should change/ }), "Make the lighthouse bigger");
+    await user.click(within(card).getByRole("button", { name: "Suggest a change" }));
+    expect(proposeFeedbackMock).toHaveBeenCalledWith("run-1", "shot-1", "Make the lighthouse bigger");
+    expect(context.refresh).toHaveBeenCalled();
+  });
+
+  it("confirm sends the quoted price", async () => {
+    confirmFeedbackMock.mockResolvedValueOnce(flaggedRun());
+    const user = userEvent.setup();
+    const context = renderStep("drafts", <DraftsScreen />, flaggedRun({ proposal: makeProposal({ quote: 192 }) }));
+
+    await user.click(screen.getByRole("button", { name: "Re-roll for 192 credits" }));
+    expect(confirmFeedbackMock).toHaveBeenCalledWith("run-1", "shot-1", "change-1", 192);
+    expect(context.refresh).toHaveBeenCalled();
+  });
+
+  it("a 409 on confirm reloads the proposal and shows the new price", async () => {
+    confirmFeedbackMock.mockRejectedValueOnce(new ApiError(409, "The price changed."));
+    const user = userEvent.setup();
+    const context = renderStep("drafts", <DraftsScreen />, flaggedRun({ proposal: makeProposal({ quote: 192 }) }));
+
+    await user.click(screen.getByRole("button", { name: "Re-roll for 192 credits" }));
+    expect(context.refresh).toHaveBeenCalled();
+    // RunLayout's refresh brings the proposal with its new quote.
+    context.showRun(flaggedRun({ proposal: makeProposal({ quote: 240 }) }));
+    expect(await screen.findByText(/The price changed to 240/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Re-roll for 240 credits" })).toBeInTheDocument();
+  });
+
+  it("cancel keeps the old prompt and calls the cancel route", async () => {
+    cancelFeedbackMock.mockResolvedValueOnce(undefined);
+    const user = userEvent.setup();
+    const context = renderStep("drafts", <DraftsScreen />, flaggedRun({ proposal: makeProposal() }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(cancelFeedbackMock).toHaveBeenCalledWith("run-1", "shot-1", "change-1");
+    expect(context.refresh).toHaveBeenCalled();
   });
 });

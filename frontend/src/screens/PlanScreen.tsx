@@ -16,24 +16,23 @@ import { AnchorChoice } from "../components/AnchorChoice";
 import { BriefChecklist } from "../components/BriefChecklist";
 import { ShotCostBars } from "../components/Charts";
 import { ShowTheMath } from "../components/ShowTheMath";
+import { firstRenderWords } from "../lib/anchor";
 import { formatCredits, formatRate } from "../lib/format";
 import "./PlanScreen.css";
 
 const RESOLUTIONS: FinalResolution[] = ["480p", "720p", "1080p"];
 
 /**
- * What pressing Approve starts, counted from the backend's per-shot draft policy:
- * drafted shots render a cheap draft to review, the others render at full quality.
+ * What pressing Approve starts. With a generated anchor it makes only the first frame
+ * and then waits for the user's OK; with the user's own photo the clips start at once,
+ * counted from the backend's per-shot draft policy.
  */
-function startsNow(forecast: Forecast): string {
-  const drafted = forecast.shots.filter((shot) => shot.policy === "draft").length;
-  const direct = forecast.shots.length - drafted;
-  const parts = [];
-  if (drafted > 0) parts.push(drafted === 1 ? "1 draft" : `${drafted} drafts`);
-  if (direct > 0) {
-    parts.push(direct === 1 ? "1 full-quality render" : `${direct} full-quality renders`);
+function startsNow(forecast: Forecast, ownPhoto: boolean): string {
+  const anchor = forecast.anchor ?? 0;
+  if (anchor > 0 && !ownPhoto) {
+    return `Makes the first frame now (${formatCredits(anchor)} credits), then waits for your OK before any clip.`;
   }
-  return `Starts now: ${parts.join(", ")}.`;
+  return `Starts now: ${firstRenderWords(forecast)}.`;
 }
 
 /** How long "Total changed from 1,872 to 576" stays on screen after a setting is re-priced. */
@@ -300,7 +299,7 @@ function DecisionBar({
                   : `Approve ${formatCredits(forecast.total)} credits`}
             </button>
             <p className="field__hint" id="approve-starts">
-              {startsNow(forecast)}
+              {startsNow(forecast, run.anchor_source === "uploaded" && run.anchor_url !== null)}
             </p>
           </div>
           {approveError && (

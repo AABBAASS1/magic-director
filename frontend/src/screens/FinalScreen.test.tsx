@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { raiseBudget } from "../api/client";
 import type { RunOut, ShotOut, ShotStatus } from "../api/types";
 import { RunLayout } from "../layout/Layouts";
-import { makeForecast, makeRun, makeShots, makeTally } from "../test/fixtures";
+import { makeForecast, makeProposal, makeRun, makeShots, makeTally } from "../test/fixtures";
 import { renderStep } from "../test/renderStep";
 import { FinalScreen } from "./FinalScreen";
 
@@ -274,11 +274,34 @@ describe("FinalScreen", () => {
     expect(screen.getByText(/Full quality has not started/)).toBeInTheDocument();
   });
 
-  it("draws without drafts against spent, the saving named in its text alternative", () => {
+  it("leads with one number: what was spent, and what that saved", () => {
     renderStep("final", <FinalScreen />, finishedRun());
-    const main = screen.getByRole("region", { name: "What this run cost" });
-    expect(
-      within(main).getByRole("img", { name: "Without drafts 2,016 credits, spent 1,680, 336 saved" }),
-    ).toBeInTheDocument();
+    const money = screen.getByRole("region", { name: "What this run cost" });
+    expect(within(money).getByText(/credits spent/)).toHaveTextContent("1,680 credits spent");
+    expect(within(money).getByText(/336 saved/)).toBeInTheDocument();
+  });
+
+  it("the receipt lists each prompt change with what changed and why", () => {
+    const run = finishedRun();
+    run.shots[1] = {
+      ...run.shots[1],
+      history: [
+        makeProposal({ id: "c1", status: "applied", feedback: "Make the bottle bigger", reason: "The bottle was small." }),
+        makeProposal({ id: "c2", status: "cancelled", feedback: "Add rain" }),
+      ],
+    };
+    renderStep("final", <FinalScreen />, run);
+    const receipt = screen.getByRole("region", { name: "What changed along the way" });
+    expect(within(receipt).getByText("Shot 2")).toBeInTheDocument();
+    expect(within(receipt).getByText("Make the bottle bigger")).toBeInTheDocument();
+    expect(within(receipt).getByText("The bottle was small.")).toBeInTheDocument();
+    expect(within(receipt).getByText(/The main subject in action, detailed and realistic/)).toBeInTheDocument();
+    // A cancelled change changed nothing, so it is not on the receipt.
+    expect(within(receipt).queryByText("Add rain")).not.toBeInTheDocument();
+  });
+
+  it("with no prompt changes there is no receipt section", () => {
+    renderStep("final", <FinalScreen />, finishedRun());
+    expect(screen.queryByRole("region", { name: "What changed along the way" })).not.toBeInTheDocument();
   });
 });

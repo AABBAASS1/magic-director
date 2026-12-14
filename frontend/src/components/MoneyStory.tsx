@@ -1,7 +1,7 @@
+import type { ReactNode } from "react";
 import type { ShotOut, Tally } from "../api/types";
 import { formatCredits } from "../lib/format";
 import { moneySentence } from "../lib/moneyStory";
-import { SavingsBars } from "./Charts";
 import { ShowTheMath } from "./ShowTheMath";
 
 /**
@@ -38,27 +38,48 @@ export function ForecastCheck({ tally, className }: { tally: Tally; className?: 
   );
 }
 
+/** What the saving means in one plain line; a negative one is said as what it is. */
+function savedLine(tally: Tally): string {
+  if (tally.saved > 0) return `${formatCredits(tally.saved)} saved against making it without drafts`;
+  if (tally.saved === 0) return "The same as making it without drafts";
+  return `${formatCredits(-tally.saved)} more than making it without drafts`;
+}
+
 /**
- * The subtraction and the forecast check up front, as a labelled region of a screen; the
- * plain sentence and the backend's baseline formula sit one level deeper.
+ * The run's money, calmly: one number (credits really spent) and one line saying what that
+ * saved, then the action the screen wants taken, then the checkable subtraction and the
+ * forecast check, with the plain sentence and the backend's formula one level deeper.
  */
-export function MoneyStory({ tally, shots }: { tally: Tally; shots: ShotOut[] }) {
+export function MoneyStory({
+  tally,
+  shots,
+  action,
+}: {
+  tally: Tally;
+  shots: ShotOut[];
+  /** The screen's one primary, placed right under the number. */
+  action?: ReactNode;
+}) {
   const sentence = moneySentence(tally, shots);
   if (sentence === null) return null;
   return (
     <section className="money" aria-labelledby="money-title">
-      <h2 id="money-title" className="money__title">
+      <h2 id="money-title" className="visually-hidden">
         What this run cost
       </h2>
-      {tally.baseline_actual !== null && (
-        <SavingsBars baseline={tally.baseline_actual} spent={tally.spent} saved={tally.saved} />
-      )}
-      <BaselineCheck tally={tally} className="money__check" />
-      <ForecastCheck tally={tally} className="money__check money__check--quiet" />
-      <ShowTheMath>
-        <p>{sentence}</p>
-        {tally.baseline_actual_formula && <p>{tally.baseline_actual_formula}</p>}
-      </ShowTheMath>
+      <p className="money__headline">
+        <span className="num money__big">{formatCredits(tally.spent)}</span> credits spent
+      </p>
+      <p className={`money__saved${tally.saved > 0 ? "" : " money__saved--flat"}`}>{savedLine(tally)}</p>
+      {action}
+      <div className="money__checks">
+        <BaselineCheck tally={tally} className="money__check" />
+        <ForecastCheck tally={tally} className="money__check money__check--quiet" />
+        <ShowTheMath>
+          <p>{sentence}</p>
+          {tally.baseline_actual_formula && <p>{tally.baseline_actual_formula}</p>}
+        </ShowTheMath>
+      </div>
     </section>
   );
 }

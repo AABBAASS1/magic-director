@@ -45,6 +45,8 @@ export interface ShotForecast {
 }
 
 export interface Forecast {
+  /** The anchor image's credits (5 when generated, 0 for the user's own photo). Absent on old runs. */
+  anchor?: number;
   drafts: number;
   rerolls: number;
   finals: number;

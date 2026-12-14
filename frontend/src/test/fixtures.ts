@@ -1,6 +1,6 @@
 // Shapes copied from a real demo-mode run (POST /api/runs with the cold-brew idea),
 // so the tests exercise the same JSON the backend sends.
-import type { Brief, Forecast, RunOut, ShotOut, Tally } from "../api/types";
+import type { Brief, BriefVerdictOut, Forecast, PromptChangeOut, RunOut, ShotOut, Tally } from "../api/types";
 
 export const DRAFTS_CAUGHT_ESTIMATE_FORMULA =
   "drafts caught (estimate) = re-rolls if no shot drafted − re-rolls as planned − drafts = ceil(0.50 × 1,296) − ceil(0.50 × 768) − 192 = 648 − 384 − 192 = 72";
@@ -171,6 +171,38 @@ export function makeBrief(overrides: Partial<Brief> = {}): Brief {
       { id: "m2", text: "The lighthouse at night" },
     ],
     avoid: [{ id: "a1", text: "Any text on screen" }],
+    ...overrides,
+  };
+}
+
+/** A flagged check: m1 seen, m2 missing, as the demo's fake checker makes it. */
+export function makeCheck(overrides: Partial<BriefVerdictOut> = {}): BriefVerdictOut {
+  return {
+    flagged: true,
+    label: "The lighthouse at night missing",
+    score: 0.5,
+    items: [
+      { id: "m1", state: "seen", note: "The seed glows in her palm" },
+      { id: "m2", state: "missing", note: "No lighthouse in frame" },
+    ],
+    avoid_seen: [],
+    ...overrides,
+  };
+}
+
+/** A rewrite waiting for the user's confirm. */
+export function makeProposal(overrides: Partial<PromptChangeOut> = {}): PromptChangeOut {
+  return {
+    id: "change-1",
+    shot_id: "shot-1",
+    created_at: "2026-12-14T10:00:00Z",
+    feedback: "Make the lighthouse bigger",
+    old_prompt: "The main subject in action, detailed and realistic",
+    new_prompt: "The lighthouse fills the frame at night, the main subject in action",
+    reason: "The lighthouse was missing, so the prompt now names it first.",
+    quote: 192,
+    status: "proposed",
+    source: "user",
     ...overrides,
   };
 }

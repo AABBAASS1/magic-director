@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunOut, RunStatus, ShotStatus } from "../api/types";
-import { makeRun, makeShots, makeTally } from "../test/fixtures";
+import { makeForecast, makeRun, makeShots, makeTally } from "../test/fixtures";
 import { type StepSlug, STEPS } from "../steps";
 import { nowNext, stageOf, stepStates } from "./stage";
 
@@ -62,6 +62,31 @@ describe("nowNext: what is happening now and what you do next", () => {
       activity: "working",
       now: "Making 2 clips (1 of 3 ready)",
       next: { kind: "none", label: "Then you review each clip" },
+    });
+    expect(nowNext(run, "plan").next).toEqual({ kind: "go", to: "drafts", label: "Go to Drafts" });
+  });
+
+  it("DRAFTING with no anchor image yet: the first frame is being made", () => {
+    const run = withShots(["PENDING", "PENDING", "PENDING"], {
+      status: "DRAFTING",
+      forecast: makeForecast({ anchor: 5 }),
+    });
+    expect(nowNext(run, "drafts")).toEqual({
+      activity: "working",
+      now: "Making the first frame",
+      next: { kind: "none", label: "Then you check it before any clip is made" },
+    });
+  });
+
+  it("ANCHOR_READY: the next step is a pointer at Use this image", () => {
+    const run = withShots(["PENDING", "PENDING", "PENDING"], {
+      status: "ANCHOR_READY",
+      anchor_url: "/a.png",
+    });
+    expect(nowNext(run, "drafts").next).toEqual({
+      kind: "focus",
+      target: "anchor-accept",
+      label: "Check the image, then go on",
     });
     expect(nowNext(run, "plan").next).toEqual({ kind: "go", to: "drafts", label: "Go to Drafts" });
   });

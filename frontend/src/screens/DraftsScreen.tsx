@@ -1,9 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { approveShot, finalizeRun, rejectShot } from "../api/client";
-import type { Forecast, RunOut, RunStatus, ShotForecast, ShotOut, ShotStatus } from "../api/types";
+import {
+  ApiError,
+  acceptAnchor,
+  approveShot,
+  cancelFeedback,
+  confirmFeedback,
+  finalizeRun,
+  proposeFeedback,
+  regenerateAnchor,
+  rejectShot,
+} from "../api/client";
+import type { Brief, Forecast, PromptChangeOut, RunOut, RunStatus, ShotForecast, ShotOut, ShotStatus } from "../api/types";
+import { AnchorCard } from "../components/AnchorCard";
+import { FeedbackBox } from "../components/FeedbackBox";
+import { OnBriefChips } from "../components/OnBriefChips";
 import { PauseNotice } from "../components/PauseNotice";
 import { useRunContext } from "../layout/runContext";
+import { makingFirstFrame } from "../lib/anchor";
 import { errorText, sentence } from "../lib/errors";
 import { formatCredits } from "../lib/format";
 import "./DraftsScreen.css";
@@ -98,8 +112,33 @@ function DraftsReview({ run, forecast }: { run: RunOut; forecast: Forecast }) {
     if (next.status === "FINALIZING") navigate(`/runs/${run.id}/final`);
   }
 
+  // The checkpoint before any clip is bought: the first frame, then the user's OK.
+  if (run.status === "ANCHOR_READY" || makingFirstFrame(run)) {
+    return (
+      <div className="screen drafts drafts--anchor">
+        <header className="drafts__header">
+          <h1 className="screen__title">
+            {run.status === "ANCHOR_READY" ? "Check the first frame" : "Making your first frame"}
+          </h1>
+          <p className="screen__lead drafts__idea">{run.idea}</p>
+        </header>
+        <AnchorCard
+          run={run}
+          onAccept={async () => {
+            await acceptAnchor(run.id);
+            await refresh();
+          }}
+          onRegenerate={async () => {
+            await regenerateAnchor(run.id);
+            await refresh();
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
-    <div className="screen screen--wide drafts">
+    <div className="screen drafts">
       <header className="drafts__header">
         <h1 className="screen__title">
           {run.status === "DRAFTING"
@@ -109,6 +148,12 @@ function DraftsReview({ run, forecast }: { run: RunOut; forecast: Forecast }) {
               : "Review your drafts"}
         </h1>
         <p className="screen__lead drafts__idea">{run.idea}</p>
+        {run.anchor_url && (
+          <p className="drafts__anchor">
+            <img className="drafts__anchor-image" src={run.anchor_url} alt="" />
+            <span>Every clip starts from this first frame</span>
+          </p>
+        )}
       </header>
 
       {run.status === "PAUSED_BUDGET" && <PauseNotice run={run} onResumed={resumed} />}
@@ -133,6 +178,7 @@ function DraftsReview({ run, forecast }: { run: RunOut; forecast: Forecast }) {
             <ShotCard
               runId={run.id}
               runStatus={run.status}
+              brief={run.brief}
               shot={shot}
               price={prices.get(shot.index)}
               showActions={reviewing}
@@ -295,6 +341,7 @@ function fullQualityLabel(runStatus: RunStatus, shotStatus: ShotStatus): string 
 function ShotCard({
   runId,
   runStatus,
+  brief,
   shot,
   price,
   showActions,
@@ -304,6 +351,7 @@ function ShotCard({
 }: {
   runId: string;
   runStatus: RunStatus;
+  brief: Brief | null;
   shot: ShotOut;
   price: ShotForecast | undefined;
   /** False once review is over (or paused): then the card is read-only. */
@@ -357,25 +405,34 @@ function ShotCard({
       ? `Regenerate shot ${number}`
       : `Regenerate shot ${number}, ${formatCredits(regenerateCost)} credits`;
 
+  const feedbackEnabled =
+    actionsEnabled && !busy && (shot.status === "DRAFT_READY" || shot.status === "APPROVED");
+  const flagged = shot.check?.flagged === true;
+
+  /** One LLM call, no credits; the run is re-read so the proposal appears on the card. */
+  async function propose(feedback: string) {
+    await proposeFeedback(runId, shot.id, feedback);
+    await onChanged();
+  }
+
+  /** Spends the quote that was shown. A 409 means the price moved: re-read, then let the box say so. */
+  async function confirm(change: PromptChangeOut) {
+    try {
+      await confirmFeedback(runId, shot.id, change.id, change.quote);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 409) await onChanged();
+      throw caught;
+    }
+    await onChanged();
+  }
+
+  async function cancel(change: PromptChangeOut) {
+    await cancelFeedback(runId, shot.id, change.id);
+    await onChanged();
+  }
+
   return (
-    <article className="card take" aria-labelledby={titleId}>
-      <header className="take__head">
-        <h2 id={titleId} className="take__title">
-          Shot {number}
-        </h2>
-        {/* "Ready for review" would repeat on every card; the Approve button says it. */}
-        <p
-          className={`take__status ${SHOT_STATUS_PILL[shot.status]}${shot.status === "DRAFT_READY" ? " visually-hidden" : ""}`}
-        >
-          {SHOT_STATUS_TEXT[shot.status]}
-        </p>
-      </header>
-
-      <p className="take__kind">
-        <span className={`dot dot--${drafted ? "drafts" : "full-quality"}`} aria-hidden="true" />
-        {drafted ? "Draft" : "Full quality, draft skipped"}
-      </p>
-
+    <article className={`card take${flagged ? " take--flagged" : ""}`} aria-labelledby={titleId}>
       <div
         className={`take__frame${shot.draft_url ? "" : " take__frame--empty"}${RENDERING.has(shot.status) ? ` take__frame--rendering take__frame--${drafted ? "drafts" : "full-quality"}` : ""}`}
       >
@@ -396,63 +453,88 @@ function ShotCard({
         )}
       </div>
 
-      <p className="take__description">{shot.description}</p>
-      <p className="take__meta">
-        <span>
+      <div className="take__body">
+        <header className="take__head">
+          <h2 id={titleId} className="take__title">
+            Shot {number}
+          </h2>
+          {/* "Ready for review" would repeat on every card; the Approve button says it. */}
+          <p
+            className={`take__status ${SHOT_STATUS_PILL[shot.status]}${shot.status === "DRAFT_READY" ? " visually-hidden" : ""}`}
+          >
+            {SHOT_STATUS_TEXT[shot.status]}
+          </p>
+          <p className="take__kind">
+            <span className={`dot dot--${drafted ? "drafts" : "full-quality"}`} aria-hidden="true" />
+            {drafted ? "Draft" : "Full quality, draft skipped"}
+          </p>
+        </header>
+
+        <p className="take__description">{shot.description}</p>
+        <p className="take__meta">
           {drafted ? "Drafts rendered" : "Full-quality renders"}{" "}
           <span className="num take__value">{shot.draft_attempts}</span>
-        </span>
-      </p>
-      {drafted && price && (
-        <p className="take__next">
-          <span className="dot dot--full-quality" aria-hidden="true" />
-          {fullQualityLabel(runStatus, shot.status)} <span className="num">{formatCredits(price.final)}</span>
         </p>
-      )}
 
-      {shot.status === "FAILED" && (
-        <p className="take__failed">
-          This render failed. Regenerate to try again.
-        </p>
-      )}
-      {showActions && waitsForOthers && (
-        <p className="take__hint">
-          Review opens once every shot has finished rendering.
-        </p>
-      )}
+        {shot.draft_url && <OnBriefChips check={shot.check} covers={shot.covers} brief={brief} />}
 
-      {showActions && (
-        <div className="take__actions">
-          <button
-            id={approveButtonId(shot.index)}
-            type="button"
-            className="button"
-            disabled={!canApprove}
-            aria-label={isApproved ? `Shot ${number} approved` : `Approve shot ${number}`}
-            onClick={() => void act("approve")}
-          >
-            {isApproved ? "Approved" : "Approve"}
-          </button>
-          <button
-            type="button"
-            className="button button--reroll"
-            disabled={!canRegenerate}
-            aria-label={regenerateLabel}
-            onClick={() => void act("regenerate")}
-          >
-            Regenerate
-            {regenerateCost !== null && (
-              <span className="take__price num">{formatCredits(regenerateCost)}</span>
-            )}
-          </button>
-        </div>
-      )}
+        {drafted && price && (
+          <p className="take__next">
+            <span className="dot dot--full-quality" aria-hidden="true" />
+            {fullQualityLabel(runStatus, shot.status)} <span className="num">{formatCredits(price.final)}</span>
+          </p>
+        )}
 
-      {error && (
-        <p className="field__error" role="alert">
-          {error}
-        </p>
-      )}
+        {shot.status === "FAILED" && (
+          <p className="take__failed">This render failed. Regenerate to try again.</p>
+        )}
+        {showActions && waitsForOthers && (
+          <p className="take__hint">Review opens once every shot has finished rendering.</p>
+        )}
+
+        {showActions && shot.draft_url && (actionsEnabled || shot.proposal) && (
+          <FeedbackBox
+            shot={shot}
+            enabled={feedbackEnabled}
+            onPropose={propose}
+            onConfirm={confirm}
+            onCancel={cancel}
+          />
+        )}
+
+        {showActions && (
+          <div className="take__actions">
+            <button
+              id={approveButtonId(shot.index)}
+              type="button"
+              className="button"
+              disabled={!canApprove}
+              aria-label={isApproved ? `Shot ${number} approved` : `Approve shot ${number}`}
+              onClick={() => void act("approve")}
+            >
+              {isApproved ? "Approved" : "Approve"}
+            </button>
+            <button
+              type="button"
+              className="button button--reroll"
+              disabled={!canRegenerate}
+              aria-label={regenerateLabel}
+              onClick={() => void act("regenerate")}
+            >
+              Regenerate
+              {regenerateCost !== null && (
+                <span className="take__price num">{formatCredits(regenerateCost)}</span>
+              )}
+            </button>
+          </div>
+        )}
+
+        {error && (
+          <p className="field__error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
     </article>
   );
 }
