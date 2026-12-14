@@ -67,10 +67,12 @@ export function FeedbackBox({ shot, enabled, onPropose, onConfirm, onCancel }: F
   const [busy, setBusy] = useState<"propose" | "confirm" | "cancel" | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The price the user last pressed Re-roll on, when the server answered 409.
-  const [conflict, setConflict] = useState<{ tried: number; message: string } | null>(null);
+  const [heldConflict, setConflict] = useState<{ id: string; tried: number; message: string } | null>(null);
   const sending = useRef(false);
 
   const proposal = shot.proposal;
+  // A conflict belongs to the proposal it was raised on; a different proposal starts clean.
+  const conflict = heldConflict !== null && heldConflict.id === proposal?.id ? heldConflict : null;
   const diff = proposal ? wordDiff(proposal.old_prompt, proposal.new_prompt) : null;
   const trimmed = text.trim();
 
@@ -83,7 +85,7 @@ export function FeedbackBox({ shot, enabled, onPropose, onConfirm, onCancel }: F
       await work();
     } catch (caught) {
       if (kind === "confirm" && caught instanceof ApiError && caught.status === 409 && proposal) {
-        setConflict({ tried: proposal.quote, message: caught.message });
+        setConflict({ id: proposal.id, tried: proposal.quote, message: caught.message });
       } else {
         const what = { propose: "No change was suggested.", confirm: "Not re-rolled.", cancel: "Not cancelled." }[kind];
         setError(`${what} ${sentence(errorText(caught))}`);

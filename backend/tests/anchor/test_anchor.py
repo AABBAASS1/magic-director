@@ -503,6 +503,26 @@ def test_a_restart_before_the_anchor_was_made_makes_it_and_still_stops_for_the_u
     assert [s.kind for s in provider.submitted_specs] == [JobKind.ANCHOR]
 
 
+def test_a_legacy_run_with_no_brief_never_buys_an_anchor(
+    service: RunService, session: Session, provider: FakeVideoProvider
+) -> None:
+    """A run made before Phase 2 has no brief; it renders as it always did, anchor-free."""
+    run = service.create_run(IDEA, None)
+    approve_as_shown(service, run.id)  # DRAFTING, anchor not made yet
+    run.brief_json = None  # what a pre-Phase-2 row looks like
+    session.commit()
+
+    pending = service.recover_after_restart()
+    assert [(p.run_id, p.kind) for p in pending] == [(run.id, "drafts")]
+    service.render_drafts(run.id)
+
+    session.refresh(run)
+    assert anchor_jobs(session, run) == []
+    assert specs_of(provider, JobKind.ANCHOR) == []
+    assert run.status != RunStatus.ANCHOR_READY
+    assert run.status == RunStatus.DRAFTS_READY
+
+
 # ---- the checkpoint cannot be skipped ---------------------------------------------------
 #
 # Invariant: no draft or final job is ever submitted for a run whose generated anchor the
@@ -649,13 +669,14 @@ def test_two_accepts_change_the_state_once_and_start_one_pass(
 ) -> None:
     run = service.create_run(IDEA, None)
     to_anchor_ready(service, run)
-    services = [service, second_service(service, session)]
+    run_id = run.id  # plain value: threads must not read the outer session's ORM objects
+    services = [second_service(service, session), second_service(service, session)]
     barrier = threading.Barrier(2)
     results: list[bool] = []
 
     def click(svc: RunService) -> None:
         barrier.wait()
-        results.append(svc.accept_anchor(run.id).changed)
+        results.append(svc.accept_anchor(run_id).changed)
 
     threads = [threading.Thread(target=click, args=(svc,)) for svc in services]
     for thread in threads:

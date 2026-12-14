@@ -671,10 +671,13 @@ class RunService:
         run = self._get_run(run_id)
         if run.status != RunStatus.DRAFTING:
             return
-        if run.anchor_path is None:
+        # A run made before Phase 2 has no brief: it renders as it always did, never buying
+        # an anchor image, and counts as accepted.
+        legacy = run.brief_json is None
+        if run.anchor_path is None and not legacy:
             self._ensure_anchor(run)  # saves the anchor and the stop in one UPDATE
             return
-        if not run.anchor_accepted:
+        if not run.anchor_accepted and not legacy:
             # A generated anchor the user has not accepted (e.g. a database a crash left
             # in DRAFTING): wait at the checkpoint, buy nothing.
             self._transition(run.id, RunStatus.DRAFTING, status=RunStatus.ANCHOR_READY)
@@ -729,8 +732,32 @@ class RunService:
             return run
         if shot.status != ShotStatus.DRAFT_READY:
             raise InvalidState(f"Only a DRAFT_READY shot can be approved; this one is {shot.status.value}")
-        shot.status = ShotStatus.APPROVED
+        # Conditional, in one transaction with retiring the shot's open proposals: a proposal
+        # was written against a draft the user has now accepted, so it can't be confirmed.
+        approved = (
+            update(ShotRow)
+            .where(col(ShotRow.id) == shot.id)
+            .where(col(ShotRow.status) == ShotStatus.DRAFT_READY)
+            .values(status=ShotStatus.APPROVED)
+        )
+        if self._execute(approved) != 1:
+            self.session.rollback()
+            self.session.refresh(run)
+            self.session.refresh(shot)
+            if shot.status == ShotStatus.APPROVED:  # type: ignore[comparison-overlap]  # re-read after the refresh
+                return run
+            raise InvalidState(
+                f"Shot {shot.index + 1} changed meanwhile (it is {shot.status.value}), "
+                "so it was not approved."
+            )
+        self._execute(
+            update(PromptChange)
+            .where(col(PromptChange.shot_id) == shot.id)
+            .where(col(PromptChange.status) == "proposed")
+            .values(status="cancelled")
+        )
         self.session.commit()
+        self.session.refresh(shot)
         self._mark_drafts_ready_if_done(run)
         self.session.refresh(run)
         return run

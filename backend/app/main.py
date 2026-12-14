@@ -90,7 +90,7 @@ def create_app(settings: Settings) -> FastAPI:
         # The planner logs each LLM attempt in its own short session on this engine.
         http_client = httpx.Client()
         app.state.http_client = http_client  # closed on shutdown by the lifespan
-        llm = OpenRouterClient(settings.openrouter_api_key.strip(), http_client)
+        llm = OpenRouterClient(settings.openrouter_api_key.get_secret_value().strip(), http_client)
         planner = OpenRouterPlanner(llm, lambda: Session(engine), settings, catalog)
 
         def checker_for_run(run_id: str) -> BriefChecker:

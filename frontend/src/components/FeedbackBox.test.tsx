@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { ApiError } from "../api/client";
 import { makeProposal, makeShots } from "../test/fixtures";
 import { FeedbackBox } from "./FeedbackBox";
 
@@ -101,5 +102,27 @@ describe("FeedbackBox", () => {
     render(<FeedbackBox shot={{ ...shot(), history }} enabled onPropose={vi.fn()} onConfirm={vi.fn()} onCancel={vi.fn()} />);
     expect(screen.getByText("Changed: the suggested fix")).toBeInTheDocument();
     expect(screen.queryByText(/Not shown/)).not.toBeInTheDocument();
+  });
+
+  it("clears an old conflict message when a different proposal arrives", async () => {
+    const user = userEvent.setup();
+    const first = makeProposal({ id: "change-1", quote: 192 });
+    const onConfirm = vi.fn().mockRejectedValue(new ApiError(409, "The shot changed meanwhile."));
+    const { rerender } = render(
+      <FeedbackBox shot={{ ...shot(), proposal: first }} enabled onPropose={vi.fn()} onConfirm={onConfirm} onCancel={vi.fn()} />,
+    );
+    await user.click(screen.getByRole("button", { name: "Re-roll for 192 credits" }));
+    expect(await screen.findByText(/The shot changed meanwhile/)).toBeInTheDocument();
+
+    rerender(
+      <FeedbackBox
+        shot={{ ...shot(), proposal: makeProposal({ id: "change-2", quote: 192 }) }}
+        enabled
+        onPropose={vi.fn()}
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText(/The shot changed meanwhile/)).not.toBeInTheDocument();
   });
 });

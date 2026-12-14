@@ -84,15 +84,18 @@ class FakeBriefChecker:
 
 
 def vision_messages(brief: Brief, covers: list[str], frames: list[bytes]) -> list[LlmMessage]:
-    wanted = [f"{item.id}: {item.text}" for item in brief.must_show if item.id in covers]
-    avoid = [f"{item.id}: {item.text}" for item in brief.avoid]
+    # Ids are fixed literals (m1.., a1..) so they may sit outside the fence; the user's words
+    # (the item text) appear only inside it.
+    wanted = [item.id for item in brief.must_show if item.id in covers]
+    avoid = [item.id for item in brief.avoid]
     text = (
         "These are 3 frames (start, middle, end) of one draft clip of a short vertical video. "
         "For each item in `items`, say whether it is seen, missing or unclear in the frames, "
         "with a one-line note. Answer with exactly one entry per covered id. In `avoid_seen`, "
         "list only the avoid items you actually see (empty if none).\n\n"
-        f"Covered must_show items:\n{chr(10).join(wanted)}\n\n"
-        f"Avoid items:\n{chr(10).join(avoid) or '(none)'}\n\n"
+        f"Covered must_show ids: {', '.join(wanted)}\n"
+        f"Avoid ids: {', '.join(avoid) or '(none)'}\n"
+        "Each id's text is in the brief below.\n\n"
         f"{fenced('brief', brief_text(brief))}"
     )
     content: list[dict[str, object]] = [{"type": "text", "text": text}]

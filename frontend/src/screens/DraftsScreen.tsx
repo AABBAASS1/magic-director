@@ -112,6 +112,19 @@ function DraftsReview({ run, forecast }: { run: RunOut; forecast: Forecast }) {
     if (next.status === "FINALIZING") navigate(`/runs/${run.id}/final`);
   }
 
+  /** Run an anchor call, then re-read the run; a 409 or 502 re-reads it too, then is shown. */
+  async function anchorAction(call: () => Promise<unknown>) {
+    try {
+      await call();
+    } catch (caught) {
+      if (caught instanceof ApiError && (caught.status === 409 || caught.status === 502)) {
+        await refresh();
+      }
+      throw caught;
+    }
+    await refresh();
+  }
+
   // The checkpoint before any clip is bought: the first frame, then the user's OK.
   if (run.status === "ANCHOR_READY" || makingFirstFrame(run)) {
     return (
@@ -124,14 +137,8 @@ function DraftsReview({ run, forecast }: { run: RunOut; forecast: Forecast }) {
         </header>
         <AnchorCard
           run={run}
-          onAccept={async () => {
-            await acceptAnchor(run.id);
-            await refresh();
-          }}
-          onRegenerate={async () => {
-            await regenerateAnchor(run.id);
-            await refresh();
-          }}
+          onAccept={() => anchorAction(() => acceptAnchor(run.id))}
+          onRegenerate={() => anchorAction(() => regenerateAnchor(run.id))}
         />
       </div>
     );
@@ -406,7 +413,7 @@ function ShotCard({
       : `Regenerate shot ${number}, ${formatCredits(regenerateCost)} credits`;
 
   const feedbackEnabled =
-    actionsEnabled && !busy && (shot.status === "DRAFT_READY" || shot.status === "APPROVED");
+    actionsEnabled && !busy && shot.status === "DRAFT_READY";
   const flagged = shot.check?.flagged === true;
 
   /** One LLM call, no credits; the run is re-read so the proposal appears on the card. */
@@ -492,7 +499,9 @@ function ShotCard({
           <p className="take__hint">Review opens once every shot has finished rendering.</p>
         )}
 
-        {showActions && shot.draft_url && (actionsEnabled || shot.proposal) && (
+        {/* The server only takes feedback on a DRAFT_READY shot (and cancels a shot's open
+            proposals when it is approved), so an approved shot shows no box. */}
+        {showActions && shot.draft_url && !isApproved && (actionsEnabled || shot.proposal) && (
           <FeedbackBox
             shot={shot}
             enabled={feedbackEnabled}

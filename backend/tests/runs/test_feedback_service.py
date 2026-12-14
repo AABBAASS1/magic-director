@@ -84,6 +84,8 @@ def test_two_concurrent_confirms_buy_one_reroll(
     shot = shot_rows(session, run_id)[2]
     change = service.propose_feedback(run_id, shot.id, "bigger")
     before = len(jobs(session, run_id))
+    # Plain values only: the worker threads must never touch the outer test session's ORM objects.
+    shot_id, change_id, quote = shot.id, change.id, change.quote
     engine = session.get_bind()
     barrier = threading.Barrier(2)
     outcomes: list[str] = []
@@ -93,7 +95,7 @@ def test_two_concurrent_confirms_buy_one_reroll(
             other = RunService(own, planner, catalog, gate, settings)
             barrier.wait()
             try:
-                result = other.confirm_feedback(run_id, shot.id, change.id, change.quote)
+                result = other.confirm_feedback(run_id, shot_id, change_id, quote)
                 outcomes.append("changed" if result.changed else "unchanged")
             except InvalidState:
                 outcomes.append("conflict")
@@ -109,6 +111,25 @@ def test_two_concurrent_confirms_buy_one_reroll(
     service.render_drafts(run_id)  # the pass the winning request schedules
     service.render_drafts(run_id)  # a duplicate pass buys nothing
     assert len(jobs(session, run_id)) == before + 1
+
+
+def test_approving_a_shot_cancels_its_open_proposal(
+    session: Session, catalog: Catalog, gate: SpendGate, settings: Settings
+) -> None:
+    service = build(session, catalog, gate, settings, SpyRewrite(), flag=False)
+    run_id = drafts_ready(service)
+    shot = shot_rows(session, run_id)[2]
+    change = service.propose_feedback(run_id, shot.id, "bigger")
+    before = len(jobs(session, run_id))
+
+    service.approve_shot(run_id, shot.id)
+
+    session.expire_all()
+    assert session.get(PromptChange, change.id).status == "cancelled"  # type: ignore[union-attr]
+    with pytest.raises(InvalidState):
+        service.confirm_feedback(run_id, shot.id, change.id, change.quote)
+    assert shot_rows(session, run_id)[2].status == ShotStatus.APPROVED
+    assert len(jobs(session, run_id)) == before
 
 
 def test_confirm_applies_through_the_reject_path_with_the_new_prompt(

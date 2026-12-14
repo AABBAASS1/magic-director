@@ -147,6 +147,14 @@ def test_llm_enabled_follows_a_non_blank_key() -> None:
     assert Settings(openrouter_api_key="k").llm_enabled
 
 
+def test_the_api_key_never_shows_in_a_repr_or_dump() -> None:
+    settings = Settings(openrouter_api_key="sk-very-secret-key")
+    assert "sk-very-secret-key" not in repr(settings)
+    assert "sk-very-secret-key" not in str(settings)
+    assert "sk-very-secret-key" not in str(settings.model_dump())
+    assert settings.openrouter_api_key.get_secret_value() == "sk-very-secret-key"
+
+
 @pytest.mark.parametrize(
     "usage",
     [

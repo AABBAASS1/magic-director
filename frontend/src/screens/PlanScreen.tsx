@@ -114,6 +114,13 @@ function PlanDetails({ run, forecast }: { run: RunOut; forecast: Forecast }) {
     }
   }
 
+  /** A 409 or 502 means the run is not what this screen shows: read it again. */
+  async function refreshIfRefused(caught: unknown): Promise<void> {
+    if (caught instanceof ApiError && (caught.status === 409 || caught.status === 502)) {
+      await refresh();
+    }
+  }
+
   /** Send the edited brief; the backend remakes the prompts and re-prices. Throws its message. */
   async function saveBrief(brief: Brief): Promise<void> {
     const before = forecast.total;
@@ -127,6 +134,7 @@ function PlanDetails({ run, forecast }: { run: RunOut; forecast: Forecast }) {
       );
     } catch (caught) {
       setPricing(null);
+      await refreshIfRefused(caught);
       throw caught;
     }
   }
@@ -136,6 +144,7 @@ function PlanDetails({ run, forecast }: { run: RunOut; forecast: Forecast }) {
     try {
       await uploadAnchor(run.id, file);
     } catch (caught) {
+      await refreshIfRefused(caught);
       throw new Error(errorText(caught));
     }
     await refresh();
@@ -164,7 +173,11 @@ function PlanDetails({ run, forecast }: { run: RunOut; forecast: Forecast }) {
             onSave={saveBrief}
           />
           {editable && (
-            <AnchorChoice onUpload={useOwnPhoto} uploaded={run.anchor_source === "uploaded"} />
+            <AnchorChoice
+              onUpload={useOwnPhoto}
+              uploaded={run.anchor_source === "uploaded"}
+              credits={run.forecast?.anchor}
+            />
           )}
         </section>
       )}

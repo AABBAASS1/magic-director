@@ -589,6 +589,32 @@ describe("DraftsScreen: anchor step", () => {
   });
 });
 
+describe("DraftsScreen: a refused anchor action re-reads the run", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it.each([409, 502])("a %i on Use this image refreshes and says why", async (status) => {
+    acceptAnchorMock.mockRejectedValueOnce(new ApiError(status, "The run changed."));
+    const user = userEvent.setup();
+    const context = renderStep("drafts", <DraftsScreen />, anchorRun());
+
+    await user.click(screen.getByRole("button", { name: "Use this image, 768 credits" }));
+    expect(await screen.findByText(/Not accepted\. The run changed\./)).toBeInTheDocument();
+    expect(context.refresh).toHaveBeenCalled();
+  });
+
+  it.each([409, 502])("a %i on Make a new one refreshes and says why", async (status) => {
+    regenerateAnchorMock.mockRejectedValueOnce(new ApiError(status, "Already used."));
+    const user = userEvent.setup();
+    const context = renderStep("drafts", <DraftsScreen />, anchorRun());
+
+    await user.click(screen.getByRole("button", { name: "Make a new one (5 credits)" }));
+    expect(await screen.findByText(/No new image\. Already used\./)).toBeInTheDocument();
+    expect(context.refresh).toHaveBeenCalled();
+  });
+});
+
 describe("DraftsScreen: on-brief chips and feedback", () => {
   afterEach(() => {
     vi.clearAllMocks();
@@ -653,6 +679,24 @@ describe("DraftsScreen: on-brief chips and feedback", () => {
     context.showRun(flaggedRun({ proposal: makeProposal({ quote: 240 }) }));
     expect(await screen.findByText(/The price changed to 240/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Re-roll for 240 credits" })).toBeInTheDocument();
+  });
+
+  it("an approved shot offers no feedback, even with a stale open proposal", () => {
+    const run = flaggedRun({ status: "APPROVED", proposal: makeProposal({ source: "check" }) });
+    renderStep("drafts", <DraftsScreen />, run);
+    const card = screen.getAllByRole("article")[1];
+    expect(within(card).queryByRole("button", { name: /^Re-roll for/ })).not.toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: "Ask for a change" })).not.toBeInTheDocument();
+    // The ready shots still can.
+    expect(within(screen.getAllByRole("article")[0]).getByRole("button", { name: "Ask for a change" })).toBeEnabled();
+  });
+
+  it("a failed shot is regenerated, not given feedback (it has no draft to comment on)", () => {
+    const run = draftsRun(["DRAFT_READY", "FAILED", "DRAFT_READY"], { brief: makeBrief() });
+    renderStep("drafts", <DraftsScreen />, run);
+    const card = screen.getAllByRole("article")[1];
+    expect(within(card).queryByRole("button", { name: "Ask for a change" })).not.toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: /^Regenerate/ })).toBeInTheDocument();
   });
 
   it("cancel keeps the old prompt and calls the cancel route", async () => {

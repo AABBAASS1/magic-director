@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Any
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/app/config.py -> parents[2] is the repo root. Resolving from this file
@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     default_final_resolution: str = "1080p"
 
     # OpenRouter. A blank key means demo mode: the fake LLM answers.
-    openrouter_api_key: str = ""
+    openrouter_api_key: SecretStr = SecretStr("")
     # Placeholder model ids: check they still exist on OpenRouter before real use.
     planner_model: str = "deepseek/deepseek-chat"
     small_job_model: str = "deepseek/deepseek-chat"
@@ -43,7 +43,7 @@ class Settings(BaseSettings):
 
     @property
     def llm_enabled(self) -> bool:
-        return bool(self.openrouter_api_key.strip())
+        return bool(self.openrouter_api_key.get_secret_value().strip())
 
     @field_validator("database_url", "media_dir", mode="before")
     @classmethod

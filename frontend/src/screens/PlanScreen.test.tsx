@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, approveRun, editBrief, updatePlan } from "../api/client";
+import { ApiError, approveRun, editBrief, updatePlan, uploadAnchor } from "../api/client";
 import type { RunOut } from "../api/types";
 import type { RunContext } from "../layout/runContext";
 import {
@@ -27,6 +27,7 @@ vi.mock("../api/client", async (importOriginal) => ({
   uploadAnchor: vi.fn(),
 }));
 const editBriefMock = vi.mocked(editBrief);
+const uploadAnchorMock = vi.mocked(uploadAnchor);
 
 const updatePlanMock = vi.mocked(updatePlan);
 const approveRunMock = vi.mocked(approveRun);
@@ -454,6 +455,32 @@ describe("PlanScreen", () => {
     );
     expect(view.refresh).toHaveBeenCalled();
     expect(await screen.findByText(/Total changed from 1,872 to 1,500/)).toBeInTheDocument();
+  });
+
+  it.each([409, 502])("a %i on Save brief re-reads the run and keeps the message", async (status) => {
+    const user = userEvent.setup();
+    editBriefMock.mockRejectedValueOnce(new ApiError(status, "The plan changed."));
+    const view = renderPlan(plannedRun({ brief: makeBrief() }));
+
+    await user.click(screen.getByRole("button", { name: "Remove The glowing seed" }));
+    await user.click(screen.getByRole("button", { name: "Save brief" }));
+
+    expect(await screen.findByText(/The plan changed/)).toBeInTheDocument();
+    expect(view.refresh).toHaveBeenCalled();
+  });
+
+  it.each([409, 502])("a %i on the photo upload re-reads the run", async (status) => {
+    const user = userEvent.setup();
+    uploadAnchorMock.mockRejectedValueOnce(new ApiError(status, "Not now."));
+    const view = renderPlan(plannedRun({ brief: makeBrief() }));
+
+    await user.upload(
+      screen.getByLabelText("Upload your own photo (free)"),
+      new File([new Uint8Array(10)], "me.png", { type: "image/png" }),
+    );
+
+    expect(await screen.findByText(/Not now/)).toBeInTheDocument();
+    expect(view.refresh).toHaveBeenCalled();
   });
 
   it("one Show the math per screen", () => {

@@ -8,7 +8,7 @@ from app.catalog.catalog import Catalog
 from app.llm.client import LlmMessage
 from app.planning.schema import Brief, Shot
 
-PROMPT_VERSION = "2026-12-14.3"
+PROMPT_VERSION = "2026-12-14.4"
 
 _SYSTEM = (
     "You plan short vertical videos (Shorts / UGC style, 9:16). "
@@ -93,7 +93,7 @@ def plan_messages(idea: str, brief: Brief, preset: str | None, catalog: Catalog)
         "cheaper model for simple shots and spend more only on the key shot.\n"
         "- seconds must be a length the chosen model allows.\n\n"
         f"Image-to-video models (credits per output second):\n{catalog_lines(catalog)}\n\n"
-        f"{preset_line}Brief:\n{brief_text(brief)}\n\n{fenced('idea', idea)}"
+        f"{preset_line}{fenced('brief', brief_text(brief))}\n\n{fenced('idea', idea)}"
     )
 
 
@@ -101,7 +101,7 @@ def rewrite_messages(brief: Brief, shot: Shot, feedback: str) -> list[LlmMessage
     return _messages(
         "Rewrite the prompt of ONE shot to apply the user's feedback. Change only the prompt; "
         "keep what the shot covers. Answer with the new prompt and a one-line reason.\n\n"
-        f"Brief:\n{brief_text(brief)}\n\n"
+        f"{fenced('brief', brief_text(brief))}\n\n"
         f"Shot {shot.index}: {shot.description}\n"
         f"Covers: {', '.join(shot.covers) or '(nothing)'}\n"
         f"Current prompt: {shot.prompt}\n\n"

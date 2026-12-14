@@ -9,10 +9,13 @@ import "./AnchorChoice.css";
 export function AnchorChoice({
   onUpload,
   uploaded = false,
+  credits,
 }: {
   onUpload: (file: File) => Promise<void>;
   /** True when the run already uses an uploaded photo. */
   uploaded?: boolean;
+  /** The forecast's price for the generated image; 5 when the run has no forecast of it. */
+  credits?: number;
 }) {
   const inputId = useId();
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +46,7 @@ export function AnchorChoice({
       <p className="anchor__text">
         {uploaded
           ? "Every shot starts from your own photo. It costs nothing."
-          : "The first frame is generated for 5 credits."}
+          : `The first frame is generated for ${credits ?? 5} credits.`}
       </p>
       <label className="anchor__pick" htmlFor={inputId} aria-busy={busy}>
         <input

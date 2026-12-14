@@ -12,6 +12,13 @@ describe("AnchorChoice", () => {
     expect(screen.getByLabelText("Upload your own photo (free)")).toBeInTheDocument();
   });
 
+  it("names the forecast's anchor price, and falls back to 5 without one", () => {
+    const { rerender } = render(<AnchorChoice onUpload={vi.fn()} credits={8} />);
+    expect(screen.getByText(/generated for 8 credits/i)).toBeInTheDocument();
+    rerender(<AnchorChoice onUpload={vi.fn()} credits={undefined} />);
+    expect(screen.getByText(/generated for 5 credits/i)).toBeInTheDocument();
+  });
+
   it("sends a PNG or JPEG", async () => {
     const onUpload = vi.fn(async () => {});
     render(<AnchorChoice onUpload={onUpload} />);
