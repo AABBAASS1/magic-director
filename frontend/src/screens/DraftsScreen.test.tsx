@@ -605,9 +605,18 @@ describe("DraftsScreen: on-brief chips and feedback", () => {
   it("feedback shows old and new prompt and the price before spending", () => {
     renderStep("drafts", <DraftsScreen />, flaggedRun({ proposal: makeProposal({ source: "check" }) }));
     const card = screen.getAllByRole("article")[1];
-    expect(within(card).getByText(/The lighthouse fills the frame at night/)).toBeInTheDocument();
+    expect(card).toHaveTextContent(/The lighthouse fills the frame at night/);
     expect(within(card).getByRole("button", { name: "Re-roll for 192 credits" })).toBeInTheDocument();
     expect(confirmFeedbackMock).not.toHaveBeenCalled();
+  });
+
+  it("an open proposal hides Regenerate, so Re-roll is the one way to re-render", () => {
+    renderStep("drafts", <DraftsScreen />, flaggedRun({ proposal: makeProposal({ source: "check" }) }));
+    const card = screen.getAllByRole("article")[1];
+    expect(within(card).queryByRole("button", { name: /^Regenerate/ })).not.toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: /^Approve shot 2/ })).toBeInTheDocument();
+    // The other shots keep theirs.
+    expect(within(screen.getAllByRole("article")[0]).getByRole("button", { name: /^Regenerate/ })).toBeInTheDocument();
   });
 
   it("proposing feedback sends the text and re-reads the run", async () => {

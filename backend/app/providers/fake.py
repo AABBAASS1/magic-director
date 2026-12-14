@@ -30,21 +30,51 @@ def _png_chunk(kind: bytes, payload: bytes) -> bytes:
     return struct.pack(">I", len(payload)) + body + struct.pack(">I", zlib.crc32(body))
 
 
-def anchor_png(prompt: str) -> bytes:
-    """A real 360x640 PNG: a vertical gradient whose colours come from the prompt.
+def _lerp(a: tuple[int, int, int], b: tuple[int, int, int], mix: float) -> tuple[int, int, int]:
+    return (
+        round(a[0] + (b[0] - a[0]) * mix),
+        round(a[1] + (b[1] - a[1]) * mix),
+        round(a[2] + (b[2] - a[2]) * mix),
+    )
 
-    Standard library only (zlib + struct). crc32, not hash(), so the same prompt always
-    gives the same picture.
+
+def anchor_png(prompt: str) -> bytes:
+    """A real 360x640 PNG that reads as a first-frame placeholder: a dusk sky, a soft
+    glowing horizon band and a dark subject silhouette (head and body) standing on the
+    ground. The prompt shifts the sky hue and the subject's position, so the same prompt
+    always gives the same picture.
+
+    Standard library only (zlib + struct). crc32, not hash(): str hash changes per process.
     """
     width, height = ANCHOR_SIZE
     seed = zlib.crc32(prompt.encode())
-    top = bytes((60 + seed % 120, 40 + (seed >> 8) % 100, 120 + (seed >> 16) % 120))
-    bottom = bytes((20 + (seed >> 24) % 60, 20, 60))
+    sky_top = (28 + seed % 24, 24 + (seed >> 8) % 20, 78 + (seed >> 16) % 40)
+    sky_low = (196, 112 + (seed >> 4) % 30, 140 + (seed >> 12) % 40)
+    glow = (252, 196, 150)
+    ground = (22, 18, 40)
+    ink = (10, 8, 22)  # the subject silhouette
+    horizon = round(height * 0.62)
+    band = round(height * 0.05)
+    cx = width // 2 + (seed >> 20) % 41 - 20  # subject centre, nudged by the prompt
+    head_y, head_r = round(height * 0.40), round(width * 0.085)
+    body_top, body_half = head_y + head_r + 4, round(width * 0.16)
     rows = bytearray()
     for y in range(height):
-        mix = y / (height - 1)
-        pixel = bytes(round(a + (b - a) * mix) for a, b in zip(top, bottom, strict=True))
-        rows += b"\x00" + pixel * width  # filter type 0, then the row's pixels
+        if y < horizon - band:
+            base = _lerp(sky_top, sky_low, y / (horizon - band))
+        elif y < horizon:  # the soft band: sky warms into a glow right at the horizon
+            base = _lerp(sky_low, glow, (y - (horizon - band)) / band)
+        else:  # ground fades from the glow's reflection into the dark
+            base = _lerp(glow, ground, min(1.0, (y - horizon) / (band * 2)))
+        row = bytearray()
+        for x in range(width):
+            dx = x - cx
+            in_head = dx * dx + (y - head_y) ** 2 <= head_r * head_r
+            # Shoulders round off at the top: the body is a block that narrows upward.
+            narrow = max(0, (body_top + 18 - y)) if y < body_top + 18 else 0
+            in_body = body_top <= y < horizon + band and abs(dx) <= body_half - narrow
+            row += bytes(ink if in_head or in_body else base)
+        rows += b"\x00" + row  # filter type 0, then the row's pixels
     header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)  # 8-bit RGB
     return (
         b"\x89PNG\r\n\x1a\n"

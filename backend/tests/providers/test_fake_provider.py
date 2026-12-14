@@ -85,3 +85,24 @@ def test_unknown_job_id_raises(catalog: Catalog, tmp_path: Path) -> None:
         provider.poll("fake-nope")
     with pytest.raises(KeyError):
         provider.fetch("fake-nope", tmp_path / "x.mp4")
+
+
+def test_anchor_png_is_a_first_frame_placeholder_not_a_flat_gradient() -> None:
+    import struct
+    import zlib
+
+    from app.providers.fake import ANCHOR_SIZE, anchor_png
+
+    data = anchor_png("a lighthouse at dusk")
+    assert data == anchor_png("a lighthouse at dusk")
+    assert data.startswith(b"\x89PNG\r\n\x1a\n")
+    width, height = struct.unpack(">II", data[16:24])
+    assert (width, height) == ANCHOR_SIZE == (360, 640)
+    idat = data[data.index(b"IDAT") + 4 : data.index(b"IEND") - 8]
+    raw = zlib.decompress(idat)
+    stride = 1 + width * 3
+    mid = 1 + (width // 2) * 3
+    centre = [raw[y * stride + mid : y * stride + mid + 3] for y in range(height)]
+    edge = [raw[y * stride + 1 : y * stride + 4] for y in range(height)]
+    assert centre != edge  # a subject silhouette sits in the middle of the frame
+    assert min(sum(p) for p in centre) < 60  # and it is dark

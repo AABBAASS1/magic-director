@@ -83,6 +83,24 @@
   font-weight: 500;
 }
 
+/* Changed words: struck out in the old prompt, tinted in the new one. Colour is never the only
+   cue, since <del> is struck through and <ins> is underlined. */
+.fb__old del {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--color-ink-muted);
+}
+
+.fb__new ins {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  background: var(--color-reroll-tint);
+  border-radius: 3px;
+  padding: 0 2px;
+  margin: 0 -2px;
+}
+
 .fb__actions {
   display: flex;
   flex-wrap: wrap;

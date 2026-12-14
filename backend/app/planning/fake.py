@@ -29,6 +29,10 @@ _IDEA_IN_PROMPT_CHARS = 300
 # Shot descriptions are table labels. Only the middle beat quotes a short topic, so the
 # three cards read as three different moments rather than the idea three times.
 _TOPIC_CHARS = 40
+_PROMPT_MAX = 1000
+_REASON_MAX = 200
+# "<item> missing: <note>" or "<item> seen: <note>", as written by checks.brief_check.flag_reason.
+_FLAG_PATTERN = re.compile(r"^(.+?) (missing|seen): ")
 
 
 def _short_topic(text: str) -> str:
@@ -112,4 +116,29 @@ class FakePlanner:
     def rewrite_shot(
         self, brief: Brief, shot: Shot, feedback: str, *, run_id: str | None = None
     ) -> RewriteResult:
-        return RewriteResult(prompt=f"{shot.prompt}. {feedback}"[:1000], reason="fake rewrite")
+        """A natural rewrite. Feedback derived from a check flag ("<item> missing: <note>")
+        puts that item in frame; anything else is the user's own words, added as a clause."""
+        missing: list[str] = []
+        unwanted: list[str] = []
+        for part in feedback.split("; "):
+            found = _FLAG_PATTERN.match(part.strip())
+            if found:
+                (missing if found.group(2) == "missing" else unwanted).append(found.group(1))
+        if missing or unwanted:
+            clauses = [f"{item} clearly in frame, centred and well lit" for item in missing]
+            clauses += [f"no {item} anywhere in the shot" for item in unwanted]
+            addition = ", ".join(clauses)
+            if unwanted and not missing:
+                reason = "Keeps out what the check saw and shouldn't be there."
+            elif "product in use" in " ".join(missing).lower():
+                reason = "Adds the product in use, which the check didn't see."
+            else:
+                reason = f"Puts {', '.join(missing)} in frame, which the check didn't see."
+        else:
+            note = feedback.strip().rstrip(".!")
+            addition = f"and {note[:1].lower()}{note[1:]}" if note else ""
+            reason = f"Applies your note: {note[:1].lower()}{note[1:]}."
+        base = shot.prompt.rstrip(" .")
+        room = _PROMPT_MAX - len(addition) - 2
+        prompt = f"{base[: max(room, 0)].rstrip(' ,')}, {addition}" if addition else base
+        return RewriteResult(prompt=prompt[:_PROMPT_MAX], reason=reason[:_REASON_MAX])

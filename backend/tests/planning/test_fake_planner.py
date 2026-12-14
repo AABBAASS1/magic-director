@@ -134,11 +134,34 @@ def test_max_length_idea_still_yields_valid_brief_and_plan() -> None:
     assert all(len(s.prompt) <= 1000 for s in result.plan.shots)
 
 
-def test_fake_rewrite_shot_appends_feedback_and_trims() -> None:
+def _shot_and_brief():  # type: ignore[no-untyped-def]
     planner = FakePlanner()
     brief = planner.brief("A dog surfing").brief
-    shot = planner.plan("A dog surfing", brief, None).plan.shots[0]
-    result = planner.rewrite_shot(brief, shot, "more sunlight")
-    assert result.prompt == f"{shot.prompt}. more sunlight"
-    long = planner.rewrite_shot(brief, shot, "y" * 2000)
-    assert len(long.prompt) == 1000
+    return planner, brief, planner.plan("A dog surfing", brief, None).plan.shots[1]
+
+
+def test_fake_rewrite_adds_user_feedback_as_a_natural_clause() -> None:
+    planner, brief, shot = _shot_and_brief()
+    result = planner.rewrite_shot(brief, shot, "More sunlight.")
+    assert result.prompt == f"{shot.prompt.rstrip(' .')}, and more sunlight"
+    assert result.reason == "Applies your note: more sunlight."
+    assert "fake" not in result.prompt.lower() + result.reason.lower()
+
+
+def test_fake_rewrite_for_a_check_flag_puts_the_item_in_frame() -> None:
+    planner, brief, shot = _shot_and_brief()
+    flag = "the product in use missing: Product not shown in use"
+    result = planner.rewrite_shot(brief, shot, flag)
+    assert "the product in use clearly in frame" in result.prompt
+    assert "Product not shown in use" not in result.prompt
+    assert "missing:" not in result.prompt
+    assert result.reason == "Adds the product in use, which the check didn't see."
+    assert planner.rewrite_shot(brief, shot, flag) == result  # deterministic
+
+
+def test_fake_rewrite_is_trimmed_to_the_prompt_limit() -> None:
+    planner, brief, shot = _shot_and_brief()
+    for feedback in ("y" * 2000, "logo missing: " + "z" * 600):
+        result = planner.rewrite_shot(brief, shot, feedback)
+        assert len(result.prompt) <= 1000
+        assert len(result.reason) <= 200

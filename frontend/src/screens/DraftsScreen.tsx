@@ -514,18 +514,22 @@ function ShotCard({
             >
               {isApproved ? "Approved" : "Approve"}
             </button>
-            <button
-              type="button"
-              className="button button--reroll"
-              disabled={!canRegenerate}
-              aria-label={regenerateLabel}
-              onClick={() => void act("regenerate")}
-            >
-              Regenerate
-              {regenerateCost !== null && (
-                <span className="take__price num">{formatCredits(regenerateCost)}</span>
-              )}
-            </button>
+            {/* While a suggested change is open, Re-roll is the one way to render again; a second
+                button for the same prompt would only ask which is which. */}
+            {!shot.proposal && (
+              <button
+                type="button"
+                className="button button--reroll"
+                disabled={!canRegenerate}
+                aria-label={regenerateLabel}
+                onClick={() => void act("regenerate")}
+              >
+                Regenerate
+                {regenerateCost !== null && (
+                  <span className="take__price num">{formatCredits(regenerateCost)}</span>
+                )}
+              </button>
+            )}
           </div>
         )}
 

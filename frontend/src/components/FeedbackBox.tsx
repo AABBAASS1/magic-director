@@ -3,6 +3,7 @@ import { ApiError } from "../api/client";
 import type { PromptChangeOut, ShotOut } from "../api/types";
 import { errorText, sentence } from "../lib/errors";
 import { formatCredits } from "../lib/format";
+import { type DiffPart, wordDiff } from "../lib/wordDiff";
 import "./FeedbackBox.css";
 
 const FEEDBACK_MAX = 500;
@@ -16,6 +17,24 @@ export interface FeedbackBoxProps {
   /** Spends the quoted credits. A 409 (the price moved) is thrown after the run is re-read. */
   onConfirm: (change: PromptChangeOut) => Promise<void>;
   onCancel: (change: PromptChangeOut) => Promise<void>;
+}
+
+/** A prompt's words, with the changed ones marked: struck when removed, highlighted when added. */
+function Marked({ parts }: { parts: DiffPart[] }) {
+  return (
+    <>
+      {parts.map((part, index) => {
+        const word = part.kind === "added" ? <ins>{part.text}</ins> : part.kind === "removed" ? <del>{part.text}</del> : part.text;
+        return (
+          // The diff is rebuilt from the text each render, so an index is a stable key.
+          <span key={index}>
+            {index > 0 && " "}
+            {word}
+          </span>
+        );
+      })}
+    </>
+  );
 }
 
 /** Applied and cancelled rewrites in one quiet line each. */
@@ -51,6 +70,7 @@ export function FeedbackBox({ shot, enabled, onPropose, onConfirm, onCancel }: F
   const sending = useRef(false);
 
   const proposal = shot.proposal;
+  const diff = proposal ? wordDiff(proposal.old_prompt, proposal.new_prompt) : null;
   const trimmed = text.trim();
 
   async function run(kind: "propose" | "confirm" | "cancel", work: () => Promise<void>) {
@@ -94,11 +114,11 @@ export function FeedbackBox({ shot, enabled, onPropose, onConfirm, onCancel }: F
           <p className="fb__why">{proposal.reason}</p>
           <div className="fb__prompt">
             <span className="fb__tag">Before</span>
-            <p className="fb__old">{proposal.old_prompt}</p>
+            <p className="fb__old">{diff && <Marked parts={diff.before} />}</p>
           </div>
           <div className="fb__prompt">
             <span className="fb__tag">After</span>
-            <p className="fb__new">{proposal.new_prompt}</p>
+            <p className="fb__new">{diff && <Marked parts={diff.after} />}</p>
           </div>
           {priceMoved && (
             <p className="field__hint fb__moved" role="alert">

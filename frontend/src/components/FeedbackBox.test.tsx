@@ -19,10 +19,10 @@ describe("FeedbackBox", () => {
       />,
     );
 
-    expect(screen.getByText("The main subject in action, detailed and realistic")).toBeInTheDocument();
-    expect(
-      screen.getByText("The lighthouse fills the frame at night, the main subject in action"),
-    ).toBeInTheDocument();
+    const before = screen.getByText("Before").nextElementSibling;
+    const after = screen.getByText("After").nextElementSibling;
+    expect(before).toHaveTextContent("The main subject in action, detailed and realistic");
+    expect(after).toHaveTextContent("The lighthouse fills the frame at night, the main subject in action");
     expect(screen.getByText("The lighthouse was missing, so the prompt now names it first.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Re-roll for 192 credits" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
@@ -68,5 +68,29 @@ describe("FeedbackBox", () => {
     render(<FeedbackBox shot={{ ...shot(), history }} enabled onPropose={vi.fn()} onConfirm={vi.fn()} onCancel={vi.fn()} />);
     expect(screen.getByText("Changed: Make the bottle bigger")).toBeInTheDocument();
     expect(screen.getByText("Kept the old prompt: Add rain")).toBeInTheDocument();
+  });
+
+  it("marks the added words in the new prompt and the removed words in the old one", () => {
+    const proposal = makeProposal({
+      old_prompt: "A hand holds a red cup near the window",
+      new_prompt: "A hand holds a blue cup near the window with the product in frame",
+    });
+    render(
+      <FeedbackBox shot={{ ...shot(), proposal }} enabled onPropose={vi.fn()} onConfirm={vi.fn()} onCancel={vi.fn()} />,
+    );
+    const before = screen.getByText("Before").nextElementSibling as HTMLElement;
+    const after = screen.getByText("After").nextElementSibling as HTMLElement;
+    expect([...before.querySelectorAll("del")].map((node) => node.textContent)).toEqual(["red"]);
+    expect([...after.querySelectorAll("ins")].map((node) => node.textContent)).toEqual([
+      "blue",
+      "with",
+      "the",
+      "product",
+      "in",
+      "frame",
+    ]);
+    // The full text stays readable on both sides.
+    expect(before).toHaveTextContent("A hand holds a red cup near the window");
+    expect(after).toHaveTextContent("A hand holds a blue cup near the window with the product in frame");
   });
 });
