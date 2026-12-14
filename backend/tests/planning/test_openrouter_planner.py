@@ -1,0 +1,165 @@
+"""OpenRouterPlanner: prompts carry the brief and catalog, answers are validated, costs are read."""
+
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+import pytest
+from sqlmodel import Session, select
+
+from app.catalog.catalog import Catalog
+from app.config import Settings
+from app.db import init_db, make_engine
+from app.llm.client import LlmReply
+from app.llm.scripted import ScriptedClient
+from app.llm.validated import LlmFailed
+from app.planning.openrouter import OpenRouterPlanner
+from app.planning.schema import (
+    AvoidItem,
+    Brief,
+    BriefResult,
+    MustShow,
+    Plan,
+    RewriteResult,
+    RouteResult,
+    Shot,
+)
+from app.runs.models import LlmCall
+
+SETTINGS = Settings(
+    planner_model="planner/x",
+    small_job_model="small/x",
+    fallback_model="fallback/x",
+    openrouter_api_key="",
+)
+
+BRIEF = Brief(
+    subject="a cobalt travel mug",
+    product="cobalt mug",
+    setting="a rainy bus stop",
+    style="handheld UGC",
+    hook="The mug that survives Mondays",
+    must_show=[MustShow(id="m1", text="the mug"), MustShow(id="m2", text="steam rising")],
+    avoid=[AvoidItem(id="a1", text="logos")],
+)
+
+
+def shot(index: int, covers: list[str]) -> Shot:
+    return Shot(
+        index=index, description=f"beat {index}", prompt=f"prompt {index}", model="ltx-2.5",
+        seconds=4, model_reason="cheap", covers=covers,
+    )
+
+
+def plan_json(*covers: list[str]) -> str:
+    plan = Plan(title="Mug", shots=[shot(i, c) for i, c in enumerate(covers)])
+    return plan.model_dump_json()
+
+
+@pytest.fixture
+def session_factory(tmp_path: Path) -> Iterator[Callable[[], Session]]:
+    engine = make_engine(f"sqlite:///{tmp_path / 'planner.db'}")
+    init_db(engine)
+    yield lambda: Session(engine)
+    engine.dispose()
+
+
+def planner(client: ScriptedClient, factory: Callable[[], Session]) -> OpenRouterPlanner:
+    return OpenRouterPlanner(client, factory, SETTINGS)
+
+
+def all_text(client: ScriptedClient, call: int = 0) -> str:
+    return "\n".join(str(m["content"]) for m in client.calls[call][1])
+
+
+def logged(factory: Callable[[], Session]) -> list[LlmCall]:
+    with factory() as session:
+        return list(session.exec(select(LlmCall).order_by(LlmCall.created_at)).all())  # type: ignore[arg-type]
+
+
+def test_plan_uses_brief_and_catalog_models(session_factory: Callable[[], Session]) -> None:
+    client = ScriptedClient([plan_json(["m1"], ["m2"])])
+    result = planner(client, session_factory).plan("a mug ad", BRIEF, None)
+    text = all_text(client)
+    assert BRIEF.subject in text
+    assert "ltx-2.5" in text
+    assert "every must_show id" in text.lower()
+    assert client.calls[0][0] == "planner/x"
+    assert client.calls[0][2] == Plan.model_json_schema()
+    assert result.plan.shots[1].covers == ["m2"]
+    assert result.model_used == "planner/x"
+
+
+def test_plan_prompt_lists_per_second_rates(session_factory: Callable[[], Session]) -> None:
+    client = ScriptedClient([plan_json(["m1", "m2"])])
+    planner(client, session_factory).plan("a mug ad", BRIEF, None)
+    rate = Catalog.load().get("ltx-2.5").rates["480p"]
+    assert f"480p {rate}" in all_text(client)
+
+
+def test_plan_missing_cover_is_retried(session_factory: Callable[[], Session]) -> None:
+    client = ScriptedClient([plan_json(["m1"]), plan_json(["m1"], ["m2"])])
+    result = planner(client, session_factory).plan("a mug ad", BRIEF, None)
+    assert len(client.calls) == 2
+    assert "m2" in str(client.calls[1][1][-1]["content"])  # the cover error is fed back
+    assert len(result.plan.shots) == 2
+    assert [row.valid for row in logged(session_factory)] == [False, True]
+
+
+def test_plan_never_covering_fails_after_fallback(session_factory: Callable[[], Session]) -> None:
+    client = ScriptedClient([plan_json(["m1"])] * 3)
+    with pytest.raises(LlmFailed):
+        planner(client, session_factory).plan("a mug ad", BRIEF, None)
+    assert [c[0] for c in client.calls] == ["planner/x", "planner/x", "fallback/x"]
+    assert len(logged(session_factory)) == 3
+
+
+def test_route_uses_small_job_model(session_factory: Callable[[], Session]) -> None:
+    client = ScriptedClient(['{"recipe": "shorts_ugc", "suggestion": null}'])
+    result = planner(client, session_factory).route("a mug ad")
+    assert result == RouteResult(recipe="shorts_ugc")
+    assert client.calls[0][0] == "small/x"
+    assert "a mug ad" in all_text(client)
+    assert [row.purpose for row in logged(session_factory)] == ["route"]
+
+
+def test_brief_returns_usage_across_attempts(session_factory: Callable[[], Session]) -> None:
+    class Metered(ScriptedClient):
+        def complete(self, model, messages, json_schema):  # type: ignore[no-untyped-def]
+            reply = super().complete(model, messages, json_schema)
+            return LlmReply(reply.content, "served/y", 10, 5, 0.01)
+
+    client = Metered(['{"nope": 1}', BRIEF.model_dump_json()])
+    result = planner(client, session_factory).brief("a mug ad")
+    assert isinstance(result, BriefResult)
+    assert result.brief == BRIEF
+    assert result.model_used == "served/y"
+    assert (result.tokens_in, result.tokens_out) == (20, 10)  # both attempts are paid for
+    assert result.cost_usd == pytest.approx(0.02)
+    assert "a mug ad" in all_text(client)
+
+
+def test_rewrite_returns_only_a_prompt(session_factory: Callable[[], Session]) -> None:
+    client = ScriptedClient(['{"prompt": "steam rising, tighter", "reason": "closer"}'])
+    target = shot(1, ["m2"])
+    result = planner(client, session_factory).rewrite_shot(BRIEF, target, "tighter please")
+    assert result == RewriteResult(prompt="steam rising, tighter", reason="closer")
+    text = all_text(client)
+    assert target.prompt in text and "tighter please" in text
+    assert client.calls[0][2] == RewriteResult.model_json_schema()
+    assert client.calls[0][0] == "planner/x"
+    assert [row.purpose for row in logged(session_factory)] == ["rewrite"]
+
+
+def test_sessions_are_closed_after_each_call(tmp_path: Path) -> None:
+    engine = make_engine(f"sqlite:///{tmp_path / 'closed.db'}")
+    init_db(engine)
+    opened: list[Session] = []
+
+    def factory() -> Session:
+        opened.append(Session(engine))
+        return opened[-1]
+
+    client = ScriptedClient(['{"recipe": "shorts_ugc"}'])
+    planner(client, factory).route("x")
+    assert len(opened) == 1
+    assert opened[0].in_transaction() is False
