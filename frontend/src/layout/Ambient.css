@@ -1,6 +1,8 @@
 /*
- * Ambient mist: radial lights (no filter blur, so it stays cheap) drifting on long,
- * out-of-step loops so the pattern never visibly repeats. Transform-only animation.
+ * Ambient dusk: a deep indigo sky that warms toward a low horizon, with violet light and
+ * long soft clouds drifting through it. Radial gradients only (no filter blur, so it stays
+ * cheap) on long, out-of-step loops so the pattern never visibly repeats. Transform-only
+ * animation.
  */
 .ambient {
   position: fixed;
@@ -8,8 +10,7 @@
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
-  background:
-    linear-gradient(180deg, #e4e8ef 0%, #d9dee7 55%, #d3d7df 100%);
+  background: linear-gradient(180deg, #0d0b1a 0%, #151033 46%, #221650 78%, #2c1a54 100%);
 }
 
 .ambient__light {
@@ -18,48 +19,76 @@
   height: 70vmax;
   border-radius: 50%;
   will-change: transform;
-  animation: ambient-drift 48s ease-in-out infinite alternate;
+  animation: ambient-drift 54s ease-in-out infinite alternate;
 }
 
-.ambient__light--sky {
-  top: -30vmax;
-  left: 10vmax;
-  background: radial-gradient(closest-side, rgba(176, 200, 240, 0.95), rgba(176, 200, 240, 0));
+/* Deep indigo, high and to the left, where the sky is darkest and richest. */
+.ambient__light--indigo {
+  top: -34vmax;
+  left: -8vmax;
+  background: radial-gradient(closest-side, rgba(70, 58, 190, 0.7), rgba(70, 58, 190, 0));
 }
 
-.ambient__light--lilac {
-  top: 10vmax;
-  right: -28vmax;
-  background: radial-gradient(closest-side, rgba(214, 204, 236, 0.85), rgba(214, 204, 236, 0));
-  animation-duration: 61s;
-  animation-delay: -20s;
-}
-
-.ambient__light--mist {
-  bottom: -34vmax;
-  left: -20vmax;
-  background: radial-gradient(closest-side, rgba(190, 214, 220, 0.9), rgba(190, 214, 220, 0));
-  animation-duration: 55s;
-  animation-delay: -35s;
-}
-
-.ambient__light--warm {
-  bottom: -30vmax;
-  right: 0;
-  width: 55vmax;
-  height: 55vmax;
-  background: radial-gradient(closest-side, rgba(236, 222, 210, 0.75), rgba(236, 222, 210, 0));
+/* Violet, entering from the right. */
+.ambient__light--violet {
+  top: 4vmax;
+  right: -30vmax;
+  background: radial-gradient(closest-side, rgba(139, 92, 246, 0.5), rgba(139, 92, 246, 0));
   animation-duration: 67s;
-  animation-delay: -10s;
+  animation-delay: -22s;
 }
 
-/* The work light: a clearer blue that breathes in while something is being made. */
+/* The warm horizon: a low wide glow of rose and amber under the glass. */
+.ambient__light--horizon {
+  bottom: -46vmax;
+  left: 50%;
+  width: 120vmax;
+  height: 70vmax;
+  margin-left: -60vmax;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgba(255, 150, 110, 0.34),
+    rgba(236, 100, 140, 0.22) 55%,
+    rgba(236, 100, 140, 0)
+  );
+  animation-name: ambient-horizon;
+  animation-duration: 79s;
+  animation-delay: -31s;
+}
+
+/* Clouds: long, low ellipses of violet-pink that slide sideways along the horizon. */
+.ambient__cloud {
+  position: absolute;
+  width: 90vmax;
+  height: 16vmax;
+  border-radius: 50%;
+  will-change: transform;
+  background: radial-gradient(closest-side, rgba(190, 160, 255, 0.2), rgba(190, 160, 255, 0));
+  animation: ambient-cloud 90s ease-in-out infinite alternate;
+}
+
+.ambient__cloud--high {
+  bottom: 30vh;
+  left: -20vmax;
+}
+
+.ambient__cloud--low {
+  bottom: 9vh;
+  right: -34vmax;
+  height: 12vmax;
+  background: radial-gradient(closest-side, rgba(255, 170, 150, 0.2), rgba(255, 170, 150, 0));
+  animation-duration: 112s;
+  animation-delay: -47s;
+}
+
+/* The work light: a brighter violet that breathes in while something is being made. */
 .ambient__light--work {
-  top: 15vmax;
-  left: 20vmax;
+  top: 12vmax;
+  left: 18vmax;
   width: 60vmax;
   height: 60vmax;
-  background: radial-gradient(closest-side, rgba(120, 170, 255, 0.55), rgba(120, 170, 255, 0));
+  background: radial-gradient(closest-side, rgba(160, 135, 255, 0.5), rgba(160, 135, 255, 0));
   opacity: 0;
   transition: opacity 1.6s ease;
   animation-duration: 23s;
@@ -69,16 +98,22 @@
   opacity: 1;
 }
 
-/* A diagonal sheen across the top, like light on a window. */
-.ambient__streak {
-  position: absolute;
-  top: -20vh;
-  left: 25vw;
-  width: 30vw;
-  height: 70vh;
-  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.45), transparent);
-  transform: rotate(-24deg);
-  animation: ambient-sheen 40s ease-in-out infinite alternate;
+@keyframes ambient-horizon {
+  from {
+    transform: translate3d(-6vmax, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(6vmax, -3vmax, 0) scale(1.08);
+  }
+}
+
+@keyframes ambient-cloud {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(34vmax, -2vmax, 0);
+  }
 }
 
 @keyframes ambient-drift {
@@ -93,21 +128,10 @@
   }
 }
 
-@keyframes ambient-sheen {
-  from {
-    transform: translate3d(-10vw, 0, 0) rotate(-24deg);
-    opacity: 0.6;
-  }
-  to {
-    transform: translate3d(20vw, 4vh, 0) rotate(-20deg);
-    opacity: 1;
-  }
-}
-
 /* Reduced motion: the same light, standing still; the work light still fades in. */
 @media (prefers-reduced-motion: reduce) {
   .ambient__light,
-  .ambient__streak {
+  .ambient__cloud {
     animation: none;
   }
 }

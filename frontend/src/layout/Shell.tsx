@@ -8,8 +8,8 @@ import { Ambient } from "./Ambient";
 import "./Shell.css";
 
 /**
- * The frame around every screen: product name, the five-step run nav and the demo-mode
- * chip. Asks /api/health once so the chip reflects the backend, not a build flag.
+ * The frame around every screen: product name, the five-step run nav and the concept label and
+ * the demo-mode chip. Asks /api/health once so the chip reflects the backend, not a build flag.
  */
 export function Shell() {
   const [health, setHealth] = useState<Health | null>(null);
@@ -41,19 +41,23 @@ export function Shell() {
         <div className="topbar__inner">
           <Link to="/" className="topbar__name">
             <span className="topbar__mark" aria-hidden="true" />
-            Imagine Engine
+            <span className="topbar__wordmark">Imagine Engine</span>
           </Link>
           <StepNav runStage={runStage} />
-          {demoMode && (
-            // The meaning is in the words, not a tooltip; narrow screens show "Demo" and
-            // keep the full sentence for screen readers.
-            <span className="topbar__demo pill">
-              <span className="topbar__demo-long">Demo: nothing is charged</span>
-              <span className="topbar__demo-short" aria-hidden="true">
-                Demo
+          <div className="topbar__tags">
+            {/* Says what this is, in words: a concept for Magic Hour, not its product or logo. */}
+            <span className="topbar__tag topbar__concept pill">Concept for Magic Hour</span>
+            {demoMode && (
+              // The meaning is in the words, not a tooltip; narrow screens show "Demo" and
+              // keep the full sentence for screen readers.
+              <span className="topbar__tag topbar__demo pill">
+                <span className="topbar__demo-long">Demo: nothing is charged</span>
+                <span className="topbar__demo-short" aria-hidden="true">
+                  Demo
+                </span>
               </span>
-            </span>
-          )}
+            )}
+          </div>
         </div>
       </header>
       <Outlet context={{ health, setRunStage } satisfies ShellContext} />
@@ -97,7 +101,7 @@ function Check() {
  * The run's steps as pill tabs, answering "where am I, and how far along?": steps done
  * carry a check, the step where the run's work is now is blue with a dot (it pulses while
  * the backend works), later steps are dimmed but named, and the step you are looking at is
- * the raised white pill. Before a run exists only Idea leads anywhere; the others are plain
+ * the raised glass pill. Before a run exists only Idea leads anywhere; the others are plain
  * text, not controls.
  */
 function StepNav({ runStage }: { runStage: RunStage | null }) {

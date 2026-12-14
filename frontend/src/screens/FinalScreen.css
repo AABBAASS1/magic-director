@@ -15,9 +15,9 @@
   width: auto;
   max-width: 100%;
   aspect-ratio: 9 / 16;
-  background: #1d1d1f;
+  background: #0a0818;
   border-radius: var(--radius-frame);
-  box-shadow: var(--shadow-frame);
+  box-shadow: inset 0 0 0 1px var(--color-hairline), var(--shadow-frame);
 }
 
 @media (max-width: 560px) {

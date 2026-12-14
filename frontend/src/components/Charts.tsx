@@ -44,13 +44,13 @@ export function ForecastRing({
           <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
             {over ? (
               <>
-                <stop offset="0%" stopColor="#ff6a61" />
-                <stop offset="100%" stopColor="#ff3b30" />
+                <stop offset="0%" stopColor="#ff8a83" />
+                <stop offset="100%" stopColor="#ff6159" />
               </>
             ) : (
               <>
-                <stop offset="0%" stopColor="#4da3ff" />
-                <stop offset="100%" stopColor="#007aff" />
+                <stop offset="0%" stopColor="#7dbcff" />
+                <stop offset="100%" stopColor="#4da3ff" />
               </>
             )}
           </linearGradient>

@@ -115,6 +115,15 @@ describe("Shell and IdeaLayout", () => {
     expect(chip.closest(".topbar__demo")).not.toBeNull();
   });
 
+  it("test_concept_label_in_top_bar: says it is a concept for Magic Hour, claims nothing official", () => {
+    renderIdeaPage();
+    const label = screen.getByText("Concept for Magic Hour");
+    expect(label.closest("header.topbar")).not.toBeNull();
+    expect(label).toHaveClass("pill");
+    // No Magic Hour logo: the only image-like thing in the bar is the Imagine Engine mark.
+    expect(document.querySelector("header.topbar img")).toBeNull();
+  });
+
   it("keeps the front door to one task: no tally rail until a run exists", () => {
     renderIdeaPage();
     expect(screen.getByRole("main")).toHaveClass("workspace__main");

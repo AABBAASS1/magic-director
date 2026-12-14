@@ -1,66 +1,88 @@
 /*
- * Design tokens for the "mist" direction (owner instruction and reference, 2026-12-14):
- * a slow-moving blurred light behind frosted glass, very little text, airy display type.
- * Apple system colours still own one credit meaning each, used as fills; text stays ink.
- * The primary action is ink, so blue only ever means full quality.
+ * Design tokens for "dusk mist" (owner decision, 2026-12-14): the look sits next to Magic Hour's
+ * own app. A near-black violet ground under a slow indigo and violet sky with a warm horizon
+ * glow, frosted glass on top, violet primary actions, white type. Every credit hue is tuned
+ * for the dark ground (text >= 4.5:1, fills and meters >= 3:1 against the glass over canvas;
+ * checked by scripts/contrast.mjs). Blue still means only full quality.
  */
 :root {
+  color-scheme: dark;
+
   /* Canvas and materials */
-  --color-canvas: #dfe3ea;
-  --color-card: rgba(255, 255, 255, 0.58);
-  --blur-glass: saturate(160%) blur(28px);
-  --color-card-solid: #ffffff;
-  --color-glass: rgba(255, 255, 255, 0.5);
-  --color-hairline: rgba(60, 60, 67, 0.14);
-  --color-ink: #1d1d1f;
-  /* Secondary text: darker than Apple's, because glass over the moving mist is greyer than white. */
-  --color-ink-muted: #505057;
-  /* Tertiary labels (column heads, steps not reached): 4.8:1 on the step track. */
-  --color-ink-faint: #636369;
+  --color-canvas: #0d0b1a;
+  --color-card: rgba(255, 255, 255, 0.07);
+  --blur-glass: saturate(150%) blur(28px) brightness(0.55);
+  /* The solid stand-in for glass (reduced transparency, higher contrast, focused fields). */
+  --color-card-solid: #1a1731;
+  --color-glass: rgba(255, 255, 255, 0.09);
+  /* The lit top edge that makes glass read as a material on a dark ground. */
+  --color-glass-edge: rgba(255, 255, 255, 0.16);
+  --color-hairline: rgba(255, 255, 255, 0.12);
+  --color-ink: #f4f2ff;
+  /* Secondary text: tinted from the violet ground, not grey. */
+  --color-ink-muted: #bdb8dc;
+  /* Tertiary labels (column heads, steps not reached). */
+  --color-ink-faint: #bab4da;
   --color-on-fill: #ffffff;
+  /* A raised pill on glass: the chosen segment, a neutral verdict. */
+  --color-raised: rgba(255, 255, 255, 0.16);
 
-  /* One meaning each (Apple system palette) */
-  --color-full-quality: #007aff; /* full quality and the primary action */
-  --color-drafts: #30b0c7;
-  --color-reroll: #af52de;
-  --color-saved: #34c759;
-  --color-reserved: #ffcc00; /* fill only */
-  --color-cap: #ff3b30; /* cap, overrun and errors */
-  --color-forecast: #c7c7cc;
-  --color-headroom: rgba(118, 118, 128, 0.12);
+  /* One meaning each, retuned for dark */
+  --color-full-quality: #4da3ff; /* full quality only */
+  --color-drafts: #3cc8de;
+  --color-reroll: #d98bf5;
+  --color-saved: #4ade80;
+  --color-reserved: #ffd24a; /* fill only */
+  --color-cap: #ff6159; /* cap, overrun and errors */
+  --color-forecast: #a6a1cc;
+  --color-headroom: rgba(255, 255, 255, 0.08);
 
-  /* Text versions of the hues, darkened to pass 4.5:1 on white */
-  --color-link: #0057ad;
-  --color-cap-text: #b3140a;
-  --color-saved-text: #176b2c;
+  /* The primary action's own violet (not a credit meaning) */
+  --color-violet: #8b73ff;
+
+  /* Text versions of the hues, lightened for the dark ground */
+  --color-link: #c9bfff;
+  --color-blue-text: #a4d0ff;
+  --color-teal-text: #86e4f1;
+  --color-reroll-text: #efc2fc;
+  --color-cap-text: #ffaaa4;
+  --color-saved-text: #6eeaa0;
 
   /* Gradient fills: a lighter top-left to the hue, so bars read as lit material */
-  --fill-full-quality: linear-gradient(135deg, #3d9bff, #007aff);
+  --fill-full-quality: linear-gradient(135deg, #7dbcff, #4da3ff);
   /* Drafts stay a flat teal: a teal gradient reads as decoration, not data. */
-  --fill-drafts: #30b0c7;
-  --fill-reroll: linear-gradient(135deg, #c77df0, #af52de);
-  --fill-saved: linear-gradient(135deg, #5ad97a, #34c759);
-  --fill-reserved: linear-gradient(135deg, #ffdb4d, #ffcc00);
-  --fill-cap: linear-gradient(135deg, #ff6a61, #ff3b30);
-  --fill-spent: linear-gradient(135deg, #48484f, #1d1d1f);
-  --fill-forecast: linear-gradient(135deg, #d8d8dc, #c7c7cc);
+  --fill-drafts: #3cc8de;
+  --fill-reroll: linear-gradient(135deg, #e8b0fb, #d98bf5);
+  --fill-saved: linear-gradient(135deg, #7ff0a8, #4ade80);
+  --fill-reserved: linear-gradient(135deg, #ffe27a, #ffd24a);
+  --fill-cap: linear-gradient(135deg, #ff8a83, #ff6159);
+  --fill-spent: linear-gradient(135deg, #ffffff, #cfc9f5);
+  --fill-forecast: linear-gradient(135deg, #bab5dc, #a6a1cc);
 
   /* Tints for messages */
-  --color-cap-tint: rgba(255, 59, 48, 0.1);
-  --color-blue-tint: rgba(0, 122, 255, 0.1);
-  --color-blue-tint-strong: rgba(0, 122, 255, 0.16);
-  --color-fill: rgba(118, 118, 128, 0.12);
-  --color-fill-strong: rgba(118, 118, 128, 0.2);
+  --color-cap-tint: rgba(255, 97, 89, 0.16);
+  --color-action-tint: rgba(139, 115, 255, 0.16);
+  --color-action-tint-strong: rgba(139, 115, 255, 0.26);
+  --color-fill: rgba(255, 255, 255, 0.08);
+  --color-fill-strong: rgba(255, 255, 255, 0.14);
 
-  /* Primary control */
-  --fill-primary: linear-gradient(180deg, #34343a, #111114);
-  --fill-primary-hover: linear-gradient(180deg, #45454c, #1d1d21);
-  --shadow-primary: 0 1px 2px rgba(0, 0, 0, 0.2), 0 6px 16px rgba(0, 0, 0, 0.18);
+  /* Focus: a light violet ring that reads on every surface */
+  --color-fq-tint: rgba(77, 163, 255, 0.16);
+  --color-teal-tint: rgba(60, 200, 222, 0.16);
+  --color-saved-tint: rgba(74, 222, 128, 0.15);
+  --color-reroll-tint: rgba(217, 139, 245, 0.16);
+  --color-focus: rgba(184, 169, 255, 0.85);
 
-  /* Depth: soft, layered, offset shadows */
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.06);
-  --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 12px rgba(0, 0, 0, 0.08);
-  --shadow-frame: 0 2px 6px rgba(0, 0, 0, 0.1), 0 12px 28px rgba(0, 0, 0, 0.14);
+  /* Primary control: violet, lit from above */
+  --fill-primary: linear-gradient(180deg, #7157ec, #5233d4);
+  --fill-primary-hover: linear-gradient(180deg, #7459ee, #5a3adb);
+  --shadow-primary: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 1px 2px rgba(5, 3, 20, 0.5),
+    0 6px 14px rgba(5, 3, 20, 0.45);
+
+  /* Depth: on a dark ground shadows deepen and the lit top edge does the lifting */
+  --shadow-card: 0 1px 2px rgba(5, 3, 20, 0.4), 0 12px 32px rgba(5, 3, 20, 0.35);
+  --shadow-raised: 0 1px 2px rgba(5, 3, 20, 0.5), 0 4px 14px rgba(5, 3, 20, 0.4);
+  --shadow-frame: 0 2px 6px rgba(5, 3, 20, 0.5), 0 14px 32px rgba(5, 3, 20, 0.55);
 
   /* Type: Funnel Display for the few big lines, Funnel Sans for the rest (styles/fonts.css) */
   --font-display: "Funnel Display", "Funnel Sans", system-ui, sans-serif;

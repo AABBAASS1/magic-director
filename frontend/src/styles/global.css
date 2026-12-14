@@ -26,7 +26,7 @@ body {
   font-size: var(--text-body);
   line-height: var(--leading-body);
   letter-spacing: -0.012em;
-  caret-color: var(--color-full-quality);
+  caret-color: var(--color-violet);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   background-color: var(--color-canvas);
@@ -66,12 +66,12 @@ p {
 }
 
 ::selection {
-  background: rgba(0, 122, 255, 0.22);
+  background: rgba(139, 115, 255, 0.4);
   color: var(--color-ink);
 }
 
 :focus-visible {
-  outline: 3px solid rgba(0, 122, 255, 0.55);
+  outline: 3px solid var(--color-focus);
   outline-offset: 2px;
 }
 
@@ -109,8 +109,8 @@ a:hover {
   -webkit-backdrop-filter: var(--blur-glass);
   backdrop-filter: var(--blur-glass);
   border-radius: var(--radius-card);
-  /* A lit top edge, so glass reads as glass on the pale mist. */
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), var(--shadow-card);
+  /* A lit top edge, so glass reads as glass on the dark sky. */
+  box-shadow: inset 0 1px 0 var(--color-glass-edge), var(--shadow-card);
   padding: var(--space-24);
 }
 
@@ -145,28 +145,28 @@ a:hover {
   letter-spacing: 0;
   white-space: nowrap;
   color: var(--color-ink);
-  background: rgba(255, 255, 255, 0.55);
+  background: var(--color-glass);
 }
 
-/* A neutral verdict on glass: ink on white, so blue keeps meaning full quality. */
+/* A neutral verdict on glass: light on a raised pill, so blue keeps meaning full quality. */
 .pill--neutral {
   color: var(--color-ink);
-  background: rgba(255, 255, 255, 0.7);
+  background: var(--color-raised);
 }
 
 .pill--blue {
-  color: #0058b8;
-  background: var(--color-blue-tint);
+  color: var(--color-blue-text);
+  background: var(--color-fq-tint);
 }
 
 .pill--teal {
-  color: #136d7c;
-  background: rgba(48, 176, 199, 0.14);
+  color: var(--color-teal-text);
+  background: var(--color-teal-tint);
 }
 
 .pill--green {
   color: var(--color-saved-text);
-  background: rgba(52, 199, 89, 0.14);
+  background: var(--color-saved-tint);
 }
 
 .pill--red {
@@ -175,8 +175,8 @@ a:hover {
 }
 
 .pill--purple {
-  color: #8135a8;
-  background: rgba(175, 82, 222, 0.13);
+  color: var(--color-reroll-text);
+  background: var(--color-reroll-tint);
 }
 
 /* A coloured dot that keys a hue to its meaning. */
@@ -218,9 +218,9 @@ a:hover {
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: var(--leading-tight);
-  /* The blue darkened for text on tints (4.9:1 on the grey fill, 5.2:1 on the blue tint). */
+  /* Light violet for text on the violet tint (see scripts/contrast.mjs). */
   color: var(--color-link);
-  background: var(--color-blue-tint);
+  background: var(--color-action-tint);
   border: 0;
   border-radius: var(--radius-pill);
   cursor: pointer;
@@ -232,7 +232,7 @@ a:hover {
 }
 
 .button:hover {
-  background: var(--color-blue-tint-strong);
+  background: var(--color-action-tint-strong);
   text-decoration: none;
 }
 
@@ -241,7 +241,7 @@ a:hover {
   transform: scale(0.97);
 }
 
-/* The one primary per screen: a lit blue pill with a soft coloured shadow. */
+/* The one primary per screen: a lit violet pill with a soft coloured shadow. */
 .button--primary {
   min-height: 50px;
   padding: 0 var(--space-24);
@@ -263,18 +263,17 @@ a:hover {
 
 .button:disabled,
 .button:disabled:hover {
-  color: rgba(60, 60, 67, 0.45);
+  color: rgba(244, 242, 255, 0.5);
   background: var(--color-fill);
   box-shadow: none;
   cursor: not-allowed;
 }
 
-/* The primary stays recognisably the primary while it waits: dimmed blue, not grey. */
-/* Not yet: a pale ink pill with readable ink text, not a greyed-out black one. */
+/* Not yet: a quiet glass pill with readable muted text, not a greyed-out violet one. */
 .button--primary:disabled,
 .button--primary:disabled:hover {
   color: var(--color-ink-muted);
-  background: rgba(17, 17, 20, 0.08);
+  background: var(--color-fill);
   box-shadow: none;
   opacity: 1;
 }
@@ -459,19 +458,19 @@ a:hover {
   background: var(--color-fill-strong);
 }
 
-/* Focus: the field lifts to white with a soft blue ring. */
+/* Focus: the field lifts to a solid dusk surface with a violet ring. */
 .input:focus-visible,
 .select:focus-visible,
 .textarea:focus-visible,
 .input:focus,
 .textarea:focus {
   background: var(--color-card-solid);
-  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.35);
+  box-shadow: 0 0 0 3px rgba(139, 115, 255, 0.55);
 }
 
 .input::placeholder,
 .textarea::placeholder {
-  color: rgba(60, 60, 67, 0.75);
+  color: rgba(189, 184, 220, 0.8);
 }
 
 .input:disabled,
@@ -484,7 +483,7 @@ a:hover {
 
 .input[aria-invalid="true"] {
   background: var(--color-cap-tint);
-  box-shadow: 0 0 0 2px rgba(255, 59, 48, 0.6);
+  box-shadow: 0 0 0 2px rgba(255, 97, 89, 0.7);
 }
 
 .textarea {
@@ -506,10 +505,10 @@ a:hover {
   width: 20px;
   height: 20px;
   margin: 0;
-  accent-color: var(--color-full-quality);
+  accent-color: var(--color-violet);
 }
 
-/* ---- segmented control: radios in a rounded track, the choice a raised white pill ---- */
+/* ---- segmented control: radios in a rounded track, the choice a raised glass pill ---- */
 
 .segmented {
   display: inline-flex;
@@ -553,8 +552,8 @@ a:hover {
 }
 
 .segmented__option input:checked + .segmented__label {
-  background: var(--color-card-solid);
-  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04), 0 3px 8px rgba(0, 0, 0, 0.12);
+  background: var(--color-raised);
+  box-shadow: inset 0 1px 0 var(--color-glass-edge), 0 2px 8px rgba(5, 3, 20, 0.4);
 }
 
 .segmented__option input:active:not(:disabled) + .segmented__label {
@@ -562,7 +561,7 @@ a:hover {
 }
 
 .segmented__option input:focus-visible + .segmented__label {
-  outline: 3px solid rgba(0, 122, 255, 0.55);
+  outline: 3px solid var(--color-focus);
   outline-offset: 1px;
 }
 

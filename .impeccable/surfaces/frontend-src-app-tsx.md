@@ -26,3 +26,15 @@ FORM: Four visualizations, inline SVG/CSS only, each with a text alternative: (1
 KEPT: every number from the backend, formulas verbatim behind one "Show the math" per area, one primary per screen, the hue-per-meaning rule, the word cuts of the 2026-12-14 calmer pass.
 
 FINISH: "unreviewed and undocumented is unfinished; this build ends with screenshots looked at, the detector run, DESIGN.md and this contract updated, and the report written"
+
+## Update 2026-12-14: dusk mist (owner decision, Phase 2 Task 11)
+
+REASON: the product must read as a feature that could ship inside Magic Hour, whose app is near-black with violet/indigo accents. Mode: Operate; colour world redesigned, structure kept.
+
+OWN-WORLD: a dark dusk. Canvas #0d0b1a, ink #f4f2ff, a slowly drifting indigo and violet sky with a warm horizon glow and two low clouds behind frosted glass (white 7 to 16%, lit top edge, backdrop brightness 0.55). Transform and opacity only; still under prefers-reduced-motion; the work light (violet) still fades in while the backend works. Violet gradient primary (#7157ec to #5233d4, white text); the current step is a raised glass pill so the violet stays the screen's one action. Funnel Display and Funnel Sans kept.
+
+COLOUR MEANINGS (one each, retuned for dark; proved by frontend/scripts/contrast.mjs): full quality blue #4da3ff, drafts teal #3cc8de, re-roll #d98bf5, saved #4ade80, reserved #ffd24a (fill only), cap #ff6159, forecast #a6a1cc, spent #cfc9f5. Text versions are lighter variants (>= 4.5:1), fills >= 3:1.
+
+LABEL: "Concept for Magic Hour" pill in the top bar beside the demo chip. No Magic Hour logo, no claim of being official. Never Higgsfield's name, visuals or copy.
+
+ACCESSIBILITY: reduced transparency swaps glass for solid #1a1731; higher contrast hides the sky and uses solid surfaces with light edges; reduced motion stops the sky.

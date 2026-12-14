@@ -2,28 +2,30 @@
 name: Imagine Engine
 description: A credit-smart AI video agent on a slowly moving mist behind frosted glass, with airy Funnel Display headlines, an ink primary action and every credit shown as a lit visual against a hard cap.
 colors:
-  canvas: "#dfe3ea"
-  card: "rgba(255, 255, 255, 0.58)"
-  card-solid: "#ffffff"
-  glass: "rgba(255, 255, 255, 0.5)"
-  hairline: "rgba(60, 60, 67, 0.14)"
-  ink: "#1d1d1f"
-  ink-muted: "#505057"
-  ink-faint: "#636369"
-  fill: "rgba(118, 118, 128, 0.12)"
-  fill-strong: "rgba(118, 118, 128, 0.2)"
-  full-quality-blue: "#007aff"
-  link-blue: "#0057ad"
-  drafts-teal: "#30b0c7"
-  reroll-purple: "#af52de"
-  saved-green: "#34c759"
-  saved-text: "#176b2c"
-  reserved-yellow: "#ffcc00"
-  cap-red: "#ff3b30"
-  cap-text: "#c4170c"
-  cap-tint: "rgba(255, 59, 48, 0.1)"
-  forecast-grey: "#c7c7cc"
-  blue-tint: "rgba(0, 122, 255, 0.1)"
+  canvas: "#0d0b1a"
+  card: "rgba(255, 255, 255, 0.07)"
+  card-solid: "#1a1731"
+  glass: "rgba(255, 255, 255, 0.09)"
+  raised: "rgba(255, 255, 255, 0.16)"
+  hairline: "rgba(255, 255, 255, 0.12)"
+  ink: "#f4f2ff"
+  ink-muted: "#bdb8dc"
+  ink-faint: "#bab4da"
+  violet: "#8b73ff"
+  link: "#c9bfff"
+  full-quality-blue: "#4da3ff"
+  full-quality-text: "#a4d0ff"
+  drafts-teal: "#3cc8de"
+  drafts-text: "#86e4f1"
+  reroll-purple: "#d98bf5"
+  reroll-text: "#efc2fc"
+  saved-green: "#4ade80"
+  saved-text: "#6eeaa0"
+  reserved-yellow: "#ffd24a"
+  cap-red: "#ff6159"
+  cap-text: "#ffaaa4"
+  forecast-grey: "#a6a1cc"
+  spent-lavender: "#cfc9f5"
 typography:
   large-title:
     fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Display, SF Pro Text, system-ui, Segoe UI, Roboto, Helvetica Neue, sans-serif"
@@ -82,41 +84,53 @@ spacing:
   space-48: "48px"
 components:
   button-primary:
-    background: "linear-gradient(180deg, #0a84ff, #0066dd)"
+    background: "linear-gradient(180deg, #7157ec, #5233d4)"
     textColor: "#ffffff"
     rounded: "{rounded.pill}"
     height: "50px"
     padding: "0 24px"
-    shadow: "0 1px 2px rgba(0,102,221,.24), 0 6px 16px rgba(0,122,255,.28)"
+    shadow: "inset 0 1px 0 rgba(255,255,255,.28), 0 1px 2px rgba(5,3,20,.5), 0 6px 14px rgba(5,3,20,.45)"
   button-secondary:
-    backgroundColor: "{colors.blue-tint}"
-    textColor: "{colors.link-blue}"
+    backgroundColor: "rgba(139, 115, 255, 0.16)"
+    textColor: "{colors.link}"
     rounded: "{rounded.pill}"
     height: "44px"
   button-reroll:
-    backgroundColor: "rgba(175, 82, 222, 0.12)"
-    textColor: "#8135a8"
+    backgroundColor: "rgba(217, 139, 245, 0.16)"
+    textColor: "{colors.reroll-text}"
     rounded: "{rounded.pill}"
   input:
-    backgroundColor: "{colors.fill}"
+    backgroundColor: ""rgba(255, 255, 255, 0.08)""
     rounded: "{rounded.field}"
     height: "44px"
-    focus: "white fill + 0 0 0 3px rgba(0,122,255,.35)"
+    focus: "solid dusk fill + 0 0 0 3px rgba(139,115,255,.55)"
   segmented-control:
-    track: "{colors.fill}"
-    selected: "white raised pill"
+    track: ""rgba(255, 255, 255, 0.08)""
+    selected: "raised glass pill"
   card:
     backgroundColor: "{colors.card}"
     rounded: "{rounded.card}"
-    shadow: "0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.06)"
+    shadow: "inset 0 1px 0 rgba(255,255,255,.16), 0 1px 2px rgba(5,3,20,.4), 0 12px 32px rgba(5,3,20,.35)"
     padding: "24px"
   topbar:
     backgroundColor: "{colors.glass}"
-    backdropFilter: "saturate(180%) blur(20px)"
+    backdropFilter: "saturate(150%) blur(28px) brightness(0.55)"
     height: "60px"
 ---
 
-> **Current direction (owner, 2026-12-14, after the Hark reference): "mist".** A slow, transform-only
+> **2026-12-14, dusk mist (owner decision, Phase 2 Task 11).** The light "mist" below is replaced by a
+> dark **dusk mist** that sits next to Magic Hour's own app: ground `#0d0b1a`, white type `#f4f2ff`, a slow
+> indigo and violet sky with a warm horizon glow and low clouds (`layout/Ambient.tsx`, transform-only,
+> still under reduced motion; the brighter "work light" is now violet), frosted glass at 7 to 16% white
+> with a lit top edge and a `brightness(0.55)` backdrop so text stays legible over the horizon. Primary
+> actions are a violet gradient; the current step is a raised glass pill. Blue means only full quality.
+> Every credit hue is retuned for the dark ground (text >= 4.5:1, fills >= 3:1, proved by
+> `frontend/scripts/contrast.mjs`, 84 pairs). A "Concept for Magic Hour" pill sits in the top bar; no Magic
+> Hour logo, no claim of being official. Funnel Display and Funnel Sans stay. Where the sections below say
+> white cards, ink pills, Apple-system hex values or light shadows, this note wins; the structure (one
+> surface level, one primary, math one level deeper, where-am-I) is unchanged.
+
+> **Previous direction (owner, 2026-12-14, after the Hark reference; superseded above): "mist".** A slow, transform-only
 > mist of radial lights fills the window (`layout/Ambient.tsx`); a brighter blue light fades in
 > while the backend is making something. Cards and top-bar pills are frosted glass over it.
 > Type is Funnel Display for headlines and Funnel Sans for everything else, self-hosted (OFL).
