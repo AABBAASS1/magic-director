@@ -394,7 +394,9 @@ describe("DraftsScreen", () => {
     renderStep("drafts", <DraftsScreen />, pausedRun());
     expect(screen.queryByRole("button", { name: /^(Approve|Regenerate)/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: RENDER_FULL })).not.toBeInTheDocument();
-    expect(screen.getAllByText(/once the budget is raised/).length).toBeGreaterThan(0);
+    // The pause notice above says why; no second sentence repeats it.
+    expect(screen.getByRole("region", { name: /Paused at the budget cap/ })).toBeInTheDocument();
+    expect(screen.queryByText(/once the budget is raised/)).not.toBeInTheDocument();
   });
 
   it("raise budget calls API with confirm true", async () => {

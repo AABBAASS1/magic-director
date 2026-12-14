@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -112,9 +112,13 @@ describe("IdeaScreen", () => {
     );
   });
 
-  it("says so when there are no runs yet", async () => {
+  it("shows no Recent runs section before there are any runs", async () => {
     renderIdea();
-    expect(await screen.findByText(/No runs yet/)).toBeInTheDocument();
+    await waitFor(() => expect(listRunsMock).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "Recent runs" })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText(/No runs yet/)).not.toBeInTheDocument();
   });
 
   it("an example idea fills the box", async () => {

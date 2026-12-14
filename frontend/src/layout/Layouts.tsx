@@ -46,7 +46,7 @@ export function IdeaLayout() {
           {typeof health?.default_budget === "number" && (
             <BudgetMeter tally={NO_RUN} budget={health.default_budget} legend={false} />
           )}
-          <p>No run yet. Your plan's forecast fills this meter.</p>
+          <p>No run yet.</p>
         </RailMessage>
       }
     >

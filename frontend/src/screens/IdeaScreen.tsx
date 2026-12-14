@@ -224,6 +224,9 @@ function RecentRuns() {
     };
   }, []);
 
+  // Nothing to list on a first visit: the section appears once there is a run.
+  if (state.kind === "loaded" && state.runs.length === 0) return null;
+
   return (
     <section ref={section} id="recent" className="recent" aria-labelledby="recent-title">
       <h2 id="recent-title" className="recent__title">
@@ -235,10 +238,7 @@ function RecentRuns() {
           Recent runs could not be loaded. They are still saved; reload the page to try again.
         </p>
       )}
-      {state.kind === "loaded" && state.runs.length === 0 && (
-        <p className="field__hint">No runs yet.</p>
-      )}
-      {state.kind === "loaded" && state.runs.length > 0 && (
+      {state.kind === "loaded" && (
         <ul className="recent__list" aria-labelledby="recent-title">
           {state.runs.map((run) => (
             <li key={run.id} className="recent__item">

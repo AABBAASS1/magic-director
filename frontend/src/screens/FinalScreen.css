@@ -124,12 +124,12 @@
   appearance: none;
   border: 0;
   border-radius: var(--radius);
-  background: var(--color-tint-strong);
+  background: var(--color-tint);
   overflow: hidden;
 }
 
 .final__bar::-webkit-progress-bar {
-  background: var(--color-tint-strong);
+  background: var(--color-tint);
 }
 
 .final__bar::-webkit-progress-value {

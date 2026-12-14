@@ -304,7 +304,9 @@
 }
 
 .breakdown td {
+  padding-left: var(--space-16);
   text-align: right;
+  white-space: nowrap;
   font-size: var(--text-16);
   font-weight: 600;
 }

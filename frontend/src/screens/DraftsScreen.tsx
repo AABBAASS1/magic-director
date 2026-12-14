@@ -164,13 +164,8 @@ function FinalizeBar({ run, forecast }: { run: RunOut; forecast: Forecast }) {
     unapproved.every((shot) => shot.status === "DRAFT_READY");
   const cost = formatCredits(forecast.finalize_cost);
 
-  // The run ended (failed) or stopped at the cap: other notices on the screen say why.
-  if (run.status === "FAILED") return null;
-  if (run.status === "PAUSED_BUDGET") {
-    return (
-      <p className="finalize__moved">Review continues once the budget is raised.</p>
-    );
-  }
+  // The run ended (failed) or stopped at the cap: the notice above says why and what next.
+  if (run.status === "FAILED" || run.status === "PAUSED_BUDGET") return null;
   if (run.status === "FINALIZING" || run.status === "FINAL_READY") {
     return (
       <p className="finalize__moved">

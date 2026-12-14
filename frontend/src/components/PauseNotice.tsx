@@ -166,7 +166,7 @@ function RaiseForm({
             />
             <span>
               Cover the next render: <span className="num">{formatCredits(coverNext)}</span>
-              <span className="pause__choice-hint">Smaller, but it may pause again.</span>
+              <span className="pause__choice-hint">It may pause again.</span>
             </span>
           </label>
         )}
