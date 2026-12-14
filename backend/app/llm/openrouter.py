@@ -64,10 +64,13 @@ class OpenRouterClient:
         if not isinstance(content, str):
             raise LlmUnavailable("OpenRouter sent an unreadable reply")
         usage = body.get("usage") or {}
-        return LlmReply(
-            content=content,
-            model=body.get("model") or requested_model,
-            tokens_in=int(usage.get("prompt_tokens") or 0),
-            tokens_out=int(usage.get("completion_tokens") or 0),
-            cost_usd=float(usage.get("cost") or 0.0),
-        )
+        try:
+            return LlmReply(
+                content=content,
+                model=body.get("model") or requested_model,
+                tokens_in=int(usage.get("prompt_tokens") or 0),
+                tokens_out=int(usage.get("completion_tokens") or 0),
+                cost_usd=float(usage.get("cost") or 0.0),
+            )
+        except (AttributeError, TypeError, ValueError) as error:
+            raise LlmUnavailable("OpenRouter sent unreadable usage numbers") from error

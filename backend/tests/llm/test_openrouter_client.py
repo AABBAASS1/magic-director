@@ -145,3 +145,21 @@ def test_llm_enabled_follows_a_non_blank_key() -> None:
     assert not Settings(openrouter_api_key="").llm_enabled
     assert not Settings(openrouter_api_key="   ").llm_enabled
     assert Settings(openrouter_api_key="k").llm_enabled
+
+
+@pytest.mark.parametrize(
+    "usage",
+    [
+        "free",
+        [1, 2],
+        {"prompt_tokens": "lots"},
+        {"completion_tokens": {"n": 1}},
+        {"cost": "cheap"},
+    ],
+)
+def test_malformed_usage_is_unavailable(usage: object) -> None:
+    body = {**OK_BODY, "usage": usage}
+    client = make_client(lambda request: httpx.Response(200, json=body))
+    with pytest.raises(LlmUnavailable) as caught:
+        client.complete("m", MESSAGES, None)
+    assert SECRET not in str(caught.value)

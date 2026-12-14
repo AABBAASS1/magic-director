@@ -122,3 +122,19 @@ class BudgetChange(SQLModel, table=True):
     old_budget: int
     new_budget: int
     reason: str
+
+
+class LlmCall(SQLModel, table=True):
+    """One LLM attempt. Costs are US dollars and never mix with Magic Hour credits."""
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    created_at: datetime = Field(default_factory=utc_now)
+    run_id: str | None = Field(default=None, index=True)
+    purpose: str  # route|brief|plan|rewrite|fix|vision
+    model: str
+    tokens_in: int = 0
+    tokens_out: int = 0
+    cost_usd: float = 0.0
+    valid: bool
+    is_fallback: bool = False
+    error: str | None = None
