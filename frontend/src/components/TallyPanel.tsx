@@ -3,7 +3,7 @@ import type { Basis, SavingsSource, Tally } from "../api/types";
 import { formatCredits, formatRate } from "../lib/format";
 import { type MeterFigures, meterDescription, meterSegments, shareOfBudget } from "./budgetMeter";
 import { ForecastRing } from "./Charts";
-import { ringFigure, ringVerdict } from "./charts";
+import { ringFigure, ringVerdict } from "./chartMath";
 import { ShowTheMath } from "./ShowTheMath";
 import "./TallyPanel.css";
 

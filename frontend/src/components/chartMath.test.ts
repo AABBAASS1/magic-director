@@ -8,7 +8,7 @@ import {
   savingsShares,
   shotCostDescription,
   shotCostScale,
-} from "./charts";
+} from "./chartMath";
 
 describe("chart arithmetic and text alternatives", () => {
   it("states the forecast as a whole percent of the budget", () => {

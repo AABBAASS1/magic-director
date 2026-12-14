@@ -9,7 +9,7 @@ import {
   savingsShares,
   shotCostDescription,
   shotCostScale,
-} from "./charts";
+} from "./chartMath";
 import "./Charts.css";
 
 const RING_RADIUS = 46;
