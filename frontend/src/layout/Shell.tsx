@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useMatch } from "react-router-dom";
 import { getHealth } from "../api/client";
 import type { Health, RunStatus } from "../api/types";
-import { STEPS, runStepSlug } from "../steps";
+import { type StepState, stepStates } from "../lib/stage";
+import { STEPS, type StepSlug } from "../steps";
 import "./Shell.css";
 
 /**
@@ -11,8 +12,8 @@ import "./Shell.css";
  */
 export function Shell() {
   const [health, setHealth] = useState<Health | null>(null);
-  // The open run's status, reported by RunLayout, so the step nav can say what is next.
-  const [runStatus, setRunStatus] = useState<RunStatus | null>(null);
+  // The open run's status and step, reported by RunLayout, so the step nav shows progress.
+  const [runStage, setRunStage] = useState<RunStage | null>(null);
   const demoMode = health?.demo_mode ?? false;
 
   useEffect(() => {
@@ -40,7 +41,7 @@ export function Shell() {
             <span className="topbar__mark" aria-hidden="true" />
             Imagine Engine
           </Link>
-          <StepNav runStatus={runStatus} />
+          <StepNav runStage={runStage} />
           {demoMode && (
             // The meaning is in the words, not a tooltip; narrow screens show "Demo" and
             // keep the full sentence for screen readers.
@@ -53,7 +54,7 @@ export function Shell() {
           )}
         </div>
       </header>
-      <Outlet context={{ health, setRunStatus } satisfies ShellContext} />
+      <Outlet context={{ health, setRunStage } satisfies ShellContext} />
     </div>
   );
 }
@@ -62,35 +63,67 @@ export function Shell() {
 export interface ShellContext {
   /** null until /api/health has answered (or if it never does). */
   health: Health | null;
-  /** RunLayout reports the open run's status here (null when no run is open). */
-  setRunStatus: (status: RunStatus | null) => void;
+  /** RunLayout reports the open run's status and step here (null when no run is open). */
+  setRunStage: (stage: RunStage | null) => void;
+}
+
+/** Where the open run is: its status and the step its work is on (see stageOf). */
+export interface RunStage {
+  status: RunStatus;
+  stage: StepSlug;
+  /** True while the backend renders, so the current step's dot can pulse. */
+  working: boolean;
+}
+
+/** Spoken after each step's name, so the check and dot are not the only signal. */
+const STATE_WORDS: Record<StepState, string> = {
+  done: ", done",
+  current: ", now",
+  upcoming: "",
+};
+
+/** A check drawn as two rounded strokes, the same weight as the chevrons. */
+function Check() {
+  return (
+    <svg className="steps__check" viewBox="0 0 12 12" aria-hidden="true">
+      <path d="M2.5 6.4 4.9 8.7 9.5 3.6" />
+    </svg>
+  );
 }
 
 /**
- * Plain tabs for the run's steps, answering "where am I, and where next?": the current
- * step is a raised white pill, the step where the run's work waits carries a blue "next" mark,
- * and steps the run has not reached yet are dimmed. Before a run exists only Idea leads
- * anywhere; the others are plain text, not controls, so they carry no disabled state.
+ * The run's steps as pill tabs, answering "where am I, and how far along?": steps done
+ * carry a check, the step where the run's work is now is blue with a dot (it pulses while
+ * the backend works), later steps are dimmed but named, and the step you are looking at is
+ * the raised white pill. Before a run exists only Idea leads anywhere; the others are plain
+ * text, not controls.
  */
-function StepNav({ runStatus }: { runStatus: RunStatus | null }) {
+function StepNav({ runStage }: { runStage: RunStage | null }) {
   const runMatch = useMatch("/runs/:id/*");
   const runId = runMatch?.params.id;
   const onIdea = useMatch("/") !== null;
-  const currentSlug = onIdea ? "idea" : runMatch?.params["*"]?.split("/")[0];
-  // A finished run has no next step: every step is reachable and nothing waits.
-  const finished = runStatus === "FINAL_READY";
-  const workSlug = runId && runStatus && !finished ? runStepSlug(runStatus) : null;
-  const workIndex = STEPS.findIndex((step) => step.slug === workSlug);
+  const states = stepStates(runId ? runStage : null);
 
   return (
     <nav className="steps" aria-label="Run steps">
       <ol className="steps__list">
-        {STEPS.map((step, index) => {
+        {STEPS.map((step) => {
+          const state = states[step.slug];
+          const pulse = state === "current" && runStage?.working && runId;
+          const className = `steps__item steps__item--${state}${pulse ? " steps__item--working" : ""}`;
+          const content = (
+            <>
+              {state === "done" && <Check />}
+              {state === "current" && <span className="steps__dot" aria-hidden="true" />}
+              {step.label}
+              {STATE_WORDS[state] && <span className="visually-hidden">{STATE_WORDS[state]}</span>}
+            </>
+          );
           if (step.slug === "idea") {
             return (
               <li key={step.slug}>
-                <Link to="/" className="steps__item" aria-current={onIdea ? "page" : undefined}>
-                  {step.label}
+                <Link to="/" className={className} aria-current={onIdea ? "page" : undefined}>
+                  {content}
                 </Link>
               </li>
             );
@@ -98,25 +131,14 @@ function StepNav({ runStatus }: { runStatus: RunStatus | null }) {
           if (!runId) {
             return (
               <li key={step.slug}>
-                <span className="steps__item steps__item--unavailable">{step.label}</span>
+                <span className={`${className} steps__item--unavailable`}>{content}</span>
               </li>
             );
           }
-          const isNext = step.slug === workSlug && step.slug !== currentSlug;
-          const later = workIndex >= 0 && index > workIndex;
           return (
             <li key={step.slug}>
-              <NavLink
-                to={`/runs/${runId}/${step.slug}`}
-                className={`steps__item${later ? " steps__item--later" : ""}`}
-              >
-                {step.label}
-                {isNext && (
-                  <>
-                    <span className="steps__next" aria-hidden="true" />
-                    <span className="visually-hidden">, next</span>
-                  </>
-                )}
+              <NavLink to={`/runs/${runId}/${step.slug}`} className={className}>
+                {content}
               </NavLink>
             </li>
           );

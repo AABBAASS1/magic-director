@@ -6,7 +6,6 @@ import { BaselineCheck, ForecastCheck } from "../components/MoneyStory";
 import { ShowTheMath } from "../components/ShowTheMath";
 import { useRunContext } from "../layout/runContext";
 import { formatCredits } from "../lib/format";
-import { runStepLabel, runStepPath } from "../steps";
 import "./ExportScreen.css";
 
 /**
@@ -46,11 +45,8 @@ export function ExportScreen() {
   if (run.status !== "FINAL_READY") {
     return (
       <div className="screen">
-        <h1 className="screen__title">Export</h1>
-        <p>
-          The final video is not ready yet, so there is nothing to download.{" "}
-          <Link to={runStepPath(run.id, run.status)}>Go to {runStepLabel(run.status)}</Link>
-        </p>
+        <h1 className="screen__title">Download your video</h1>
+        <p className="screen__lead">The final video is not ready yet, so there is nothing to download.</p>
       </div>
     );
   }
@@ -60,7 +56,7 @@ export function ExportScreen() {
 
   return (
     <div className="screen export">
-      <h1 className="screen__title">Export</h1>
+      <h1 className="screen__title">Download your video</h1>
       <div className="card export__file">
         <div className="export__download-row">
           <a

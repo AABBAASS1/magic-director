@@ -208,16 +208,13 @@ describe("FinalScreen", () => {
     );
   });
 
-  it("before full quality starts it points to Drafts", () => {
+  it("before full quality starts it says so (the Now/Next bar links to Drafts)", () => {
     renderStep(
       "final",
       <FinalScreen />,
       makeRun({ status: "DRAFTS_READY", forecast: makeForecast(), shots: shotsWith("DRAFT_READY") }),
     );
-    expect(screen.getByRole("link", { name: "Go to Drafts" })).toHaveAttribute(
-      "href",
-      "/runs/run-1/drafts",
-    );
+    expect(screen.getByText("Full quality starts once every clip is approved.")).toBeInTheDocument();
   });
 
   it("a pause during full quality can be raised here and continues", async () => {
@@ -274,10 +271,6 @@ describe("FinalScreen", () => {
       screen.getByRole("region", { name: "Paused at the budget cap during drafts" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/Full quality has not started/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Go to Drafts" })).toHaveAttribute(
-      "href",
-      "/runs/run-1/drafts",
-    );
   });
 
   it("draws without drafts against spent, the saving named in its text alternative", () => {

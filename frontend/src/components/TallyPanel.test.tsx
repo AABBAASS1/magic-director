@@ -299,4 +299,27 @@ describe("TallyPanel", () => {
     render(<TallyPanel tally={makeTally()} budget={1500} />);
     expect(screen.getByRole("img", { name: /125% of the 1,500 budget, over the budget/ })).toBeInTheDocument();
   });
+
+  it("a finished run's ring shows what was spent, labelled spent, and says Finished", () => {
+    render(
+      <TallyPanel
+        tally={makeTally({ spent: 1680, remaining: 820, closed: true })}
+        budget={2500}
+      />,
+    );
+    expect(
+      screen.getByRole("img", {
+        name: "Spent 1,680 credits, 67% of the 2,500 budget, within the budget",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("spent", { selector: ".ring__unit" })).toBeInTheDocument();
+    expect(screen.getByText("Finished")).toBeInTheDocument();
+    expect(screen.queryByText("Within budget")).not.toBeInTheDocument();
+  });
+
+  it("labels the ring forecast before anything is spent", () => {
+    render(<TallyPanel tally={makeTally()} budget={2500} />);
+    expect(screen.getByText("forecast", { selector: ".ring__unit" })).toBeInTheDocument();
+    expect(screen.getByText("Within budget")).toBeInTheDocument();
+  });
 });

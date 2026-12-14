@@ -98,8 +98,9 @@ export function IdeaScreen() {
           <label htmlFor="idea-text">What do you want to make?</label>
         </h1>
         <p className="screen__lead" id="idea-hint">
-          Nothing is spent until you approve the plan.
+          Make a vertical (9:16) Short or UGC ad from one idea.
         </p>
+        <HowItWorks />
         <textarea
           id="idea-text"
           className="textarea idea__text"
@@ -194,6 +195,29 @@ export function IdeaScreen() {
 
       <RecentRuns />
     </div>
+  );
+}
+
+/** The four steps from idea to video, so a first visit knows the whole path. */
+const HOW_IT_WORKS = [
+  "Describe your idea",
+  "Check the plan and cost",
+  "Review cheap drafts",
+  "Get the final video",
+];
+
+function HowItWorks() {
+  return (
+    <ol className="how" aria-label="How it works">
+      {HOW_IT_WORKS.map((label, index) => (
+        <li key={label} className="how__step" aria-current={index === 0 ? "step" : undefined}>
+          <span className="how__number num" aria-hidden="true">
+            {index + 1}
+          </span>
+          <span className="how__label">{label}</span>
+        </li>
+      ))}
+    </ol>
   );
 }
 

@@ -12,10 +12,42 @@ export function budgetPercent(forecast: number, budget: number): number {
   return Math.round((forecast / budget) * 100);
 }
 
-export function ringDescription(forecast: number, budget: number): string {
-  const percent = budgetPercent(forecast, budget);
-  const verdict = forecast > budget ? "over the budget" : "within the budget";
-  return `Forecast ${formatCredits(forecast)} credits, ${percent}% of the ${formatCredits(budget)} budget, ${verdict}`;
+/** What the ring draws: the forecast before anything is spent, the real spend after. */
+export type RingLabel = "forecast" | "spent";
+
+export interface RingFigure {
+  value: number;
+  label: RingLabel;
+}
+
+/**
+ * Before any credit is spent the ring shows the forecast; once anything is spent, or the
+ * run is closed (its forecast is history), it shows what was spent. Both are backend figures.
+ */
+export function ringFigure(tally: { predicted: number; spent: number; closed: boolean }): RingFigure {
+  if (tally.spent > 0 || tally.closed) return { value: tally.spent, label: "spent" };
+  return { value: tally.predicted, label: "forecast" };
+}
+
+/** The pill beside the ring. */
+export function ringVerdict({
+  value,
+  budget,
+  closed,
+}: {
+  value: number;
+  budget: number;
+  closed: boolean;
+}): "Finished" | "Over budget" | "Within budget" {
+  if (closed) return "Finished";
+  return value > budget ? "Over budget" : "Within budget";
+}
+
+export function ringDescription(value: number, budget: number, label: RingLabel = "forecast"): string {
+  const percent = budgetPercent(value, budget);
+  const verdict = value > budget ? "over the budget" : "within the budget";
+  const name = label === "spent" ? "Spent" : "Forecast";
+  return `${name} ${formatCredits(value)} credits, ${percent}% of the ${formatCredits(budget)} budget, ${verdict}`;
 }
 
 /** The two bars of the savings chart, as shares of the longer one. */

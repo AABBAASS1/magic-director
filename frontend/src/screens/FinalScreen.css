@@ -171,3 +171,9 @@
 .final__shot-name {
   font-weight: 600;
 }
+
+.final__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}

@@ -3,6 +3,7 @@ import type { Basis, SavingsSource, Tally } from "../api/types";
 import { formatCredits, formatRate } from "../lib/format";
 import { type MeterFigures, meterDescription, meterSegments, shareOfBudget } from "./budgetMeter";
 import { ForecastRing } from "./Charts";
+import { ringFigure, ringVerdict } from "./charts";
 import { ShowTheMath } from "./ShowTheMath";
 import "./TallyPanel.css";
 
@@ -29,6 +30,8 @@ const SOURCE_NAMES: Record<SavingsSource, string> = {
 export function TallyPanel({ tally, budget, monthlyCredits }: TallyPanelProps) {
   const showMonthlyShare = monthlyCredits !== undefined && monthlyCredits > 0;
   // The meter's legend shows headroom only while a forecast is still to come and fits.
+  const ring = ringFigure(tally);
+  const verdict = ringVerdict({ value: ring.value, budget, closed: tally.closed });
   const headroomShown = !tally.closed && meterSegments(tally, budget).overCap === 0;
 
   return (
@@ -37,17 +40,18 @@ export function TallyPanel({ tally, budget, monthlyCredits }: TallyPanelProps) {
         Tally
       </h2>
 
-      {/* The forecast against the budget as a ring; the figures below repeat it in words. */}
+      {/* The forecast against the budget as a ring until credits are spent, then the
+          spend; the figures below repeat it in words. */}
       <div className="tally__gauge">
-        <ForecastRing forecast={tally.predicted} budget={budget} />
+        <ForecastRing forecast={ring.value} budget={budget} label={ring.label} />
         <div className="tally__gauge-text" aria-hidden="true">
           <span className="tally__gauge-figure num">{formatCredits(budget)}</span>
           <span className="tally__gauge-of">budget</span>
-          {tally.predicted > budget ? (
-            <span className="pill pill--red">Over budget</span>
-          ) : (
-            <span className="pill pill--blue">Within budget</span>
-          )}
+          <span
+            className={`pill ${verdict === "Over budget" ? "pill--red" : verdict === "Finished" ? "pill--green" : "pill--blue"}`}
+          >
+            {verdict}
+          </span>
         </div>
       </div>
 

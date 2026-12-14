@@ -90,10 +90,6 @@ describe("ExportScreen", () => {
     );
     expect(screen.queryByRole("link", { name: "Download MP4" })).not.toBeInTheDocument();
     expect(screen.getByText(/not ready yet/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Go to Final" })).toHaveAttribute(
-      "href",
-      "/runs/run-1/final",
-    );
   });
 
   it("draws without drafts against spent beside the download, with a text alternative", () => {

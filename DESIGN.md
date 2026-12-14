@@ -181,7 +181,9 @@ Workspace max 1320px: the work (fluid) and a 340px sticky tally card, 32px apart
 
 **The Math One Level Deeper Rule.** Kept: formulas, definitions, reasons and prompts sit behind one "Show the math" per area, closed by default, backend text verbatim.
 
-**The One Next Step Rule.** Kept: one gradient primary per screen; secondaries are tinted pills; the step nav marks the next step with a blue dot.
+**The One Next Step Rule.** Kept: one gradient primary per screen; secondaries are tinted pills. The Now / Next bar never adds a second primary: on the run's own step it points at the screen's primary (a tinted pill that scrolls to and focuses it) or only states the next step; on any other step its "Go to <step>" link is the primary, because that screen has none.
+
+**The Where Am I Rule.** Every run screen answers, in under three seconds: where am I (step nav progress and a stage title such as "Review your drafts", "Your final video"), what is happening (the Now line), and what do I do (the Next line). Plain words, one short subtitle at most.
 
 ## Shapes
 
@@ -200,6 +202,11 @@ Continuous rounding scaled to size: cards 22px, video frames 16px, fields and di
 - **Savings** (Final money story, Export): "Without drafts" grey bar and "Spent" blue bar on one scale; the gap between them striped green and keyed "336 saved". Text alternative: "Without drafts 2,016 credits, spent 1,680, 336 saved" (break-even and loss phrased too).
 - **Shot cards (Drafts):** a contact sheet of 22px cards (auto-fill, min 15.5rem): title and status pill, kind dot, the rounded 9:16 frame, description, counts, Approve and Regenerate pills at the foot. While rendering a soft light in the render's hue sweeps the frame (static tint under reduced motion).
 
+- **Now / Next bar (wayfinding):** a white material pill under the top bar on every run screen (a 22px card stacked in two rows on phones). Left: a live light (blue pulsing ring while the backend works, steady blue while it waits for you, red when paused or stopped, green when done; a steady halo under reduced motion) and the "Now" sentence in a polite live region. Right: "Next" and the one action. Words come from `src/lib/stage.ts` (`nowNext`, unit-tested for every run status), counts from shot statuses.
+- **Step nav progress:** done steps carry a green check, the run's current step is Link Blue with a dot (pulsing while it renders), later steps are dimmed but named; the step you are viewing is the raised white pill. Screen readers hear ", done" and ", now".
+- **How it works (Idea):** one rounded fill strip of four numbered steps (Describe your idea, Check the plan and cost, Review cheap drafts, Get the final video), the first a raised white tile with a Link Blue number, under the line "Make a vertical (9:16) Short or UGC ad from one idea."
+- **Tally ring rule:** the ring shows the forecast against the budget only before anything is spent (centre label "forecast"); once credits are spent or the run is closed it shows spent against the budget (label "spent"). Its pill reads Within budget, Over budget, or Finished (green) once the run is closed.
+
 ## Do's and Don'ts
 
 ### Do:
@@ -215,5 +222,7 @@ Continuous rounding scaled to size: cards 22px, video frames 16px, fields and di
 - **Don't** add gradient text or glow halos; shadows always carry an offset.
 
 ## Redesign log
+
+**2026-12-14, wayfinding pass (owner: "when I open it, I should be able to know exactly where I'm at, what I can make, and how I should make it").** Added the Idea front door (what you can make, four-step strip), the Now / Next bar, step nav progress, stage titles, and the ring spent/forecast rule. Duplicate in-screen "Go to …" links were removed where the bar now carries them.
 
 **2026-12-14, Apple-style redesign (owner instruction).** Replaced the broadcast test card with this world. Report: `.superpowers/sdd/2026-12-12-phase-1-demo-slice/apple-redesign-report.md`. The generated sidecar `.impeccable/design.json` still describes the old world until it is regenerated.

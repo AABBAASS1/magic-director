@@ -219,10 +219,6 @@ describe("DraftsScreen", () => {
     );
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(screen.getByText(/Full quality is done/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Go to Final" })).toHaveAttribute(
-      "href",
-      "/runs/run-1/final",
-    );
   });
 
   it("while full quality renders, the bar says so", () => {
@@ -493,13 +489,10 @@ describe("DraftsScreen", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("before approval it points back to the plan", async () => {
+  it("before approval it says nothing is made yet (the Now/Next bar links to the plan)", async () => {
     renderStep("drafts", <DraftsScreen />, makeRun({ forecast: makeForecast(), shots: makeShots() }));
     await waitFor(() =>
-      expect(screen.getByRole("link", { name: "Go to the plan" })).toHaveAttribute(
-        "href",
-        "/runs/run-1/plan",
-      ),
+      expect(screen.getByText("Nothing is made until the plan is approved.")).toBeInTheDocument(),
     );
     expect(screen.queryByRole("button", { name: RENDER_FULL })).not.toBeInTheDocument();
   });

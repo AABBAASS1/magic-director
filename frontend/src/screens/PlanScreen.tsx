@@ -9,7 +9,7 @@ import type {
   ShotForecast,
   ShotOut,
 } from "../api/types";
-import { STATUS_LABELS, useRunContext } from "../layout/runContext";
+import { useRunContext } from "../layout/runContext";
 import { WHOLE_NUMBER, budgetErrorText, errorText, sentence } from "../lib/errors";
 import { ShotCostBars } from "../components/Charts";
 import { ShowTheMath } from "../components/ShowTheMath";
@@ -65,7 +65,7 @@ export function PlanScreen() {
   if (!run.forecast) {
     return (
       <div className="screen">
-        <h1 className="screen__title">Plan and cost</h1>
+        <h1 className="screen__title">Check the plan and cost</h1>
         <p>
           This run has no forecast, so nothing can be approved or spent.{" "}
           <Link to="/">Start a new run from an idea</Link>.
@@ -115,13 +115,10 @@ function PlanDetails({ run, forecast }: { run: RunOut; forecast: Forecast }) {
   return (
     <div className="screen screen--wide plan">
       <header className="plan__header">
-        <h1 className="screen__title">Plan and cost</h1>
+        <h1 className="screen__title">Check the plan and cost</h1>
         <p className="screen__lead plan__idea">{run.idea}</p>
         {!editable && (
-          <p className="plan__locked">
-            {STATUS_LABELS[run.status]}. This plan was approved, so its settings are locked.{" "}
-            <Link to={`/runs/${run.id}/drafts`}>Go to Drafts</Link>
-          </p>
+          <p className="plan__locked">Approved, so the plan is locked.</p>
         )}
       </header>
 
@@ -241,6 +238,7 @@ function DecisionBar({
           </div>
           <div className="verdict__approve">
             <button
+              id="approve-button"
               type="submit"
               className="button button--primary"
               disabled={!canApprove}

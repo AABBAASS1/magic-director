@@ -167,3 +167,68 @@
     grid-column: 1 / -1;
   }
 }
+
+/* ---- how it works: four numbered steps in one rounded fill strip ---- */
+
+.how {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--color-fill);
+  border-radius: var(--radius-frame);
+}
+
+.how__step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-field);
+  font-size: var(--text-footnote);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--color-ink-muted);
+}
+
+/* You are here: the first step is a raised white tile with a blue number. */
+.how__step[aria-current="step"] {
+  color: var(--color-ink);
+  background: var(--color-card-solid);
+  box-shadow: var(--shadow-raised);
+}
+
+.how__number {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-size: var(--text-caption);
+  font-weight: 700;
+  color: var(--color-ink-muted);
+  background: var(--color-card-solid);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.how__step[aria-current="step"] .how__number {
+  color: var(--color-on-fill);
+  /* Link Blue, not the button gradient: 12px numerals need 4.5:1 on white. */
+  background: var(--color-link);
+  box-shadow: 0 1px 2px rgba(0, 102, 204, 0.3);
+}
+
+@media (max-width: 720px) {
+  .how {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .how__step {
+    min-height: 48px;
+    padding: 6px 10px;
+  }
+}

@@ -132,7 +132,7 @@ function RaiseForm({
     : "Raise budget and continue";
 
   return (
-    <form className="pause__form" onSubmit={submit} noValidate>
+    <form id="pause-form" className="pause__form" onSubmit={submit} noValidate>
       <p className="pause__need">
         The next render needs <span className="num">{formatCredits(needed)}</span> credits;{" "}
         <span className="num">{formatCredits(remaining)}</span> left in the{" "}

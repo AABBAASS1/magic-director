@@ -52,11 +52,8 @@ export function DraftsScreen() {
   if (run.status === "PLANNED" || run.status === "COMING_SOON" || !run.forecast) {
     return (
       <div className="screen">
-        <h1 className="screen__title">Drafts</h1>
-        <p>
-          Nothing has been rendered for this run yet: its plan is waiting for approval.{" "}
-          <Link to={`/runs/${run.id}/plan`}>Go to the plan</Link>
-        </p>
+        <h1 className="screen__title">Review your drafts</h1>
+        <p className="screen__lead">Nothing is made until the plan is approved.</p>
       </div>
     );
   }
@@ -104,7 +101,13 @@ function DraftsReview({ run, forecast }: { run: RunOut; forecast: Forecast }) {
   return (
     <div className="screen screen--wide drafts">
       <header className="drafts__header">
-        <h1 className="screen__title">Drafts</h1>
+        <h1 className="screen__title">
+          {run.status === "DRAFTING"
+            ? "Making your drafts"
+            : run.status === "PAUSED_BUDGET"
+              ? "Drafts paused at your budget"
+              : "Review your drafts"}
+        </h1>
         <p className="screen__lead drafts__idea">{run.idea}</p>
       </header>
 
@@ -163,7 +166,6 @@ function FinalizeBar({ run, forecast }: { run: RunOut; forecast: Forecast }) {
   const finalPath = `/runs/${run.id}/final`;
   const total = run.shots.length;
   const approved = run.shots.filter((shot) => shot.status === "APPROVED").length;
-  const ready = run.shots.filter((shot) => shot.status === "DRAFT_READY").length;
   const unapproved = run.shots.filter((shot) => shot.status !== "APPROVED");
   const allApproved = total > 0 && approved === total;
   const reviewable = run.status === "DRAFTS_READY";
@@ -178,13 +180,14 @@ function FinalizeBar({ run, forecast }: { run: RunOut; forecast: Forecast }) {
 
   // The run ended (failed) or stopped at the cap: the notice above says why and what next.
   if (run.status === "FAILED" || run.status === "PAUSED_BUDGET") return null;
+  // While clips render the Now/Next bar carries the count; a dead button would only wait.
+  if (run.status === "DRAFTING") return null;
   if (run.status === "FINALIZING" || run.status === "FINAL_READY") {
     return (
       <p className="card finalize__moved">
         {run.status === "FINALIZING"
-          ? "Every shot is approved and full quality is rendering. "
-          : "Full quality is done and the final video is ready. "}
-        <Link to={finalPath}>Go to Final</Link>
+          ? "Every shot is approved and full quality is rendering."
+          : "Full quality is done and the final video is ready."}
       </p>
     );
   }
@@ -216,17 +219,10 @@ function FinalizeBar({ run, forecast }: { run: RunOut; forecast: Forecast }) {
     }
   }
 
-  let progress: string;
-  if (run.status === "DRAFTING") {
-    progress = `Rendering drafts: ${ready + approved} of ${total} shots ready`;
-  } else if (allApproved) {
-    progress = "Every shot is approved";
-  } else {
-    progress = `${approved} of ${total} shots approved`;
-  }
+  const progress = allApproved ? "Every shot is approved" : `${approved} of ${total} shots approved`;
 
   return (
-    <section className="card finalize" aria-label="Full quality">
+    <section id="finalize" className="card finalize" aria-label="Full quality">
       <div className="finalize__actions">
         {/* One primary at a time (critique F3): while shots wait, approving them is the
             next step; the render button appears once every shot is approved. */}
@@ -274,11 +270,7 @@ function FinalizeBar({ run, forecast }: { run: RunOut; forecast: Forecast }) {
           </button>
         )}
       </div>
-      <p
-        className="field__hint finalize__progress"
-        id="finalize-progress"
-        aria-live={run.status === "DRAFTING" ? "polite" : "off"}
-      >
+      <p className="field__hint finalize__progress" id="finalize-progress">
         {progress}
       </p>
       {error && (

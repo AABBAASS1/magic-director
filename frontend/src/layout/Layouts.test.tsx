@@ -139,7 +139,7 @@ describe("Shell and IdeaLayout", () => {
     ).toBeInTheDocument();
   });
 
-  it("the step nav marks where the run's work waits as next, and dims steps not reached", async () => {
+  it("the step nav shows progress: done steps checked, the run's step now, later ones dimmed", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
@@ -161,13 +161,45 @@ describe("Shell and IdeaLayout", () => {
     );
 
     const nav = screen.getByRole("navigation", { name: "Run steps" });
-    expect(await within(nav).findByRole("link", { name: "Drafts, next" })).toBeInTheDocument();
-    expect(within(nav).getByRole("link", { name: "Plan" })).toHaveAttribute("aria-current", "page");
-    expect(within(nav).getByRole("link", { name: "Final" })).toHaveClass("steps__item--later");
-    expect(within(nav).getByRole("link", { name: "Plan" })).not.toHaveClass("steps__item--later");
+    const drafts = await within(nav).findByRole("link", { name: "Drafts, now" });
+    expect(drafts).toHaveClass("steps__item--current");
+    const plan = within(nav).getByRole("link", { name: "Plan, done" });
+    expect(plan).toHaveAttribute("aria-current", "page");
+    expect(plan).toHaveClass("steps__item--done");
+    expect(plan.querySelector(".steps__check")).not.toBeNull();
+    expect(within(nav).getByRole("link", { name: "Final" })).toHaveClass("steps__item--upcoming");
   });
 
-  it("a finished run marks no step as next and dims none", async () => {
+  it("the Now/Next bar says what is happening and offers the run's step from elsewhere", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.includes("/health")
+          ? jsonResponse({ status: "ok", demo_mode: true, default_budget: 2500 })
+          : jsonResponse(makeRun({ status: "DRAFTS_READY" })),
+      ),
+    );
+    render(
+      <MemoryRouter initialEntries={["/runs/run-1/plan"]}>
+        <Routes>
+          <Route element={<Shell />}>
+            <Route path="runs/:id" element={<RunLayout />}>
+              <Route path="plan" element={<p>plan screen</p>} />
+            </Route>
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const bar = await screen.findByRole("region", { name: "Now and next" });
+    expect(within(bar).getByText(/^Waiting for you/)).toBeInTheDocument();
+    expect(bar.querySelector("[aria-live='polite']")).not.toBeNull();
+    const go = within(bar).getByRole("link", { name: "Go to Drafts" });
+    expect(go).toHaveAttribute("href", "/runs/run-1/drafts");
+    expect(go).toHaveClass("button--primary");
+  });
+
+  it("a finished run checks every making step and dims none", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
@@ -190,8 +222,7 @@ describe("Shell and IdeaLayout", () => {
 
     expect(await screen.findByText("export screen")).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Run steps" });
-    expect(within(nav).getByRole("link", { name: "Final" })).toBeInTheDocument();
-    expect(within(nav).queryByText(", next")).not.toBeInTheDocument();
-    expect(nav.querySelector(".steps__item--later")).toBeNull();
+    expect(await within(nav).findByRole("link", { name: "Final, done" })).toBeInTheDocument();
+    expect(nav.querySelector(".steps__item--upcoming")).toBeNull();
   });
 });

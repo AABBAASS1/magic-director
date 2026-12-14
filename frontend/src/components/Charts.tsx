@@ -2,6 +2,7 @@ import { useId } from "react";
 import { formatCredits } from "../lib/format";
 import {
   type ShotCost,
+  type RingLabel,
   budgetPercent,
   ringDescription,
   savingsDescription,
@@ -15,16 +16,26 @@ const RING_RADIUS = 46;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
 /**
- * A ring of the budget: how much of it the forecast uses, the percent in the centre.
+ * A ring of the budget: how much of it the forecast (or, once spending starts, the spend)
+ * uses, the percent in the centre and the word for which one under it.
  * Blue while it fits; the whole ring turns red once the forecast passes the cap.
  */
-export function ForecastRing({ forecast, budget }: { forecast: number; budget: number }) {
+export function ForecastRing({
+  forecast,
+  budget,
+  label = "forecast",
+}: {
+  /** The figure the ring draws: the forecast, or what was spent (see ringFigure). */
+  forecast: number;
+  budget: number;
+  label?: RingLabel;
+}) {
   const gradientId = `ring-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const percent = budgetPercent(forecast, budget);
   const over = forecast > budget;
   const share = Math.min(1, Math.max(0, percent / 100));
   return (
-    <figure className="ring" role="img" aria-label={ringDescription(forecast, budget)}>
+    <figure className="ring" role="img" aria-label={ringDescription(forecast, budget, label)}>
       <svg className="ring__svg" viewBox="0 0 120 120" aria-hidden="true">
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
@@ -54,7 +65,7 @@ export function ForecastRing({ forecast, budget }: { forecast: number; budget: n
       </svg>
       <span className={`ring__centre${over ? " ring__centre--over" : ""}`} aria-hidden="true">
         <span className="ring__percent num">{percent}%</span>
-        <span className="ring__unit">of budget</span>
+        <span className="ring__unit">{label}</span>
       </span>
     </figure>
   );

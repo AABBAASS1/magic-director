@@ -1,9 +1,12 @@
 import { type ReactNode, useEffect } from "react";
-import { Link, Outlet, useOutletContext, useParams } from "react-router-dom";
+import { Link, Outlet, useMatch, useOutletContext, useParams } from "react-router-dom";
 import { BudgetMeter, TallyPanel } from "../components/TallyPanel";
 import { useMonthlyCredits } from "../hooks/useMonthlyCredits";
 import { useRun } from "../hooks/useRun";
-import { type RunContext, STATUS_LABELS } from "./runContext";
+import { stageOf } from "../lib/stage";
+import { STEPS, type StepSlug } from "../steps";
+import { NowNextBar } from "./NowNextBar";
+import type { RunContext } from "./runContext";
 import type { ShellContext } from "./Shell";
 import "./Layouts.css";
 
@@ -60,13 +63,21 @@ export function RunLayout() {
   const { id = "" } = useParams();
   const { run, error, refresh } = useRun(id);
   const [monthlyCredits, setMonthlyCredits] = useMonthlyCredits();
-  // Tell the step nav where this run's work is, so it can mark the next step.
-  const setRunStatus = useOutletContext<ShellContext | undefined>()?.setRunStatus;
+  // Tell the step nav where this run's work is, so it can show progress.
+  const setRunStage = useOutletContext<ShellContext | undefined>()?.setRunStage;
   const status = run?.status ?? null;
+  const stage = run ? stageOf(run) : null;
   useEffect(() => {
-    setRunStatus?.(status);
-    return () => setRunStatus?.(null);
-  }, [setRunStatus, status]);
+    setRunStage?.(
+      status && stage
+        ? { status, stage, working: status === "DRAFTING" || status === "FINALIZING" }
+        : null,
+    );
+    return () => setRunStage?.(null);
+  }, [setRunStage, status, stage]);
+  // The step being looked at, from the URL (the bar words its "Next" from here).
+  const segment = useMatch("/runs/:id/:step")?.params.step;
+  const here: StepSlug = STEPS.find((step) => step.slug === segment)?.slug ?? "plan";
 
   if (error && !run && error.status === 404) {
     return (
@@ -118,22 +129,25 @@ export function RunLayout() {
   );
 
   return (
-    <Workspace rail={rail}>
-      {/* Screen readers hear each status change (render progress); screens show it visibly. */}
-      <p className="visually-hidden" aria-live="polite">
-        {STATUS_LABELS[run.status]}
-      </p>
-      {error && (
-        <div className="lost-contact">
-          <p className="screen__error" role="alert">
-            Lost contact with the server: {error.message}
-          </p>
-          <button type="button" className="lost-contact__retry" onClick={() => void refresh()}>
-            Try again
-          </button>
-        </div>
-      )}
-      <Outlet context={{ run, refresh, monthlyCredits, setMonthlyCredits } satisfies RunContext} />
-    </Workspace>
+    <>
+      {/* Where the run is and what you do next; its "now" line is a polite live region,
+          so screen readers hear each status change and render count. */}
+      <div className="nownext-wrap">
+        <NowNextBar run={run} here={here} />
+      </div>
+      <Workspace rail={rail}>
+        {error && (
+          <div className="lost-contact">
+            <p className="screen__error" role="alert">
+              Lost contact with the server: {error.message}
+            </p>
+            <button type="button" className="lost-contact__retry" onClick={() => void refresh()}>
+              Try again
+            </button>
+          </div>
+        )}
+        <Outlet context={{ run, refresh, monthlyCredits, setMonthlyCredits } satisfies RunContext} />
+      </Workspace>
+    </>
   );
 }

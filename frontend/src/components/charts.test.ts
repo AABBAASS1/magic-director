@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   budgetPercent,
   ringDescription,
+  ringFigure,
+  ringVerdict,
   savingsDescription,
   savingsShares,
   shotCostDescription,
@@ -22,6 +24,34 @@ describe("chart arithmetic and text alternatives", () => {
     );
     expect(ringDescription(1872, 300)).toBe(
       "Forecast 1,872 credits, 624% of the 300 budget, over the budget",
+    );
+  });
+
+  it("rings the forecast only before anything is spent, then what was spent", () => {
+    expect(ringFigure({ predicted: 1872, spent: 0, closed: false })).toEqual({
+      value: 1872,
+      label: "forecast",
+    });
+    expect(ringFigure({ predicted: 1872, spent: 192, closed: false })).toEqual({
+      value: 192,
+      label: "spent",
+    });
+    // A closed run's forecast is history: the ring shows the real spend, even zero.
+    expect(ringFigure({ predicted: 1872, spent: 0, closed: true })).toEqual({
+      value: 0,
+      label: "spent",
+    });
+  });
+
+  it("names the ring's verdict: finished, over or within the budget", () => {
+    expect(ringVerdict({ value: 1680, budget: 2500, closed: true })).toBe("Finished");
+    expect(ringVerdict({ value: 1872, budget: 300, closed: false })).toBe("Over budget");
+    expect(ringVerdict({ value: 1872, budget: 2500, closed: false })).toBe("Within budget");
+  });
+
+  it("describes a spent ring in words", () => {
+    expect(ringDescription(1680, 2500, "spent")).toBe(
+      "Spent 1,680 credits, 67% of the 2,500 budget, within the budget",
     );
   });
 

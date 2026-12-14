@@ -57,6 +57,20 @@ describe("IdeaScreen", () => {
     vi.clearAllMocks();
   });
 
+  it("says what you can make and shows the four steps of how", () => {
+    renderIdea();
+    expect(
+      screen.getByText("Make a vertical (9:16) Short or UGC ad from one idea."),
+    ).toBeInTheDocument();
+    const how = screen.getByRole("list", { name: "How it works" });
+    expect(within(how).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "1Describe your idea",
+      "2Check the plan and cost",
+      "3Review cheap drafts",
+      "4Get the final video",
+    ]);
+  });
+
   it("lists recent runs with status and spend, linked to the right step", async () => {
     listRunsMock.mockResolvedValue([
       {

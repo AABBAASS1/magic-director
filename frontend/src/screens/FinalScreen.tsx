@@ -35,7 +35,7 @@ export function FinalScreen() {
     const seconds = run.shots.reduce((sum, shot) => sum + shot.seconds, 0);
     return (
       <div className="screen final">
-        <h1 className="screen__title">Final</h1>
+        <h1 className="screen__title">Your final video</h1>
         <div className="card final__body">
           <video
             className="final__video"
@@ -70,7 +70,7 @@ export function FinalScreen() {
     // Finished, but the answer came without the video's address: re-reading fixes it.
     return (
       <div className="screen final">
-        <h1 className="screen__title">Final</h1>
+        <h1 className="screen__title">Your final video</h1>
         <p className="screen__error" role="alert">
           The run finished, but the server did not send the video's link. Try again to
           re-read the run.
@@ -90,8 +90,10 @@ export function FinalScreen() {
     const reserved = run.tally?.reserved ?? 0;
     return (
       <div className="screen final">
-        <h1 className="screen__title">Final</h1>
-        <p className="screen__lead">Rendering full quality, then joining the shots into one video.</p>
+        <header className="final__header">
+          <h1 className="screen__title">Making your final video</h1>
+          <p className="screen__lead">Full quality for each clip, then one video.</p>
+        </header>
         <div className="card final__progress">
           <progress
             className="final__bar"
@@ -128,13 +130,10 @@ export function FinalScreen() {
   if (run.status === "PAUSED_BUDGET") {
     return (
       <div className="screen final">
-        <h1 className="screen__title">Final</h1>
+        <h1 className="screen__title">Your final video</h1>
         <PauseNotice run={run} onResumed={resumed} />
         {run.pause?.stage === "drafts" && (
-          <p>
-            Full quality has not started: the run paused while rendering drafts.{" "}
-            <Link to={draftsPath}>Go to Drafts</Link>
-          </p>
+          <p>Full quality has not started: the run paused while rendering drafts.</p>
         )}
       </div>
     );
@@ -158,11 +157,8 @@ export function FinalScreen() {
 
   return (
     <div className="screen final">
-      <h1 className="screen__title">Final</h1>
-      <p>
-        Full quality starts once every shot is approved on the Drafts step.{" "}
-        <Link to={draftsPath}>Go to Drafts</Link>
-      </p>
+      <h1 className="screen__title">Your final video</h1>
+      <p className="screen__lead">Full quality starts once every clip is approved.</p>
     </div>
   );
 }

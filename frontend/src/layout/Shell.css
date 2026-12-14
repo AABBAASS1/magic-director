@@ -135,21 +135,6 @@ a.steps__item[aria-current="page"]:hover {
   box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04), 0 3px 8px rgba(0, 0, 0, 0.12);
 }
 
-.steps__item--unavailable,
-.steps__item--later {
-  color: var(--color-ink-faint);
-}
-
-/* Where the run's work waits, when you are elsewhere: a small blue dot. */
-.steps__next {
-  width: 7px;
-  height: 7px;
-  margin-left: var(--space-8);
-  border-radius: 50%;
-  background: var(--color-full-quality);
-  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.18);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .steps__item {
     transition: none;
@@ -228,4 +213,85 @@ a.steps__item[aria-current="page"]:hover {
 
 .skip-link:focus-visible {
   transform: none;
+}
+
+/* ---- progress: done steps checked, the run's step blue with a dot, later steps dimmed ---- */
+
+.steps__item {
+  gap: 6px;
+}
+
+.steps__check {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: var(--color-saved-text);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.steps__item--current {
+  color: var(--color-link);
+}
+
+.steps__dot {
+  position: relative;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-full-quality);
+}
+
+/* While the backend works on this step, a ring breathes out of its dot. */
+.steps__item--working .steps__dot::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 1.5px solid var(--color-full-quality);
+  animation: steps-pulse 1.6s var(--ease-settle) infinite;
+}
+
+@keyframes steps-pulse {
+  from {
+    transform: scale(0.8);
+    opacity: 0.8;
+  }
+  to {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .steps__item--working .steps__dot::after {
+    animation: none;
+    transform: scale(1.6);
+    opacity: 0.3;
+  }
+}
+
+.steps__item--upcoming {
+  color: var(--color-ink-faint);
+  font-weight: 500;
+}
+
+/* Narrow: the checks must not push Export off the track. */
+@media (max-width: 720px) {
+  .steps__list {
+    gap: 0;
+  }
+
+  .steps__item {
+    gap: 3px;
+    padding: 0 var(--space-8);
+  }
+
+  .steps__check {
+    width: 10px;
+    height: 10px;
+  }
 }
