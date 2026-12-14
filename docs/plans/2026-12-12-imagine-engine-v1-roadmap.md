@@ -28,6 +28,8 @@ against the code Phase 1 produced. The interfaces they plug into are fixed below
 
 ## Phase 2: real OpenRouter planner (outline)
 
+> **Superseded (2026-12-14):** the detailed plan is `docs/plans/2026-12-14-phase-2-keep-on-idea.md` (spec V0.6). It adds the idea brief, the anchor frame, the vision on-brief check and per-shot feedback. Phase 4 keeps only the frozen-subject check; CLIP drift is replaced by the on-brief check.
+
 - `OpenRouterPlanner` using the OpenAI-compatible SDK with `base_url="https://openrouter.ai/api/v1"`; model ids come from `PLANNER_MODEL`, `SMALL_JOB_MODEL`, `FALLBACK_MODEL` in `.env`.
 - `ValidatingPlanner(primary, fallback)`: validate against `Plan` schema → retry once on the same model → fallback model → `PlanningFailed` (run fails, zero credits spent). Tests use a scripted fake client: invalid→valid, invalid×2→fallback valid, invalid×3→failure.
 - Request strict JSON-schema output where the model supports it; our validation is always the guarantee.
