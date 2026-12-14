@@ -161,3 +161,25 @@ class LlmCall(SQLModel, table=True):
     valid: bool
     is_fallback: bool = False
     error: str | None = None
+
+
+class PromptChange(SQLModel, table=True):
+    """One proposed rewrite of a shot's prompt, from the user's feedback or an on-brief flag.
+
+    status: proposed (waiting for the user) -> applied (the user confirmed and the shot was
+    re-rolled) or cancelled (the user said no, or a newer proposal replaced it). Nothing is
+    ever submitted for a proposal; only the user's confirm re-rolls, through the SpendGate.
+    """
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    created_at: datetime = Field(default_factory=utc_now)
+    run_id: str = Field(foreign_key="run.id", index=True)
+    shot_id: str = Field(foreign_key="shotrow.id", index=True)
+    feedback: str
+    old_prompt: str
+    new_prompt: str
+    reason: str = ""
+    # The re-roll price (credits) the user was shown; a confirm must send the same number.
+    quote: int
+    status: str = "proposed"  # proposed | applied | cancelled
+    source: str = "user"  # user | check

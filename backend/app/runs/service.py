@@ -31,13 +31,14 @@ from app.forecast.forecast import Forecast, forecast, reroll_rate_source
 from app.job_kind import ANCHOR_SHOT_ID
 from app.llm.validated import LlmFailed
 from app.planning.planner import Planner
-from app.planning.schema import Brief, Plan
+from app.planning.schema import Brief, Plan, Shot
 from app.providers.base import JobSpec, ProviderRejected
 from app.runs.models import (
     BudgetChange,
     Job,
     JobKind,
     JobState,
+    PromptChange,
     Run,
     RunStatus,
     ShotRow,
@@ -125,6 +126,8 @@ class CheckResult:
     score: float | None
     # What the check stores on the shot (ShotRow.check_json); None stores nothing.
     details_json: str | None = None
+    # For a flagged shot: why, in words. It becomes the feedback of a proposed fix.
+    reason: str | None = None
 
 
 class DraftCheck(Protocol):
@@ -132,6 +135,11 @@ class DraftCheck(Protocol):
 
     def check(self, shot: ShotRow, video: Path) -> CheckResult: ...
 
+
+# Feedback (and a flag's reason) is stored and sent to the planner at most this long.
+FEEDBACK_MAX_CHARS = 500
+# A shot can be given feedback while it waits for a verdict, or after a render failed.
+_FEEDBACK_SHOT_STATES = (ShotStatus.DRAFT_READY, ShotStatus.FAILED)
 
 # The Idea screen's "Recent runs" list quotes only the start of each idea.
 SUMMARY_IDEA_CHARS = 120
@@ -160,6 +168,9 @@ class ShotView:
     final_video_path: str | None
     # Real charges for this shot, in render order, counted like the ledger counts spent.
     charges: list[int]
+    # The rewrite waiting for the user's confirm, and the applied/cancelled ones (newest first).
+    proposal: PromptChange | None = None
+    history: tuple[PromptChange, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -230,6 +241,7 @@ class RunService:
             else {}
         )
         charges = self._charges_by_shot(run.id)
+        changes = self._changes_by_shot(run.id)
         shots = [
             ShotView(
                 row=row,
@@ -237,6 +249,8 @@ class RunService:
                 draft_video_path=self._video_path(row.draft_job_id),
                 final_video_path=self._video_path(row.final_job_id),
                 charges=charges.get(row.id, []),
+                proposal=next((c for c in changes.get(row.id, []) if c.status == "proposed"), None),
+                history=tuple(c for c in changes.get(row.id, []) if c.status != "proposed"),
             )
             for row in self._shots(run.id)
         ]
@@ -272,6 +286,18 @@ class RunService:
         for job in jobs:
             charges.setdefault(job.shot_id, []).append(job.charged or 0)
         return charges
+
+    def _changes_by_shot(self, run_id: str) -> dict[str, list[PromptChange]]:
+        """Every prompt change of the run per shot, newest first."""
+        rows = self.session.exec(
+            select(PromptChange)
+            .where(PromptChange.run_id == run_id)
+            .order_by(col(PromptChange.created_at).desc(), col(PromptChange.id))
+        ).all()
+        grouped: dict[str, list[PromptChange]] = {}
+        for change in rows:
+            grouped.setdefault(change.shot_id, []).append(change)
+        return grouped
 
     def recent_runs(self, limit: int) -> list[RunSummary]:
         """The newest `limit` runs. Spent comes from the gate's ledger, like the tally."""
@@ -688,7 +714,9 @@ class RunService:
             shot.draft_attempts += 1
             shot.status = ShotStatus.DRAFT_READY
             self.session.commit()
-            self._run_checks(shot, job)
+            reason = self._run_checks(shot, job)
+            if reason is not None:
+                self._propose_fix_for_flag(run.id, shot.id, reason)
 
         self._mark_drafts_ready_if_done(run)
 
@@ -720,10 +748,26 @@ class RunService:
             raise InvalidState(
                 f"Only a DRAFT_READY or FAILED shot can be rejected; this one is {shot.status.value}"
             )
-        # Two conditional UPDATEs in one transaction, both checked: the reads above may be
-        # stale. If another request approved this shot or started full quality meanwhile,
-        # nothing is written and the reject is refused, so a REJECTED shot can never end
-        # up in a FINALIZING run (which would render its final).
+        if not self._reject_updates(run, shot):
+            self.session.rollback()
+            self.session.refresh(run)
+            self.session.refresh(shot)
+            raise InvalidState(
+                f"Shot {shot.index + 1} changed meanwhile (it is {shot.status.value}, the run "
+                f"is {run.status.value}), so it was not rejected."
+            )
+        self.session.commit()
+        self.session.refresh(run)
+        return run
+
+    def _reject_updates(self, run: Run, shot: ShotRow) -> bool:
+        """The two conditional UPDATEs of a reject, in the caller's transaction; True if both hit.
+
+        Two UPDATEs, both checked: the reads before may be stale. If another request
+        approved this shot or started full quality meanwhile, nothing matches and the reject
+        is refused, so a REJECTED shot can never end up in a FINALIZING run (which would
+        render its final). The caller commits, or rolls back when this returns False.
+        """
         run_back_to_drafting = (
             update(Run)
             .where(col(Run.id) == run.id)
@@ -736,17 +780,204 @@ class RunService:
             .where(col(ShotRow.status).in_((ShotStatus.DRAFT_READY, ShotStatus.FAILED)))
             .values(status=ShotStatus.REJECTED, check_json=None)  # old verdict goes too
         )
-        if self._execute(run_back_to_drafting) != 1 or self._execute(shot_rejected) != 1:
-            self.session.rollback()
-            self.session.refresh(run)
-            self.session.refresh(shot)
+        return self._execute(run_back_to_drafting) == 1 and self._execute(shot_rejected) == 1
+
+    # ---- Per-shot feedback (spec F15) ----------------------------------------------
+
+    def reroll_quote(self, run: Run, shot: ShotRow) -> int:
+        """What re-rolling this shot costs now: the same spec _render builds, priced by the
+        catalog. A drafted shot re-rolls as a draft, a direct shot as a full-quality render."""
+        resolution = (
+            self.catalog.lowest_resolution(shot.model)
+            if shot.policy == "draft"
+            else run.final_resolution
+        )
+        return self.catalog.cost(shot.model, resolution, shot.seconds)
+
+    def propose_feedback(self, run_id: str, shot_id: str, feedback: str) -> PromptChange:
+        """Rewrite one shot's prompt from the user's feedback and keep it as a proposal.
+
+        Only while the run is DRAFTS_READY and the shot is reviewable (DRAFT_READY or FAILED:
+        not rendering, not approved). It replaces any earlier open proposal for the shot.
+        Nothing is bought; the user confirms (or cancels) next.
+        """
+        text = feedback.strip()
+        if not 1 <= len(text) <= FEEDBACK_MAX_CHARS:
+            raise InvalidSettings(f"Feedback must be 1 to {FEEDBACK_MAX_CHARS} characters.")
+        return self._propose(run_id, shot_id, text, "user", (RunStatus.DRAFTS_READY,))
+
+    def _propose(
+        self, run_id: str, shot_id: str, feedback: str, source: str,
+        run_states: Sequence[RunStatus],
+    ) -> PromptChange:
+        run = self._get_run(run_id)
+        self.session.refresh(run)
+        self._require(run, run_states, "give feedback on a shot")
+        shot = self._get_shot(run, shot_id)
+        self.session.refresh(shot)
+        if shot.status not in _FEEDBACK_SHOT_STATES:
             raise InvalidState(
-                f"Shot {shot.index + 1} changed meanwhile (it is {shot.status.value}, the run "
-                f"is {run.status.value}), so it was not rejected."
+                f"Feedback needs a reviewable shot; this one is {shot.status.value}"
+            )
+        if run.brief_json is None or run.plan_json is None:
+            raise InvalidState("This run has no brief to rewrite a prompt from.")
+        brief = Brief.model_validate_json(run.brief_json)
+        plan_shot = next(s for s in Plan.model_validate_json(run.plan_json).shots
+                         if s.index == shot.index)
+        old_prompt = shot.prompt
+        current = plan_shot.model_copy(update={"prompt": old_prompt, "covers": json.loads(shot.covers_json)})
+        quote = self.reroll_quote(run, shot)
+        shot_state = shot.status
+        # Nothing may be pending while the planner runs: the rewrite takes seconds and its own
+        # LlmCall log needs the write lock. End the transaction, call, then write briefly.
+        self.session.commit()
+        try:
+            rewrite = self.planner.rewrite_shot(brief, current, feedback, run_id=run_id)
+            # The new prompt passes the same rules as a plan's (length, not empty).
+            checked = Shot.model_validate(current.model_copy(update={"prompt": rewrite.prompt}).model_dump())
+        except (LlmFailed, ValueError) as error:
+            logger.warning("Rewrite failed for shot %s of run %s: %s", shot_id, run_id, error,
+                           exc_info=True)
+            raise PlannerUnavailable(
+                "The planner could not rewrite this shot's prompt. Nothing was changed; try again."
+            ) from error
+
+        change = PromptChange(
+            run_id=run_id, shot_id=shot_id, feedback=feedback, old_prompt=old_prompt,
+            new_prompt=checked.prompt, reason=rewrite.reason, quote=quote, source=source,
+        )
+        # Compare-and-set: the run and shot must still be what they were when we read them
+        # (the user may have approved the shot or started finals during the slow call).
+        # The no-op UPDATEs take the write lock and match only if nothing moved.
+        run_unchanged = (
+            update(Run).where(col(Run.id) == run_id)
+            .where(col(Run.status).in_(list(run_states)))
+            .values(status=Run.status)
+        )
+        shot_unchanged = (
+            update(ShotRow).where(col(ShotRow.id) == shot_id)
+            .where(col(ShotRow.status) == shot_state)
+            .where(col(ShotRow.prompt) == old_prompt)
+            .values(prompt=ShotRow.prompt)
+        )
+        if self._execute(run_unchanged) != 1 or self._execute(shot_unchanged) != 1:
+            self.session.rollback()
+            raise InvalidState(
+                "The shot or the run changed while the new prompt was being written, so the "
+                "proposal was dropped. Check the shot and try again."
+            )
+        # A newer proposal replaces any open one for this shot.
+        self._execute(
+            update(PromptChange)
+            .where(col(PromptChange.shot_id) == shot_id)
+            .where(col(PromptChange.status) == "proposed")
+            .values(status="cancelled")
+        )
+        self.session.add(change)
+        self.session.commit()
+        self.session.refresh(change)
+        return change
+
+    def _propose_fix_for_flag(self, run_id: str, shot_id: str, reason: str) -> None:
+        """A flagged draft gets a proposed fix (zero credits). Never blocks, never submits:
+        any failure is logged and the shot is simply left with its flag."""
+        try:
+            self._propose(run_id, shot_id, reason[:FEEDBACK_MAX_CHARS], "check",
+                          (RunStatus.DRAFTING, RunStatus.DRAFTS_READY))
+        except Exception:
+            self.session.rollback()
+            logger.warning("No fix proposed for flagged shot %s of run %s", shot_id, run_id,
+                           exc_info=True)
+
+    def confirm_feedback(
+        self, run_id: str, shot_id: str, change_id: str, quote: int
+    ) -> Transition:
+        """Apply a proposed rewrite and re-roll the shot, the way a Regenerate does.
+
+        Refused (409, nothing changed) unless the run is DRAFTS_READY, the shot is
+        reviewable, the change is the shot's latest open proposal and `quote` is exactly
+        the re-roll price right now. Then, in ONE transaction of conditional UPDATEs, the
+        change becomes applied, the prompt is swapped (only if it is still the old one) and
+        the shot is rejected so render_drafts re-rolls it through the SpendGate and the cap.
+        Only one of two racing confirms can win the first UPDATE.
+        """
+        run = self._get_run(run_id)
+        self.session.refresh(run)
+        self._require(run, (RunStatus.DRAFTS_READY,), "confirm feedback")
+        shot = self._get_shot(run, shot_id)
+        self.session.refresh(shot)
+        change = self._get_change(shot, change_id)
+        if change.status != "proposed":
+            raise InvalidState(f"This change is already {change.status}.")
+        latest = self.session.exec(
+            select(PromptChange)
+            .where(PromptChange.shot_id == shot.id, PromptChange.status == "proposed")
+            .order_by(col(PromptChange.created_at).desc())
+        ).first()
+        if latest is None or latest.id != change.id:
+            raise InvalidState("A newer proposal replaced this one.")
+        if shot.status not in _FEEDBACK_SHOT_STATES:
+            raise InvalidState(f"The shot is {shot.status.value}; it can't be re-rolled now.")
+        current = self.reroll_quote(run, shot)
+        if quote != current:
+            # Show the user the price as it is now; they confirm again with that number.
+            change.quote = current
+            self.session.commit()
+            raise InvalidState(
+                f"The re-roll price is now {current:,} credits, not {quote:,}. "
+                "Check it and confirm again."
+            )
+        applied = (
+            update(PromptChange)
+            .where(col(PromptChange.id) == change.id)
+            .where(col(PromptChange.status) == "proposed")
+            .values(status="applied")
+        )
+        new_prompt = (
+            update(ShotRow)
+            .where(col(ShotRow.id) == shot.id)
+            .where(col(ShotRow.prompt) == change.old_prompt)
+            .where(col(ShotRow.status).in_(_FEEDBACK_SHOT_STATES))
+            .values(prompt=change.new_prompt)
+        )
+        if (
+            self._execute(applied) != 1
+            or self._execute(new_prompt) != 1
+            or not self._reject_updates(run, shot)
+        ):
+            self.session.rollback()
+            raise InvalidState(
+                "The shot or the proposal changed meanwhile, so nothing was re-rolled."
             )
         self.session.commit()
         self.session.refresh(run)
-        return run
+        return Transition(run=run, changed=True)
+
+    def cancel_feedback(self, run_id: str, shot_id: str, change_id: str) -> None:
+        """Drop a proposal; the shot keeps its old prompt. Cancelling twice is fine."""
+        run = self._get_run(run_id)
+        shot = self._get_shot(run, shot_id)
+        change = self._get_change(shot, change_id)
+        cancelled = (
+            update(PromptChange)
+            .where(col(PromptChange.id) == change.id)
+            .where(col(PromptChange.status) == "proposed")
+            .values(status="cancelled")
+        )
+        if self._execute(cancelled) != 1:
+            self.session.rollback()
+            self.session.refresh(change)
+            if change.status == "applied":
+                raise InvalidState("This change was already applied; it can't be cancelled.")
+            return
+        self.session.commit()
+
+    def _get_change(self, shot: ShotRow, change_id: str) -> PromptChange:
+        change = self.session.get(PromptChange, change_id)
+        if change is None or change.shot_id != shot.id:
+            raise RunNotFound(f"No change with id {change_id} for shot {shot.id}")
+        self.session.refresh(change)
+        return change
 
     # ---- Anchor image ------------------------------------------------------------
 
@@ -1198,19 +1429,22 @@ class RunService:
             )
         self.session.commit()
 
-    def _run_checks(self, shot: ShotRow, job: Job) -> None:
+    def _run_checks(self, shot: ShotRow, job: Job) -> str | None:
         """Run the automatic draft checks and store the outcome on the shot.
+
+        Returns why the shot was flagged (words for a proposed fix), or None.
 
         A check only reports: it never blocks, spends or re-renders. Whatever goes wrong
         inside one is logged, and the shot stays DRAFT_READY and approvable.
         """
         if job.video_path is None:
-            return
+            return None
         # No write may be pending while the checks run: ffmpeg and the vision call take
         # seconds, and an open write transaction would lock SQLite for every other writer,
         # including the checker's own LlmCall log. Read what we need, end the transaction,
         # check, then write the verdict in a short transaction of its own.
         details: str | None = None
+        reason: str | None = None
         try:
             run = self.session.get(Run, shot.run_id)
             checks = list(self.checks)
@@ -1221,10 +1455,13 @@ class RunService:
                 result = draft_check.check(shot, Path(job.video_path))
                 if result.details_json is not None:
                     details = result.details_json
+                if result.flagged and result.reason:
+                    reason = result.reason
         except Exception:
             logger.exception("Draft check failed for shot %s; leaving it unchecked", shot.id)
         shot.check_json = details
         self.session.commit()
+        return reason
 
     def _mark_drafts_ready_if_done(self, run: Run) -> None:
         """DRAFTING -> DRAFTS_READY once no shot still owes a review render.

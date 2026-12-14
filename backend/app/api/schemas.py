@@ -63,6 +63,35 @@ class BriefVerdictOut(BaseModel):
     avoid_seen: list[ItemVerdictOut]
 
 
+# Feedback is the user's data: stored as given (after trimming), 1 to 500 characters.
+Feedback = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+
+class FeedbackIn(BaseModel):
+    feedback: Feedback
+
+
+class ConfirmFeedback(BaseModel):
+    # The re-roll price the user was shown; strict so "12" or 12.5 is a 422.
+    quote: Annotated[int, Field(strict=True, ge=0)]
+
+
+class PromptChangeOut(BaseModel):
+    """One rewrite of a shot's prompt: proposed, then applied or cancelled."""
+
+    id: str
+    shot_id: str
+    created_at: datetime
+    feedback: str
+    old_prompt: str
+    new_prompt: str
+    reason: str
+    # Credits the re-roll costs if the user confirms.
+    quote: int
+    status: Literal["proposed", "applied", "cancelled"]
+    source: Literal["user", "check"]
+
+
 class ShotOut(BaseModel):
     id: str
     index: int
@@ -86,6 +115,10 @@ class ShotOut(BaseModel):
     spent_formula: str
     # None until a draft has been checked (and on runs made before Phase 2).
     check: BriefVerdictOut | None = None
+    # The rewrite waiting for the user's confirm, if any (from feedback or from a flag).
+    proposal: PromptChangeOut | None = None
+    # Applied and cancelled rewrites, newest first: what changed and why (spec F15).
+    history: list[PromptChangeOut] = Field(default_factory=list)
 
 
 class PauseOut(BaseModel):

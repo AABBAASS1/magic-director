@@ -22,10 +22,13 @@ from app.anchor.upload import InvalidUpload
 from app.api.schemas import (
     ApproveRun,
     BriefVerdictOut,
+    ConfirmFeedback,
     CreateRun,
+    FeedbackIn,
     ItemVerdictOut,
     PauseOut,
     PlanSettings,
+    PromptChangeOut,
     RaiseBudget,
     RunOut,
     RunSummaryOut,
@@ -35,7 +38,7 @@ from app.checks.brief_check import StoredCheck
 from app.config import Settings
 from app.db import get_session, read_snapshot
 from app.planning.schema import Brief
-from app.runs.models import Run, RunStatus
+from app.runs.models import PromptChange, Run, RunStatus
 from app.runs.service import (
     ConfirmationRequired,
     InvalidSettings,
@@ -87,6 +90,16 @@ def _check_out(check_json: str | None) -> BriefVerdictOut | None:
         flagged=stored.flagged, label=stored.label, score=stored.score,
         items=[ItemVerdictOut(**i.model_dump()) for i in verdict.items] if verdict else [],
         avoid_seen=[ItemVerdictOut(**i.model_dump()) for i in verdict.avoid_seen] if verdict else [],
+    )
+
+
+def _change_out(change: PromptChange) -> PromptChangeOut:
+    return PromptChangeOut(
+        id=change.id, shot_id=change.shot_id, created_at=change.created_at,
+        feedback=change.feedback, old_prompt=change.old_prompt, new_prompt=change.new_prompt,
+        reason=change.reason, quote=change.quote,
+        status=change.status,
+        source=change.source,
     )
 
 
@@ -205,6 +218,8 @@ def to_run_out(service: RunService, run: Run) -> RunOut:
             spent=sum(shot.charges),
             spent_formula=_spent_formula(shot.charges),
             check=_check_out(shot.row.check_json),
+            proposal=_change_out(shot.proposal) if shot.proposal else None,
+            history=[_change_out(change) for change in shot.history],
         )
         for shot in view.shots
     ]
@@ -380,6 +395,39 @@ def reject_shot(
     # reject asks for a pass; the scheduler folds requests made mid-pass into one rerun.
     background.add_task(schedule_render, request.app, run_id, "drafts")
     return to_run_out(service, run)
+
+
+@router.post("/runs/{run_id}/shots/{shot_id}/feedback", status_code=201)
+def propose_feedback(
+    run_id: str, shot_id: str, body: FeedbackIn, service: RunService = Depends(get_service)
+) -> PromptChangeOut:
+    """One LLM call (zero credits) rewrites this shot's prompt; the user confirms before
+    anything is spent."""
+    return _change_out(service.propose_feedback(run_id, shot_id, body.feedback))
+
+
+@router.post("/runs/{run_id}/shots/{shot_id}/feedback/{change_id}/confirm", status_code=202)
+def confirm_feedback(
+    run_id: str,
+    shot_id: str,
+    change_id: str,
+    body: ConfirmFeedback,
+    request: Request,
+    background: BackgroundTasks,
+    service: RunService = Depends(get_service),
+) -> RunOut:
+    result = service.confirm_feedback(run_id, shot_id, change_id, body.quote)
+    if result.changed:  # the re-roll goes through the same render pass as a Regenerate
+        background.add_task(schedule_render, request.app, run_id, "drafts")
+    return to_run_out(service, result.run)
+
+
+@router.post("/runs/{run_id}/shots/{shot_id}/feedback/{change_id}/cancel", status_code=204)
+def cancel_feedback(
+    run_id: str, shot_id: str, change_id: str, service: RunService = Depends(get_service)
+) -> Response:
+    service.cancel_feedback(run_id, shot_id, change_id)
+    return Response(status_code=204)
 
 
 @router.post("/runs/{run_id}/budget")

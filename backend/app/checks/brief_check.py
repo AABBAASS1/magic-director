@@ -198,8 +198,19 @@ def result_for(brief: Brief, covers: list[str], verdict: BriefVerdict) -> CheckR
     score = seen / len(covers) if covers else None
     stored = StoredCheck(flagged=flagged, label=label, score=score, verdict=verdict)
     return CheckResult(
-        flagged=flagged, label=label, score=score, details_json=stored.model_dump_json()
+        flagged=flagged, label=label, score=score, details_json=stored.model_dump_json(),
+        reason=flag_reason(text, verdict) if flagged else None,
     )
+
+
+def flag_reason(text: dict[str, str], verdict: BriefVerdict) -> str:
+    """Why a shot was flagged, as feedback for the rewrite: "the product in use missing:
+    Product not shown in use". The notes are model output, so only ever sent to the planner
+    inside its fenced feedback block."""
+    parts = [f"{text.get(i.id, i.id)} missing: {i.note}" for i in verdict.items
+             if i.state == "missing"]
+    parts += [f"{text.get(i.id, i.id)} seen: {i.note}" for i in verdict.avoid_seen]
+    return "; ".join(parts)
 
 
 def check_factory(

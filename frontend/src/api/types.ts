@@ -104,6 +104,22 @@ export interface BriefVerdictOut {
   avoid_seen: ItemVerdictOut[];
 }
 
+/** One rewrite of a shot's prompt: proposed, then applied or cancelled. */
+export interface PromptChangeOut {
+  id: string;
+  shot_id: string;
+  created_at: string;
+  feedback: string;
+  old_prompt: string;
+  new_prompt: string;
+  reason: string;
+  /** Credits the re-roll costs if the user confirms; the confirm must send this number. */
+  quote: number;
+  status: "proposed" | "applied" | "cancelled";
+  /** "check" is a fix proposed after an on-brief flag; it never spends without a confirm. */
+  source: "user" | "check";
+}
+
 export interface ShotOut {
   id: string;
   index: number;
@@ -125,6 +141,10 @@ export interface ShotOut {
   spent_formula: string;
   /** null until a draft has been checked, and on runs made before Phase 2. */
   check?: BriefVerdictOut | null;
+  /** The rewrite waiting for the user's confirm, if any. */
+  proposal?: PromptChangeOut | null;
+  /** Applied and cancelled rewrites, newest first. */
+  history?: PromptChangeOut[];
 }
 
 export interface PauseOut {
