@@ -1,4 +1,4 @@
-"""The seam where a real LLM planner plugs in . The LLM only plans."""
+"""The seam where a real LLM planner plugs in. The LLM only plans."""
 
 from typing import Protocol
 

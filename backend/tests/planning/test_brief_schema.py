@@ -47,8 +47,12 @@ def test_brief_limits() -> None:
         MustShow.model_validate({"id": "m6", "text": "x"})
     with pytest.raises(ValidationError):
         MustShow.model_validate({"id": "m1", "text": "x" * 81})
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="at most 5 items"):
         _brief(avoid=[AvoidItem(id=f"a{i}", text="x") for i in (1, 2, 3, 4, 5)] * 2)
+    with pytest.raises(ValidationError, match="at most 5 items"):
+        _brief(must_show=[MustShow(id=f"m{i}", text="x") for i in (1, 2, 3, 4, 5)] * 2)
+    with pytest.raises(ValidationError, match="Extra inputs"):
+        Brief.model_validate({**_brief().model_dump(), "budget": 9000})
     assert _brief(avoid=[]).avoid == []
 
 
