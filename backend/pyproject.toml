@@ -4,6 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.168.0",
+    "httpx>=0.29.0",
     "imageio-ffmpeg>=0.8.2",
     "pydantic-settings>=2.16.4",
     "sqlmodel>=0.0.50",
@@ -12,7 +13,6 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "httpx>=0.29.0",
     "hypothesis>=6.173.2",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
