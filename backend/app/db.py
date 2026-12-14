@@ -67,3 +67,18 @@ def get_session(request: Request) -> Iterator[Session]:
     """FastAPI dependency: one session per request, taken from the app's engine."""
     with Session(request.app.state.engine) as session:
         yield session
+
+
+def read_snapshot(session: Session) -> None:
+    """Make the session's following reads see one consistent moment of the database.
+
+    pysqlite only opens a transaction before a write, so each SELECT of a read-only request
+    sees whatever was committed just before it. A response built from several SELECTs (the
+    run, then its shots, then its jobs) could mix two moments while a render pass commits.
+    An explicit BEGIN takes the read snapshot at the first SELECT and holds it until the
+    session ends (it is rolled back on close). Writers wait for that, which is a few ms for
+    a GET. Call it first, before any query, and only in read-only paths.
+    """
+    connection = session.connection()
+    if connection.dialect.name == "sqlite":
+        connection.exec_driver_sql("BEGIN")

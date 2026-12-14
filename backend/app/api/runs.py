@@ -27,7 +27,7 @@ from app.api.schemas import (
     ShotOut,
 )
 from app.config import Settings
-from app.db import get_session
+from app.db import get_session, read_snapshot
 from app.planning.schema import Brief
 from app.runs.models import Run, RunStatus
 from app.runs.service import (
@@ -219,6 +219,7 @@ def list_runs(
     service: RunService = Depends(get_service),
 ) -> list[RunSummaryOut]:
     """Recent runs, newest first, so a user can get back to a run they left."""
+    read_snapshot(service.session)
     return [
         RunSummaryOut(
             id=s.id, idea=s.idea, status=s.status, budget=s.budget, spent=s.spent,
@@ -230,6 +231,7 @@ def list_runs(
 
 @router.get("/runs/{run_id}")
 def get_run(run_id: str, service: RunService = Depends(get_service)) -> RunOut:
+    read_snapshot(service.session)  # the run, its shots and jobs from one moment
     return to_run_out(service, service.get_run(run_id))
 
 
