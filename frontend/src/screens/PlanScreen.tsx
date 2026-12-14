@@ -1,7 +1,8 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ApiError, approveRun, updatePlan } from "../api/client";
+import { ApiError, approveRun, editBrief, updatePlan, uploadAnchor } from "../api/client";
 import type {
+  Brief,
   FinalResolution,
   Forecast,
   PlanSettings,
@@ -11,6 +12,8 @@ import type {
 } from "../api/types";
 import { useRunContext } from "../layout/runContext";
 import { WHOLE_NUMBER, budgetErrorText, errorText, sentence } from "../lib/errors";
+import { AnchorChoice } from "../components/AnchorChoice";
+import { BriefChecklist } from "../components/BriefChecklist";
 import { ShotCostBars } from "../components/Charts";
 import { ShowTheMath } from "../components/ShowTheMath";
 import { formatCredits, formatRate } from "../lib/format";
@@ -112,15 +115,60 @@ function PlanDetails({ run, forecast }: { run: RunOut; forecast: Forecast }) {
     }
   }
 
+  /** Send the edited brief; the backend remakes the prompts and re-prices. Throws its message. */
+  async function saveBrief(brief: Brief): Promise<void> {
+    const before = forecast.total;
+    setPricing({ kind: "saving" });
+    try {
+      const updated = await editBrief(run.id, brief);
+      await refresh();
+      const after = updated.forecast?.total;
+      setPricing(
+        after === undefined || after === before ? null : { kind: "repriced", before, after },
+      );
+    } catch (caught) {
+      setPricing(null);
+      throw caught;
+    }
+  }
+
+  /** Use the user's own photo as the anchor (free), then read the run again. */
+  async function useOwnPhoto(file: File): Promise<void> {
+    try {
+      await uploadAnchor(run.id, file);
+    } catch (caught) {
+      throw new Error(errorText(caught));
+    }
+    await refresh();
+  }
+
   return (
     <div className="screen screen--wide plan">
       <header className="plan__header">
         <h1 className="screen__title">Check the plan and cost</h1>
-        <p className="screen__lead plan__idea">{run.idea}</p>
+        {/* The brief's subject says it again, so with a brief the idea is for screen readers only. */}
+        <p className={run.brief ? "screen__lead plan__idea visually-hidden" : "screen__lead plan__idea"}>
+          {run.idea}
+        </p>
         {!editable && (
           <p className="plan__locked">Approved, so the plan is locked.</p>
         )}
       </header>
+
+      {run.brief && (
+        <section className="card plan__brief" aria-label="Brief">
+          {/* A saved brief arrives as a new object: remount, so the form starts from it. */}
+          <BriefChecklist
+            key={JSON.stringify(run.brief)}
+            brief={run.brief}
+            editable={editable}
+            onSave={saveBrief}
+          />
+          {editable && (
+            <AnchorChoice onUpload={useOwnPhoto} uploaded={run.anchor_source === "uploaded"} />
+          )}
+        </section>
+      )}
 
       <DecisionBar
         run={run}
@@ -213,7 +261,6 @@ function DecisionBar({
             {pricingText}
           </p>
         </div>
-        <ShotCostBars shots={forecast.shots} />
       </div>
 
       {editable && (
@@ -264,6 +311,7 @@ function DecisionBar({
         </form>
       )}
       <ShowTheMath className="plan__math">
+        <ShotCostBars shots={forecast.shots} />
         <ForecastTable forecast={forecast} />
         <DraftReasons shots={run.shots} forecast={forecast} />
       </ShowTheMath>
@@ -479,7 +527,7 @@ function CostSection({
   const budgetDescribedBy = budgetError ? "budget-hint budget-error" : "budget-hint";
 
   return (
-    <section className="card plan__section" aria-labelledby="plan-cost-title">
+    <section className="plan__section plan__section--flat" aria-labelledby="plan-cost-title">
       <h2 id="plan-cost-title" className="card__title">
         Settings
       </h2>

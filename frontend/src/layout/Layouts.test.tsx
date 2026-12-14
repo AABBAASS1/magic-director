@@ -232,3 +232,30 @@ describe("Shell and IdeaLayout", () => {
     expect(nav.querySelector(".steps__item--upcoming")).toBeNull();
   });
 });
+
+describe("RunLayout tally", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("folds the tally into one line beside the work, and opens it on request", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse(makeRun())),
+    );
+    render(
+      <MemoryRouter initialEntries={["/runs/run-1/plan"]}>
+        <Routes>
+          <Route path="/runs/:id" element={<RunLayout />}>
+            <Route path="plan" element={<p>plan screen</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByText("1,872 of 2,500 credits");
+    const tally = screen.getByRole("complementary", { name: "Credits tally" });
+    expect(within(tally).queryByText("Show the math")).not.toBeInTheDocument();
+    fireEvent.click(within(tally).getByRole("button", { name: "Open" }));
+    expect(within(tally).getByText("Show the math")).toBeInTheDocument();
+  });
+});

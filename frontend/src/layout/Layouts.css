@@ -1,42 +1,35 @@
 /* ---- two columns: the work and the sticky tally card ---- */
 
 .workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--rail-width);
-  grid-template-areas: "main rail";
-  column-gap: var(--space-32);
-  max-width: 1320px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-24);
+  max-width: 1040px;
   margin: 0 auto;
-  padding: var(--space-32) var(--space-24) var(--space-48);
-  align-items: start;
+  padding: var(--space-8) var(--space-24) var(--space-48);
 }
 
 .workspace__main {
-  grid-area: main;
   display: flex;
   flex-direction: column;
-  gap: var(--space-20);
+  gap: var(--space-24);
   min-width: 0;
 }
 
+/* The tally: one slim glass line above the work, opened on request. */
 .workspace__rail {
-  grid-area: rail;
-  position: sticky;
-  top: calc(var(--topbar-height) + var(--space-24));
+  padding: var(--space-12) var(--space-20);
+  border-radius: var(--radius-pill);
+}
+
+.workspace__rail:has(.tallysum__panel:not(:empty)) {
+  padding-block: var(--space-12) var(--space-24);
+  border-radius: var(--radius-card);
 }
 
 @media (max-width: 900px) {
   .workspace {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "main"
-      "rail";
-    row-gap: var(--space-24);
-    padding: var(--space-20) var(--space-16) var(--space-48);
-  }
-
-  .workspace__rail {
-    position: static;
+    padding: var(--space-8) var(--space-16) var(--space-48);
   }
 }
 

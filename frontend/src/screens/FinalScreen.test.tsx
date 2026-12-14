@@ -84,6 +84,7 @@ describe("FinalScreen", () => {
     expect(video).toHaveAttribute("controls");
 
     const tally = screen.getByRole("complementary", { name: "Credits tally" });
+    await userEvent.setup().click(within(tally).getByRole("button", { name: "Open" }));
     const saved = within(tally).getByRole("row", { name: /^Saved/ });
     expect(saved).toHaveTextContent("actual");
     expect(saved).toHaveTextContent("336");

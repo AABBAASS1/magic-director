@@ -1,0 +1,68 @@
+import { useId, useState } from "react";
+import { checkAnchorFile } from "../lib/anchorFile";
+import "./AnchorChoice.css";
+
+/**
+ * The first frame every shot starts from. The default is generated (its 5 credits are in
+ * the forecast); a quiet option swaps in the user's own photo for free.
+ */
+export function AnchorChoice({
+  onUpload,
+  uploaded = false,
+}: {
+  onUpload: (file: File) => Promise<void>;
+  /** True when the run already uses an uploaded photo. */
+  uploaded?: boolean;
+}) {
+  const inputId = useId();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function pick(file: File | undefined, input: HTMLInputElement) {
+    if (!file) return;
+    const refused = checkAnchorFile(file);
+    if (refused) {
+      setError(refused);
+      input.value = "";
+      return;
+    }
+    setError(null);
+    setBusy(true);
+    try {
+      await onUpload(file);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The photo was not uploaded.");
+    } finally {
+      setBusy(false);
+      input.value = "";
+    }
+  }
+
+  return (
+    <div className="anchor">
+      <p className="anchor__text">
+        {uploaded
+          ? "Every shot starts from your own photo. It costs nothing."
+          : "The first frame is generated for 5 credits."}
+      </p>
+      <label className="anchor__pick" htmlFor={inputId} aria-busy={busy}>
+        <input
+          id={inputId}
+          className="anchor__input"
+          type="file"
+          accept="image/png,image/jpeg"
+          disabled={busy}
+          onChange={(event) => void pick(event.target.files?.[0], event.target)}
+        />
+        <span className="anchor__label">
+          {busy ? "Uploading…" : "Upload your own photo (free)"}
+        </span>
+      </label>
+      {error && (
+        <p className="field__error anchor__error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

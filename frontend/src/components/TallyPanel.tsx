@@ -212,11 +212,14 @@ export function BudgetMeter({
   tally,
   budget,
   legend = true,
+  caption = true,
 }: {
   tally: MeterFigures;
   budget: number;
   /** False before any run exists: every segment is zero, so a legend would be noise. */
   legend?: boolean;
+  /** False for the compact summary: the capsule alone, its text alternative says the rest. */
+  caption?: boolean;
 }) {
   const segments = meterSegments(tally, budget);
   const closed = tally.closed ?? false;
@@ -255,6 +258,7 @@ export function BudgetMeter({
           <span className="meter__cap" />
         </div>
       </div>
+      {caption && (
       <figcaption className="meter__caption" aria-hidden="true">
         {/* Its own line, right edge under the red cap; a spill's size sits past the edge. */}
         <p className="meter__cap-line">
@@ -297,6 +301,7 @@ export function BudgetMeter({
           </ul>
         )}
       </figcaption>
+      )}
     </figure>
   );
 }

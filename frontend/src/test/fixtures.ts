@@ -1,6 +1,6 @@
 // Shapes copied from a real demo-mode run (POST /api/runs with the cold-brew idea),
 // so the tests exercise the same JSON the backend sends.
-import type { Forecast, RunOut, ShotOut, Tally } from "../api/types";
+import type { Brief, Forecast, RunOut, ShotOut, Tally } from "../api/types";
 
 export const DRAFTS_CAUGHT_ESTIMATE_FORMULA =
   "drafts caught (estimate) = re-rolls if no shot drafted − re-rolls as planned − drafts = ceil(0.50 × 1,296) − ceil(0.50 × 768) − 192 = 648 − 384 − 192 = 72";
@@ -154,6 +154,23 @@ export function makeRun(overrides: Partial<RunOut> = {}): RunOut {
     pause: null,
     video_url: null,
     demo_mode: true,
+    ...overrides,
+  };
+}
+
+/** A brief as the planner makes it: two must-show items and one thing to avoid. */
+export function makeBrief(overrides: Partial<Brief> = {}): Brief {
+  return {
+    subject: "A lighthouse keeper who finds a glowing seed",
+    product: null,
+    setting: "A storm-lit island at dusk",
+    style: "Warm, cinematic, handheld",
+    hook: "The seed starts to glow in her palm",
+    must_show: [
+      { id: "m1", text: "The glowing seed" },
+      { id: "m2", text: "The lighthouse at night" },
+    ],
+    avoid: [{ id: "a1", text: "Any text on screen" }],
     ...overrides,
   };
 }

@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, approveRun, updatePlan } from "../api/client";
+import { ApiError, approveRun, editBrief, updatePlan } from "../api/client";
 import type { RunOut } from "../api/types";
 import type { RunContext } from "../layout/runContext";
 import {
@@ -12,6 +12,7 @@ import {
   REROLLS_FORMULA,
   SKIP_DRAFT_REASON,
   TOTAL_FORMULA,
+  makeBrief,
   makeForecast,
   makeRun,
   makeShots,
@@ -22,7 +23,10 @@ vi.mock("../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/client")>()),
   updatePlan: vi.fn(),
   approveRun: vi.fn(),
+  editBrief: vi.fn(),
+  uploadAnchor: vi.fn(),
 }));
+const editBriefMock = vi.mocked(editBrief);
 
 const updatePlanMock = vi.mocked(updatePlan);
 const approveRunMock = vi.mocked(approveRun);
@@ -405,5 +409,47 @@ describe("PlanScreen", () => {
           "shot 3: no draft, full quality 288",
       }),
     ).toBeInTheDocument();
+  });
+
+  it("shows the brief first, as what the video must show", () => {
+    renderPlan(plannedRun({ brief: makeBrief() }));
+    const heading = screen.getByRole("heading", { name: "Your video must show" });
+    const approve = screen.getByRole("button", { name: APPROVE });
+    expect(heading.compareDocumentPosition(approve) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("saves an edited brief and shows the new price", async () => {
+    const user = userEvent.setup();
+    const run = plannedRun({ brief: makeBrief() });
+    editBriefMock.mockResolvedValue(
+      plannedRun({ brief: makeBrief(), forecast: makeForecast({ total: 1500 }) }),
+    );
+    const view = renderPlan(run);
+
+    await user.click(screen.getByRole("button", { name: "Remove The glowing seed" }));
+    await user.click(screen.getByRole("button", { name: "Save brief" }));
+
+    expect(editBriefMock).toHaveBeenCalledWith(
+      "run-1",
+      expect.objectContaining({ must_show: [{ id: "m1", text: "The lighthouse at night" }] }),
+    );
+    expect(view.refresh).toHaveBeenCalled();
+    expect(await screen.findByText(/Total changed from 1,872 to 1,500/)).toBeInTheDocument();
+  });
+
+  it("one Show the math per screen", () => {
+    renderPlan(plannedRun({ brief: makeBrief() }));
+    expect(screen.getAllByText("Show the math")).toHaveLength(1);
+  });
+
+  it("offers an upload of your own photo for the anchor while planned, not after", () => {
+    renderPlan(plannedRun({ brief: makeBrief() }));
+    expect(screen.getByLabelText("Upload your own photo (free)")).toBeInTheDocument();
+  });
+
+  it("locks the brief once approved", () => {
+    renderPlan(plannedRun({ brief: makeBrief(), status: "DRAFTING" }));
+    expect(screen.queryByRole("button", { name: "Save brief" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Upload your own photo (free)")).not.toBeInTheDocument();
   });
 });

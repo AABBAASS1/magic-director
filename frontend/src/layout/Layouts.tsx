@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect } from "react";
 import { Link, Outlet, useMatch, useOutletContext, useParams } from "react-router-dom";
-import { TallyPanel } from "../components/TallyPanel";
+import { TallySummary } from "../components/TallySummary";
 import { useMonthlyCredits } from "../hooks/useMonthlyCredits";
 import { useRun } from "../hooks/useRun";
 import { stageOf } from "../lib/stage";
@@ -11,21 +11,21 @@ import type { ShellContext } from "./Shell";
 import "./Layouts.css";
 
 /**
- * Two columns: the step's work on the left, the tally rail on the right. Narrow screens
- * stack them with the work first, so each step's one primary action is in the first view.
+ * One calm column: the tally folded to a single line on top (it opens for the detail),
+ * then the step's work, so each step's one primary action is in the first view.
  */
 function Workspace({ rail, children }: { rail?: ReactNode; children: ReactNode }) {
   return (
     <div className={rail ? "workspace" : "workspace workspace--solo"}>
-      {/* The skip link's target; tabIndex lets it take focus without being a tab stop. */}
-      <main className="workspace__main" id="work" tabIndex={-1}>
-        {children}
-      </main>
       {rail && (
         <aside className="workspace__rail card rise" aria-label="Credits tally">
           {rail}
         </aside>
       )}
+      {/* The skip link's target; tabIndex lets it take focus without being a tab stop. */}
+      <main className="workspace__main" id="work" tabIndex={-1}>
+        {children}
+      </main>
     </div>
   );
 }
@@ -108,7 +108,7 @@ export function RunLayout() {
   }
 
   const rail = run.tally ? (
-    <TallyPanel tally={run.tally} budget={run.budget} monthlyCredits={monthlyCredits} />
+    <TallySummary tally={run.tally} budget={run.budget} monthlyCredits={monthlyCredits} />
   ) : (
     <RailMessage>
       <h2 className="rail-message__title">Tally</h2>
