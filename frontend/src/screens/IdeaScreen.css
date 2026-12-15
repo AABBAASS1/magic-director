@@ -5,25 +5,22 @@
  */
 
 .idea {
-  display: grid;
-  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr) minmax(0, 15rem);
-  grid-template-rows: 1fr auto;
-  grid-template-areas:
-    "recent center ."
-    "dock dock dock";
-  column-gap: var(--space-32);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   min-height: calc(100vh - var(--topbar-height) - var(--space-32) - var(--space-8));
 }
 
+/* Headline, then the idea box right under it: the box is the hero. */
 .idea__center {
-  grid-area: center;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: var(--space-24);
-  width: min(46rem, 100%);
-  justify-self: center;
-  padding: var(--space-48) 0;
+  align-items: center;
+  gap: var(--space-32);
+  flex: 1;
+  width: min(44rem, 100%);
+  padding: var(--space-48) 0 var(--space-32);
 }
 
 /* ---- hero: the problem, in one line ---- */
@@ -38,8 +35,8 @@
 }
 
 .idea__headline {
-  max-width: 14ch;
-  font-size: var(--text-display);
+  max-width: 16ch;
+  font-size: clamp(2.5rem, 1.6rem + 3vw, 4rem);
   font-weight: 400;
   letter-spacing: -0.035em;
   line-height: 1;
@@ -54,22 +51,12 @@
 /* ---- the dock: one pill input, sticky at the bottom ---- */
 
 .idea__dock {
-  grid-area: dock;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-12);
-  width: min(44rem, 100%);
-  justify-self: center;
-  padding-bottom: var(--space-24);
+  gap: var(--space-16);
+  width: 100%;
   animation: rise-in 600ms 120ms var(--ease-settle) both;
-}
-
-.idea__label {
-  font-family: var(--font-display);
-  font-size: var(--text-title3);
-  font-weight: 500;
-  letter-spacing: -0.015em;
 }
 
 .idea__pill {
@@ -151,6 +138,7 @@
   list-style: none;
 }
 
+/* Quiet text chips: no fill until hovered, so they never compete with the box. */
 .idea__example {
   display: block;
   min-height: 36px;
@@ -159,19 +147,20 @@
   font-size: var(--text-footnote);
   font-weight: 500;
   line-height: var(--leading-snug);
-  text-align: left;
-  color: var(--color-ink);
-  background: var(--color-fill);
-  border: none;
+  color: var(--color-ink-muted);
+  background: transparent;
+  border: 1px solid var(--color-hairline);
   border-radius: var(--radius-pill);
   cursor: pointer;
   transition:
     background-color 150ms ease-out,
+    color 150ms ease-out,
     transform var(--duration-press) ease-out;
 }
 
 .idea__example:hover {
-  background: var(--color-fill-strong);
+  color: var(--color-ink);
+  background: var(--color-fill);
 }
 
 .idea__example:active {
@@ -200,70 +189,102 @@
   border-radius: var(--radius-field);
 }
 
-/* ---- recent runs: big quiet titles on the left, like a list of projects ---- */
+/* ---- recent runs: one quiet fold under the box ---- */
 
 .recent {
-  grid-area: recent;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-  padding-top: var(--space-32);
+  width: min(44rem, 100%);
+  padding-bottom: var(--space-32);
+  text-align: center;
   animation: fade-in 600ms 200ms ease both;
+}
+
+.recent__summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 44px;
+  padding: 0 var(--space-12);
+  border-radius: var(--radius-pill);
+  color: var(--color-ink-muted);
+  cursor: pointer;
+  list-style: none;
+}
+
+.recent__summary::-webkit-details-marker {
+  display: none;
+}
+
+.recent__summary:hover {
+  color: var(--color-ink);
+  background: var(--color-fill);
 }
 
 .recent__title {
   font-size: var(--text-footnote);
   font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--color-ink-muted);
+  letter-spacing: 0;
+  color: inherit;
 }
 
-/* On wide screens the list scrolls in its own column, fading out at the bottom,
-   so the front door stays one window tall however many runs there are. */
+.recent__count {
+  font-size: var(--text-caption);
+  font-weight: 600;
+}
+
+.recent__chevron {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 200ms var(--ease-settle);
+}
+
+.recent__fold[open] .recent__chevron {
+  transform: rotate(180deg);
+}
+
 .recent__list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  max-height: calc(100vh - var(--topbar-height) - 22rem);
-  margin: 0;
-  padding: 0 0 var(--space-32);
-  overflow-y: auto;
+  margin: var(--space-8) 0 0;
+  text-align: left;
+  padding: 0;
   list-style: none;
-  scrollbar-width: none;
-  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 4rem), transparent);
-  mask-image: linear-gradient(180deg, #000 calc(100% - 4rem), transparent);
 }
 
 .recent__item {
   position: relative;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px var(--space-8);
-  padding: var(--space-8) var(--space-12);
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-16);
+  padding: var(--space-12);
   border-radius: var(--radius-field);
   transition: background-color 150ms ease-out;
+}
+
+.recent__item + .recent__item {
+  box-shadow: inset 0 1px 0 var(--color-hairline);
 }
 
 .recent__item:hover {
   background: var(--color-fill);
 }
 
-/* The whole row is the link's target; the title carries the name. */
 .recent__idea {
-  display: -webkit-box;
+  min-width: 0;
   overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  font-family: var(--font-display);
-  font-size: 1.0625rem;
+  font-size: var(--text-subhead);
   font-weight: 500;
-  letter-spacing: -0.01em;
-  line-height: 1.3;
   color: var(--color-ink);
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
+/* The whole row is the link's target; the title carries the name. */
 .recent__idea::after {
   content: "";
   position: absolute;
@@ -274,18 +295,10 @@
   text-decoration: none;
 }
 
-.recent__idea {
-  flex-basis: 100%;
-}
-
-.recent__spend {
+.recent__meta {
+  flex: none;
   font-size: var(--text-caption);
   color: var(--color-ink-muted);
-}
-
-.recent__spend .num {
-  font-weight: 600;
-  color: var(--color-ink);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -308,33 +321,14 @@
   }
 }
 
-/* ---- narrow: hero, then the dock, then earlier runs underneath ---- */
-
-@media (max-width: 1080px) {
-  .idea {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto;
-    grid-template-areas:
-      "center"
-      "dock"
-      "recent";
+@media (max-width: 560px) {
+  .recent__item {
+    flex-direction: column;
+    gap: 2px;
   }
 
-  .idea__center {
-    padding: var(--space-32) 0 var(--space-16);
-  }
-
-  .recent {
-    width: min(44rem, 100%);
-    justify-self: center;
-    padding: 0 0 var(--space-48);
-  }
-
-  .recent__list {
-    max-height: none;
-    overflow: visible;
-    -webkit-mask-image: none;
-    mask-image: none;
+  .recent__idea {
+    max-width: 100%;
   }
 }
 

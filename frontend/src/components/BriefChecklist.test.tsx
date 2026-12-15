@@ -11,10 +11,10 @@ describe("BriefChecklist", () => {
     render(<BriefChecklist brief={makeBrief()} editable onSave={vi.fn()} />);
 
     expect(screen.getByText("A lighthouse keeper who finds a glowing seed")).toBeInTheDocument();
-    const mustShow = screen.getByRole("list", { name: "Your video must show" });
+    const mustShow = screen.getByRole("list", { name: "Must show" });
     expect(within(mustShow).getAllByRole("listitem")).toHaveLength(2);
     expect(within(mustShow).getByText("The glowing seed")).toBeInTheDocument();
-    const avoid = screen.getByRole("list", { name: "Keep out of the video" });
+    const avoid = screen.getByRole("list", { name: "Keep out" });
     expect(within(avoid).getByText("Any text on screen")).toBeInTheDocument();
   });
 

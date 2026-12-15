@@ -83,12 +83,17 @@
   color: var(--color-ink-muted);
 }
 
-.anchorcard__go,
-.anchorcard__again {
+.anchorcard__go {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-8);
+}
+
+/* The one other choice: a quiet text action under the primary. */
+.anchorcard__again {
+  margin-top: calc(var(--space-12) * -1);
+  font-size: var(--text-footnote);
 }
 
 .anchorcard__price {
@@ -113,8 +118,7 @@
   }
 
   .anchorcard__side,
-  .anchorcard__go .button,
-  .anchorcard__again .button {
+  .anchorcard__go .button {
     max-width: none;
     width: 100%;
   }

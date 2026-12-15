@@ -18,6 +18,7 @@ export function AnchorChoice({
   credits?: number;
 }) {
   const inputId = useId();
+  const hintId = useId();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -43,24 +44,27 @@ export function AnchorChoice({
 
   return (
     <div className="anchor">
-      <p className="anchor__text">
-        {uploaded
-          ? "Every shot starts from your own photo. It costs nothing."
-          : `The first frame is generated for ${credits ?? 5} credits.`}
-      </p>
+      {uploaded && <p className="anchor__text">Starts from your photo. Free.</p>}
       <label className="anchor__pick" htmlFor={inputId} aria-busy={busy}>
         <input
           id={inputId}
           className="anchor__input"
           type="file"
           accept="image/png,image/jpeg"
+          aria-describedby={uploaded ? undefined : hintId}
           disabled={busy}
           onChange={(event) => void pick(event.target.files?.[0], event.target)}
         />
         <span className="anchor__label">
-          {busy ? "Uploading…" : "Upload your own photo (free)"}
+          {busy ? "Uploading…" : uploaded ? "Use another photo (free)" : "Use my own photo (free)"}
         </span>
       </label>
+      {/* The price it replaces, for screen readers; on screen the link says "free". */}
+      {!uploaded && (
+        <span id={hintId} className="visually-hidden">
+          Instead of a generated first frame for {credits ?? 5} credits.
+        </span>
+      )}
       {error && (
         <p className="field__error anchor__error" role="alert">
           {error}

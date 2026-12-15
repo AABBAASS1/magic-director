@@ -4,15 +4,18 @@
   gap: var(--space-16);
 }
 
+/* Same quiet label as "Keep out": the chips carry the weight, not the headings. */
 .brief__title {
-  font-family: var(--font-display);
-  font-size: var(--text-title2);
-  font-weight: 650;
-  letter-spacing: -0.01em;
+  margin-top: var(--space-8);
+  margin-bottom: calc(var(--space-4) * -1);
+  font-size: var(--text-footnote);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
 }
 
 .brief__subject {
-  margin-top: calc(var(--space-12) * -1);
+  margin-top: calc(var(--space-8) * -1);
   font-size: var(--text-body);
   color: var(--color-ink-muted);
 }

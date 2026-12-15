@@ -34,13 +34,12 @@ describe("AnchorCard", () => {
     const user = userEvent.setup();
     const onRegenerate = vi.fn(async () => {});
     const { unmount } = render(<AnchorCard run={readyRun()} onAccept={vi.fn()} onRegenerate={onRegenerate} />);
-    await user.click(screen.getByRole("button", { name: "Make a new one (5 credits)" }));
+    await user.click(screen.getByRole("button", { name: "Make a new one, 5 credits" }));
     expect(onRegenerate).toHaveBeenCalledTimes(1);
     unmount();
 
     render(<AnchorCard run={readyRun({ anchor_can_regenerate: false })} onAccept={vi.fn()} onRegenerate={vi.fn()} />);
     expect(screen.queryByRole("button", { name: /Make a new one/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/already used your one new image/)).toBeInTheDocument();
   });
 
   it("says it is making the first frame while there is no image yet", () => {

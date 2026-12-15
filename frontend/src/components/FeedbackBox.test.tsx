@@ -25,7 +25,7 @@ describe("FeedbackBox", () => {
     expect(before).toHaveTextContent("The main subject in action, detailed and realistic");
     expect(after).toHaveTextContent("The lighthouse fills the frame at night, the main subject in action");
     expect(screen.getByText("The lighthouse was missing, so the prompt now names it first.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Re-roll for 192 credits" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Apply change, 192 credits" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
     expect(onConfirm).not.toHaveBeenCalled();
   });
@@ -39,7 +39,7 @@ describe("FeedbackBox", () => {
     const send = screen.getByRole("button", { name: "Suggest a change" });
     expect(send).toBeDisabled();
     await user.type(screen.getByRole("textbox", { name: /What should change/ }), "  Make the bottle bigger ");
-    expect(screen.getByText(/Free\. Nothing re-renders/)).toBeInTheDocument();
+    expect(screen.getByText(/Free\. Nothing renders until you OK the price/)).toBeInTheDocument();
     await user.click(send);
     expect(onPropose).toHaveBeenCalledWith("Make the bottle bigger");
   });
@@ -69,6 +69,33 @@ describe("FeedbackBox", () => {
     render(<FeedbackBox shot={{ ...shot(), history }} enabled onPropose={vi.fn()} onConfirm={vi.fn()} onCancel={vi.fn()} />);
     expect(screen.getByText("Changed: Make the bottle bigger")).toBeInTheDocument();
     expect(screen.getByText("Kept the old prompt: Add rain")).toBeInTheDocument();
+  });
+
+  it("shows only the changed words up front, and the full prompts behind See prompt", async () => {
+    const user = userEvent.setup();
+    const proposal = makeProposal({
+      source: "check",
+      old_prompt: "A hand holds a red cup near the window",
+      new_prompt: "A hand holds a blue cup near the window, with the product in frame",
+    });
+    render(
+      <FeedbackBox
+        shot={{ ...shot(), proposal }}
+        enabled
+        primary
+        onPropose={vi.fn()}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Adds").parentElement).toHaveTextContent("Adds blue … with the product in frame");
+    expect(screen.getByText("Drops").parentElement).toHaveTextContent("Drops red");
+    // The whole prompt is one tap deeper.
+    expect(screen.getByText("Before")).not.toBeVisible();
+    await user.click(screen.getByText("See prompt"));
+    expect(screen.getByText("Before")).toBeVisible();
+    // A flagged shot's fix is the screen's primary.
+    expect(screen.getByRole("button", { name: "Apply fix, 192 credits" })).toHaveClass("button--primary");
   });
 
   it("marks the added words in the new prompt and the removed words in the old one", () => {
@@ -111,7 +138,7 @@ describe("FeedbackBox", () => {
     const { rerender } = render(
       <FeedbackBox shot={{ ...shot(), proposal: first }} enabled onPropose={vi.fn()} onConfirm={onConfirm} onCancel={vi.fn()} />,
     );
-    await user.click(screen.getByRole("button", { name: "Re-roll for 192 credits" }));
+    await user.click(screen.getByRole("button", { name: "Apply change, 192 credits" }));
     expect(await screen.findByText(/The shot changed meanwhile/)).toBeInTheDocument();
 
     rerender(

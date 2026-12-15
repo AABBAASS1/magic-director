@@ -1,17 +1,16 @@
-/* ---- the finished Short beside what it cost ---- */
+/* ---- the finished Short, big, with one money line and Download beside it ---- */
 
 .final__body {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-32);
-  padding: var(--space-24);
+  align-items: center;
+  gap: var(--space-32) var(--space-48);
 }
 
-/* The Short in a rounded frame with depth, never taller than about half the view. */
+/* The Short in a rounded frame with depth: the biggest thing on the screen. */
 .final__video {
   display: block;
-  height: min(32rem, 56svh);
+  height: min(40rem, 68svh);
   width: auto;
   max-width: 100%;
   aspect-ratio: 9 / 16;
@@ -22,12 +21,11 @@
 
 @media (max-width: 560px) {
   .final__body {
-    padding: var(--space-16);
-    gap: var(--space-20);
+    gap: var(--space-24);
   }
 
   .final__video {
-    height: min(32rem, 42svh);
+    height: min(36rem, 52svh);
     margin: 0 auto;
   }
 }
@@ -36,13 +34,9 @@
   display: flex;
   flex: 1 1 18rem;
   flex-direction: column;
-  gap: var(--space-8);
+  align-items: flex-start;
+  gap: var(--space-20);
   min-width: 0;
-}
-
-.final__idea {
-  color: var(--color-ink);
-  font-weight: 600;
 }
 
 .final__facts {
@@ -53,41 +47,31 @@
 
 .final__next {
   display: flex;
+}
+
+/* ---- the money: one line ---- */
+
+.money__line {
+  display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8) var(--space-24);
-  margin-top: var(--space-12);
-}
-
-/* ---- the money: one number, one line, the action, the checks quietly below ---- */
-
-.money {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-4);
-  margin-top: var(--space-16);
-}
-
-.money__headline {
-  display: flex;
   align-items: baseline;
-  gap: var(--space-8);
-  font-size: var(--text-callout);
+  gap: var(--space-4) var(--space-12);
+  font-size: var(--text-title3);
+  font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--color-ink-muted);
 }
 
-.money__big {
-  font-size: var(--text-large-title);
+.money__spent {
   font-weight: 700;
-  letter-spacing: -0.022em;
-  line-height: var(--leading-tight);
   color: var(--color-ink);
 }
 
+.money__sep {
+  color: var(--color-ink-faint);
+}
+
 .money__saved {
-  font-size: var(--text-body);
-  font-weight: 600;
   color: var(--color-saved-text);
 }
 
@@ -96,19 +80,66 @@
   color: var(--color-ink);
 }
 
-.money .final__next {
-  margin-top: var(--space-16);
+/* ---- the receipt fold ---- */
+
+.final__receipt {
+  width: 100%;
+  max-width: 36rem;
+}
+
+.final__receipt-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 44px;
+  font-size: var(--text-subhead);
+  font-weight: 600;
+  color: var(--color-link);
+  cursor: pointer;
+  list-style: none;
+}
+
+.final__receipt-summary::-webkit-details-marker {
+  display: none;
+}
+
+.final__chevron {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 200ms var(--ease-settle);
+}
+
+.final__receipt[open] .final__chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .final__chevron {
+    transition: none;
+  }
+}
+
+.final__receipt-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  padding-top: var(--space-8);
+}
+
+.final__export {
+  font-size: var(--text-subhead);
+  font-weight: 600;
 }
 
 .money__checks {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  width: 100%;
-  margin-top: var(--space-24);
-  padding-top: var(--space-16);
-  background: linear-gradient(var(--color-hairline), var(--color-hairline)) 0 0 / 100% 1px
-    no-repeat;
 }
 
 .money__check {
@@ -117,15 +148,13 @@
   font-variant-numeric: tabular-nums;
 }
 
-.money__check--quiet {
+.money__check--quiet,
+.money__sentence,
+.money__formula {
   font-size: var(--text-footnote);
   font-weight: 500;
   letter-spacing: 0;
   color: var(--color-ink-muted);
-}
-
-.money .math {
-  margin-top: var(--space-8);
 }
 
 /* ---- the receipt: what was changed, and why ---- */
@@ -133,14 +162,12 @@
 .receipt {
   display: flex;
   flex-direction: column;
-  gap: var(--space-16);
-  padding: 0 var(--space-8);
+  gap: var(--space-8);
 }
 
 .receipt__title {
-  font-size: var(--text-title3);
-  font-weight: 700;
-  letter-spacing: -0.015em;
+  font-size: var(--text-subhead);
+  font-weight: 650;
 }
 
 .receipt__shots,
@@ -154,7 +181,7 @@
 
 .receipt__shot {
   display: grid;
-  grid-template-columns: 5.5rem minmax(0, 1fr);
+  grid-template-columns: 4rem minmax(0, 1fr);
   gap: var(--space-16);
   padding: var(--space-16) 0;
   background: linear-gradient(var(--color-hairline), var(--color-hairline)) 0 0 / 100% 1px
@@ -172,7 +199,7 @@
 }
 
 .receipt__asked {
-  font-size: var(--text-body);
+  font-size: var(--text-subhead);
   font-weight: 600;
 }
 
@@ -292,4 +319,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
+}
+
+/* Final has no credits line above it: give the title the same air the others have. */
+.workspace--solo .final {
+  padding-top: var(--space-24);
 }

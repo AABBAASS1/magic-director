@@ -133,7 +133,6 @@ function DraftsReview({ run, forecast }: { run: RunOut; forecast: Forecast }) {
           <h1 className="screen__title">
             {run.status === "ANCHOR_READY" ? "Check the first frame" : "Making your first frame"}
           </h1>
-          <p className="screen__lead drafts__idea">{run.idea}</p>
         </header>
         <AnchorCard
           run={run}
@@ -144,28 +143,22 @@ function DraftsReview({ run, forecast }: { run: RunOut; forecast: Forecast }) {
     );
   }
 
+  const flaggedCount = run.shots.filter(needsFix).length;
+  // Flagged shots first, so the one that needs you is the first thing you see.
+  const ordered = [...run.shots].sort(
+    (a, b) => Number(needsFix(b)) - Number(needsFix(a)) || a.index - b.index,
+  );
+
   return (
     <div className="screen drafts">
       <header className="drafts__header">
-        <h1 className="screen__title">
-          {run.status === "DRAFTING"
-            ? "Making your drafts"
-            : run.status === "PAUSED_BUDGET"
-              ? "Drafts paused at your budget"
-              : "Review your drafts"}
-        </h1>
-        <p className="screen__lead drafts__idea">{run.idea}</p>
-        {run.anchor_url && (
-          <p className="drafts__anchor">
-            <img className="drafts__anchor-image" src={run.anchor_url} alt="" />
-            <span>Every clip starts from this first frame</span>
-          </p>
-        )}
+        <h1 className="screen__title">{draftsTitle(run.status, flaggedCount)}</h1>
+        <p className="drafts__status">{draftsStatus(run)}</p>
       </header>
 
       {run.status === "PAUSED_BUDGET" && <PauseNotice run={run} onResumed={resumed} />}
       {run.status === "FAILED" && (
-        <section className="card drafts__failed" aria-labelledby="run-failed-title">
+        <section className="drafts__failed" aria-labelledby="run-failed-title">
           <h2 id="run-failed-title" className="drafts__failed-title">
             This run failed
           </h2>
@@ -176,15 +169,14 @@ function DraftsReview({ run, forecast }: { run: RunOut; forecast: Forecast }) {
         </section>
       )}
 
-      <FinalizeBar run={run} forecast={forecast} />
+      <FinalizeBar run={run} forecast={forecast} flagged={flaggedCount > 0} />
       <p ref={announcer} className="visually-hidden" role="status" aria-live="polite" />
 
       <ol className="takes" aria-label="Shots">
-        {run.shots.map((shot) => (
+        {ordered.map((shot) => (
           <li key={shot.id} className="takes__item">
             <ShotCard
               runId={run.id}
-              runStatus={run.status}
               brief={run.brief}
               shot={shot}
               price={prices.get(shot.index)}
@@ -202,6 +194,35 @@ function DraftsReview({ run, forecast }: { run: RunOut; forecast: Forecast }) {
   );
 }
 
+/** A shot the on-brief check flagged that still waits for your decision. */
+function needsFix(shot: ShotOut): boolean {
+  return shot.check?.flagged === true && shot.status === "DRAFT_READY";
+}
+
+function draftsTitle(status: RunStatus, flagged: number): string {
+  if (status === "DRAFTING") return "Making your drafts";
+  if (status === "PAUSED_BUDGET") return "Raise the budget to go on";
+  if (status === "FAILED") return "This run stopped";
+  if (status === "FINALIZING" || status === "FINAL_READY") return "Your drafts";
+  if (flagged === 1) return "One shot needs a fix";
+  if (flagged > 1) return `${flagged} shots need a fix`;
+  return "Review your drafts";
+}
+
+/** The one status line under the title: what is rendering, or how many are approved. */
+function draftsStatus(run: RunOut): string {
+  const total = run.shots.length;
+  const count = (...statuses: ShotStatus[]) =>
+    run.shots.filter((shot) => statuses.includes(shot.status)).length;
+  if (run.status === "DRAFTING") {
+    // Said once here, not on every card: review waits for the last render.
+    return `${count("DRAFT_READY", "APPROVED")} of ${total} ready. Review opens when all are done.`;
+  }
+  if (run.status === "FINALIZING") return "All approved. Making the final video.";
+  if (run.status === "FINAL_READY") return "All approved. The final video is ready.";
+  return `${count("APPROVED")} of ${total} approved`;
+}
+
 // ---- the decision: render full quality ------------------------------------------------
 
 /**
@@ -209,7 +230,16 @@ function DraftsReview({ run, forecast }: { run: RunOut; forecast: Forecast }) {
  * shot is approved it says how many are left; once full quality has started, or the run
  * has ended, it says so and points to Final instead of leaving dead priced buttons.
  */
-function FinalizeBar({ run, forecast }: { run: RunOut; forecast: Forecast }) {
+function FinalizeBar({
+  run,
+  forecast,
+  flagged,
+}: {
+  run: RunOut;
+  forecast: Forecast;
+  /** A flagged shot waits: its fix is the primary then, and this steps back. */
+  flagged: boolean;
+}) {
   const { refresh } = useRunContext();
   const navigate = useNavigate();
   const [sending, setSending] = useState(false);
@@ -223,24 +253,25 @@ function FinalizeBar({ run, forecast }: { run: RunOut; forecast: Forecast }) {
   const allApproved = total > 0 && approved === total;
   const reviewable = run.status === "DRAFTS_READY";
   const canFinalize = reviewable && allApproved && !sending;
-  // "Approve the remaining N": only when every shot left is a render waiting for review.
+  // "Approve all": only when every shot left is a render waiting for review.
   const canApproveRest =
     reviewable &&
     !sending &&
     unapproved.length > 0 &&
     unapproved.every((shot) => shot.status === "DRAFT_READY");
   const cost = formatCredits(forecast.finalize_cost);
+  const priced = forecast.finalize_cost > 0;
 
   // The run ended (failed) or stopped at the cap: the notice above says why and what next.
   if (run.status === "FAILED" || run.status === "PAUSED_BUDGET") return null;
-  // While clips render the Now/Next bar carries the count; a dead button would only wait.
+  // While clips render the status line carries the count; a dead button would only wait.
   if (run.status === "DRAFTING") return null;
   if (run.status === "FINALIZING" || run.status === "FINAL_READY") {
     return (
-      <p className="card finalize__moved">
-        {run.status === "FINALIZING"
-          ? "Every shot is approved and full quality is rendering."
-          : "Full quality is done and the final video is ready."}
+      <p className="finalize__moved">
+        <Link className="button button--primary" to={finalPath}>
+          {run.status === "FINALIZING" ? "See progress" : "See your video"}
+        </Link>
       </p>
     );
   }
@@ -272,60 +303,52 @@ function FinalizeBar({ run, forecast }: { run: RunOut; forecast: Forecast }) {
     }
   }
 
-  const progress = allApproved ? "Every shot is approved" : `${approved} of ${total} shots approved`;
+  const price = priced && <span className="finalize__price num">{cost}</span>;
+  const spoken = priced ? `, ${cost} credits` : "";
+  // One primary per screen: while a flagged shot waits, its fix is the primary.
+  const kind = flagged ? "button finalize__button" : "button button--primary finalize__button";
 
   return (
-    <section id="finalize" className="card finalize" aria-label="Full quality">
-      <div className="finalize__actions">
-        {/* One primary at a time (critique F3): while shots wait, approving them is the
-            next step; the render button appears once every shot is approved. */}
-        {canApproveRest ? (
-          <button
-            type="button"
-            className="button button--primary"
-            aria-busy={sending}
-            aria-label={
-              sending
-                ? undefined
-                : `Approve the remaining ${unapproved.length} and render full quality, ${cost} credits`
-            }
-            aria-describedby="finalize-progress"
-            onClick={() => void startFullQuality(unapproved)}
-          >
-            {sending ? (
-              "Starting full quality…"
-            ) : (
-              <>
-                Approve the remaining {unapproved.length} and render full quality
-                <span className="finalize__price num">{cost}</span>
-              </>
-            )}
-          </button>
-        ) : (
-          <button
-            id={FINALIZE_BUTTON_ID}
-            type="button"
-            className="button button--primary"
-            disabled={!canFinalize}
-            aria-busy={sending}
-            aria-label={`Render full quality, ${cost} credits`}
-            aria-describedby="finalize-progress"
-            onClick={() => void startFullQuality([])}
-          >
-            {sending ? (
-              "Starting full quality…"
-            ) : (
-              <>
-                Render full quality
-                <span className="finalize__price num">{cost}</span>
-              </>
-            )}
-          </button>
-        )}
-      </div>
-      <p className="field__hint finalize__progress" id="finalize-progress">
-        {progress}
-      </p>
+    <section id="finalize" className="finalize" aria-label="Full quality">
+      {canApproveRest ? (
+        <button
+          type="button"
+          className={kind}
+          aria-busy={sending}
+          aria-label={
+            sending ? undefined : `Approve all ${unapproved.length} and make the final video${spoken}`
+          }
+          onClick={() => void startFullQuality(unapproved)}
+        >
+          {sending ? (
+            "Starting…"
+          ) : (
+            <>
+              {flagged ? "Approve all as they are" : "Approve all · make final"}
+              {price}
+            </>
+          )}
+        </button>
+      ) : (
+        <button
+          id={FINALIZE_BUTTON_ID}
+          type="button"
+          className={kind}
+          disabled={!canFinalize}
+          aria-busy={sending}
+          aria-label={sending ? undefined : `Make the final video${spoken}`}
+          onClick={() => void startFullQuality([])}
+        >
+          {sending ? (
+            "Starting…"
+          ) : (
+            <>
+              Make final video
+              {price}
+            </>
+          )}
+        </button>
+      )}
       {error && (
         <p className="screen__error finalize__error" role="alert">
           {error}
@@ -337,17 +360,8 @@ function FinalizeBar({ run, forecast }: { run: RunOut; forecast: Forecast }) {
 
 // ---- one shot ------------------------------------------------------------------------
 
-/** A drafted shot's full-quality line, in the tense it is in (critique F19). */
-function fullQualityLabel(runStatus: RunStatus, shotStatus: ShotStatus): string {
-  if (shotStatus === "FINAL_READY") return "Full quality rendered:";
-  if (runStatus === "FINALIZING") return "Full quality rendering:";
-  if (runStatus === "FAILED" || runStatus === "FINAL_READY") return "Full quality not rendered:";
-  return "Full quality next";
-}
-
 function ShotCard({
   runId,
-  runStatus,
   brief,
   shot,
   price,
@@ -357,7 +371,6 @@ function ShotCard({
   onApproved,
 }: {
   runId: string;
-  runStatus: RunStatus;
   brief: Brief | null;
   shot: ShotOut;
   price: ShotForecast | undefined;
@@ -382,8 +395,6 @@ function ShotCard({
   const canRegenerate =
     actionsEnabled && !busy && (shot.status === "DRAFT_READY" || shot.status === "FAILED");
   const isApproved = shot.status === "APPROVED";
-  // A ready shot during a draft render: say why its buttons wait (critique F9).
-  const waitsForOthers = runStatus === "DRAFTING" && shot.status === "DRAFT_READY";
 
   async function act(action: "approve" | "regenerate") {
     if (sent.current) return;
@@ -409,12 +420,13 @@ function ShotCard({
 
   const regenerateLabel =
     regenerateCost === null
-      ? `Regenerate shot ${number}`
-      : `Regenerate shot ${number}, ${formatCredits(regenerateCost)} credits`;
+      ? `Redo shot ${number}`
+      : `Redo shot ${number}, ${formatCredits(regenerateCost)} credits`;
 
   const feedbackEnabled =
     actionsEnabled && !busy && shot.status === "DRAFT_READY";
-  const flagged = shot.check?.flagged === true;
+  // Flagged and still waiting: its fix (or Redo) is the screen's one primary.
+  const flagged = needsFix(shot);
 
   /** One LLM call, no credits; the run is re-read so the proposal appears on the card. */
   async function propose(feedback: string) {
@@ -438,8 +450,21 @@ function ShotCard({
     await onChanged();
   }
 
+  // The server only takes feedback on a DRAFT_READY shot (and cancels a shot's open
+  // proposals when it is approved), so an approved shot shows no box.
+  const feedback = showActions && shot.draft_url && !isApproved && (actionsEnabled || shot.proposal) && (
+          <FeedbackBox
+            shot={shot}
+            enabled={feedbackEnabled}
+            primary={flagged}
+            onPropose={propose}
+            onConfirm={confirm}
+            onCancel={cancel}
+          />
+        );
+
   return (
-    <article className={`card take${flagged ? " take--flagged" : ""}`} aria-labelledby={titleId}>
+    <article className={`take${flagged ? " take--flagged" : ""}`} aria-labelledby={titleId}>
       <div
         className={`take__frame${shot.draft_url ? "" : " take__frame--empty"}${RENDERING.has(shot.status) ? ` take__frame--rendering take__frame--${drafted ? "drafts" : "full-quality"}` : ""}`}
       >
@@ -473,67 +498,42 @@ function ShotCard({
           </p>
           <p className="take__kind">
             <span className={`dot dot--${drafted ? "drafts" : "full-quality"}`} aria-hidden="true" />
-            {drafted ? "Draft" : "Full quality, draft skipped"}
+            {drafted ? "Draft" : "Full quality"}
           </p>
         </header>
-
         <p className="take__description">{shot.description}</p>
-        <p className="take__meta">
-          {drafted ? "Drafts rendered" : "Full-quality renders"}{" "}
-          <span className="num take__value">{shot.draft_attempts}</span>
-        </p>
 
         {shot.draft_url && <OnBriefChips check={shot.check} covers={shot.covers} brief={brief} />}
 
-        {drafted && price && (
-          <p className="take__next">
-            <span className="dot dot--full-quality" aria-hidden="true" />
-            {fullQualityLabel(runStatus, shot.status)} <span className="num">{formatCredits(price.final)}</span>
-          </p>
-        )}
+        {shot.status === "FAILED" && <p className="take__failed">This render failed.</p>}
 
-        {shot.status === "FAILED" && (
-          <p className="take__failed">This render failed. Regenerate to try again.</p>
-        )}
-        {showActions && waitsForOthers && (
-          <p className="take__hint">Review opens once every shot has finished rendering.</p>
-        )}
-
-        {/* The server only takes feedback on a DRAFT_READY shot (and cancels a shot's open
-            proposals when it is approved), so an approved shot shows no box. */}
-        {showActions && shot.draft_url && !isApproved && (actionsEnabled || shot.proposal) && (
-          <FeedbackBox
-            shot={shot}
-            enabled={feedbackEnabled}
-            onPropose={propose}
-            onConfirm={confirm}
-            onCancel={cancel}
-          />
-        )}
+        {/* An open suggestion comes before the buttons: it is what to decide first. */}
+        {shot.proposal && feedback}
 
         {showActions && (
           <div className="take__actions">
             <button
               id={approveButtonId(shot.index)}
               type="button"
-              className="button"
+              className="button button--small"
               disabled={!canApprove}
               aria-label={isApproved ? `Shot ${number} approved` : `Approve shot ${number}`}
               onClick={() => void act("approve")}
             >
+              {isApproved && <CheckMark />}
               {isApproved ? "Approved" : "Approve"}
             </button>
-            {/* While a suggested change is open, Re-roll is the one way to render again; a second
-                button for the same prompt would only ask which is which. */}
-            {!shot.proposal && (
+            {/* While a suggested change is open, its Apply is the one way to render again; a
+                second button for the same prompt would only ask which is which. */}
+            {!shot.proposal && !isApproved && (
               <button
                 type="button"
-                className="button button--reroll"
+                className={`button button--small ${flagged ? "button--primary" : "button--reroll"}`}
                 disabled={!canRegenerate}
                 aria-label={regenerateLabel}
                 onClick={() => void act("regenerate")}
               >
-                Regenerate
+                Redo
                 {regenerateCost !== null && (
                   <span className="take__price num">{formatCredits(regenerateCost)}</span>
                 )}
@@ -542,6 +542,8 @@ function ShotCard({
           </div>
         )}
 
+        {!shot.proposal && feedback}
+
         {error && (
           <p className="field__error" role="alert">
             {error}
@@ -549,5 +551,14 @@ function ShotCard({
         )}
       </div>
     </article>
+  );
+}
+
+/** A small check drawn as two strokes, beside "Approved". */
+function CheckMark() {
+  return (
+    <svg className="take__check" viewBox="0 0 12 12" aria-hidden="true">
+      <path d="M2.5 6.4 4.9 8.7 9.5 3.6" />
+    </svg>
   );
 }

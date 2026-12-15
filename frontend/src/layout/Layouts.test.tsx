@@ -176,7 +176,7 @@ describe("Shell and IdeaLayout", () => {
     expect(within(nav).getByRole("link", { name: "Final" })).toHaveClass("steps__item--upcoming");
   });
 
-  it("the Now/Next bar says what is happening and offers the run's step from elsewhere", async () => {
+  it("says what is happening to screen readers and offers the run's step from elsewhere", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
@@ -197,10 +197,12 @@ describe("Shell and IdeaLayout", () => {
       </MemoryRouter>,
     );
 
-    const bar = await screen.findByRole("region", { name: "Now and next" });
-    expect(within(bar).getByText(/^Waiting for you/)).toBeInTheDocument();
-    expect(bar.querySelector("[aria-live='polite']")).not.toBeNull();
-    const go = within(bar).getByRole("link", { name: "Go to Drafts" });
+    // No Now/Next bar: the status is spoken, and the step where the work is is one link away.
+    const status = await screen.findByText(/^Waiting for you/);
+    expect(status).toHaveAttribute("aria-live", "polite");
+    expect(status).toHaveClass("visually-hidden");
+    expect(screen.queryByRole("region", { name: "Now and next" })).not.toBeInTheDocument();
+    const go = screen.getByRole("link", { name: "Go to Drafts" });
     expect(go).toHaveAttribute("href", "/runs/run-1/drafts");
     expect(go).toHaveClass("button--primary");
   });

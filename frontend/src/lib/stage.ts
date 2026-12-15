@@ -5,7 +5,7 @@ import { formatCredits } from "./format";
 
 /**
  * Wayfinding, worked out in one pure place: which step a run's work is on, how far along
- * the step nav is, and the Now / Next bar's two sentences. Every figure is the backend's
+ * the step nav is, and the spoken status line and the way back to where the work is. Every figure is the backend's
  * (shot statuses, the pause's `needed`, the approved resolution); this only counts and words.
  */
 
@@ -43,7 +43,7 @@ function label(slug: StepSlug): string {
 
 const NEW_RUN: NextAction = { kind: "go", to: "new", label: "Start a new run" };
 
-/** The Now / Next bar for a run, seen from the step `here`. */
+/** What is happening now (spoken) and what to do next, for a run seen from the step `here`. */
 export function nowNext(run: RunOut, here: StepSlug): NowNext {
   const stage = stageOf(run);
   const total = run.shots.length;

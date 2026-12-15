@@ -14,9 +14,9 @@ const SHOW_COUNT_AFTER = MAX_IDEA_CHARS * 0.8;
 
 /** Starting points that show what a Short idea looks like; one click fills the box. */
 const EXAMPLE_IDEAS = [
-  "A 15-second ad for a cold-brew can, filmed like a handheld UGC clip",
-  "A 20-second unboxing of wireless earbuds for TikTok",
-  "A product demo Short for a foldable phone stand",
+  { label: "Cold-brew UGC ad", idea: "A 15-second ad for a cold-brew can, filmed like a handheld UGC clip" },
+  { label: "Earbuds unboxing", idea: "A 20-second unboxing of wireless earbuds for TikTok" },
+  { label: "Phone stand demo", idea: "A product demo Short for a foldable phone stand" },
 ];
 
 /** An idea the planner routed elsewhere: the user's words and the Short it suggests. */
@@ -95,16 +95,67 @@ export function IdeaScreen() {
 
   return (
     <div className="idea">
-      <RecentRuns />
-
       <div className="idea__center">
         <header className="idea__hero">
           <h1 className="idea__headline">Stop paying for bad generations.</h1>
           <p className="idea__lead" id="idea-hint">
-            Make 9:16 Shorts and UGC ads from one idea. See the cost first, check cheap drafts,
-            then make the real video.
+            Shorts and UGC ads. See the cost before you spend.
           </p>
         </header>
+
+        {/* The one control on the page: the idea box, right under the headline. */}
+        <form className="idea__dock" onSubmit={onSubmit} noValidate>
+          {/* A real label for screen readers; the placeholder and headline say it on screen. */}
+          <label htmlFor="idea-text" className="visually-hidden">
+            What do you want to make?
+          </label>
+          <div className="idea__pill">
+            <textarea
+              id="idea-text"
+              className="idea__text"
+              rows={1}
+              maxLength={MAX_IDEA_CHARS}
+              value={idea}
+              placeholder="A 15-second Short about…"
+              onChange={(event) => changeIdea(event.target.value)}
+              onKeyDown={onKeyDown}
+              aria-keyshortcuts="Enter"
+              aria-describedby={showCount ? "idea-hint idea-count" : "idea-hint"}
+            />
+            <button
+              type="submit"
+              // While a suggestion is on screen, it is the main way on; this steps back.
+              className={`idea__send ${comingSoon ? "button" : "button button--primary"}`}
+              disabled={!canSubmit}
+              aria-busy={busy}
+            >
+              {busy ? "Planning…" : "Plan it"}
+              <svg className="idea__arrow" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" />
+              </svg>
+            </button>
+          </div>
+          {showCount && (
+            <span className="field__hint idea__count" id="idea-count">
+              <span className="num">{idea.length.toLocaleString("en-US")}</span> of 4,000 characters
+            </span>
+          )}
+          <ul className="idea__example-list" aria-label="Example ideas">
+            {EXAMPLE_IDEAS.map((example) => (
+              <li key={example.label}>
+                <button
+                  type="button"
+                  className="idea__example"
+                  aria-label={`Use example: ${example.idea}`}
+                  title={example.idea}
+                  onClick={() => changeIdea(example.idea)}
+                >
+                  {example.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </form>
 
         {error && (
           <p className="screen__error" role="alert">
@@ -149,57 +200,7 @@ export function IdeaScreen() {
         )}
       </div>
 
-      {/* The one control on the page, docked at the bottom like a message box. */}
-      <form className="idea__dock" onSubmit={onSubmit} noValidate>
-        <label htmlFor="idea-text" className="idea__label">
-          What do you want to make?
-        </label>
-        <div className="idea__pill">
-          <textarea
-            id="idea-text"
-            className="idea__text"
-            rows={1}
-            maxLength={MAX_IDEA_CHARS}
-            value={idea}
-            placeholder="A 15-second Short about…"
-            onChange={(event) => changeIdea(event.target.value)}
-            onKeyDown={onKeyDown}
-            aria-keyshortcuts="Enter"
-            aria-describedby={showCount ? "idea-hint idea-count" : "idea-hint"}
-          />
-          <button
-            type="submit"
-            // While a suggestion is on screen, it is the main way on; this steps back.
-            className={`idea__send ${comingSoon ? "button" : "button button--primary"}`}
-            disabled={!canSubmit}
-            aria-busy={busy}
-          >
-            {busy ? "Planning…" : "Plan it"}
-            <svg className="idea__arrow" viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" />
-            </svg>
-          </button>
-        </div>
-        {showCount && (
-          <span className="field__hint idea__count" id="idea-count">
-            <span className="num">{idea.length.toLocaleString("en-US")}</span> of 4,000 characters
-          </span>
-        )}
-        <ul className="idea__example-list" aria-label="Example ideas">
-          {EXAMPLE_IDEAS.map((example) => (
-            <li key={example}>
-              <button
-                type="button"
-                className="idea__example"
-                aria-label={`Use example: ${example}`}
-                onClick={() => changeIdea(example)}
-              >
-                {example}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </form>
+      <RecentRuns />
     </div>
   );
 }
@@ -233,34 +234,41 @@ function RecentRuns() {
 
   // Nothing to list on a first visit: the section appears once there is a run.
   if (state.kind === "loaded" && state.runs.length === 0) return null;
+  const count = state.kind === "loaded" ? state.runs.length : null;
 
   return (
     <section ref={section} id="recent" className="recent" aria-labelledby="recent-title">
-      <h2 id="recent-title" className="recent__title">
-        Recent runs
-      </h2>
-      {state.kind === "loading" && <p className="field__hint">Loading recent runs…</p>}
-      {state.kind === "failed" && (
-        <p className="field__hint">
-          Recent runs could not be loaded. They are still saved; reload the page to try again.
-        </p>
-      )}
-      {state.kind === "loaded" && (
-        <ul className="recent__list" aria-labelledby="recent-title">
-          {state.runs.map((run) => (
-            <li key={run.id} className="recent__item">
-              <Link to={runStepPath(run.id, run.status)} className="recent__idea">
-                {run.idea}
-              </Link>
-              <span className="recent__status pill">{STATUS_LABELS[run.status]}</span>
-              <span className="recent__spend">
-                <span className="num">{formatCredits(run.spent)}</span> of{" "}
-                <span className="num">{formatCredits(run.budget)}</span> credits spent
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
+      {/* Closed by default, so the idea box stays the one thing on the page. */}
+      <details className="recent__fold" open={hash === "#recent" || undefined}>
+        <summary className="recent__summary">
+          <h2 id="recent-title" className="recent__title">
+            Recent runs
+          </h2>
+          {count !== null && <span className="recent__count num">{count}</span>}
+          <svg className="recent__chevron" viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M3 4.5 6 7.5l3-3" />
+          </svg>
+        </summary>
+        {state.kind === "loading" && <p className="field__hint">Loading…</p>}
+        {state.kind === "failed" && (
+          <p className="field__hint">Could not load them. Reload to try again.</p>
+        )}
+        {state.kind === "loaded" && (
+          <ul className="recent__list" aria-labelledby="recent-title">
+            {state.runs.map((run) => (
+              <li key={run.id} className="recent__item">
+                <Link to={runStepPath(run.id, run.status)} className="recent__idea">
+                  {run.idea}
+                </Link>
+                <span className="recent__meta">
+                  {STATUS_LABELS[run.status]} · <span className="num">{formatCredits(run.spent)}</span>{" "}
+                  spent
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </details>
     </section>
   );
 }

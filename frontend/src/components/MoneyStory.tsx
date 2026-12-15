@@ -1,8 +1,6 @@
-import type { ReactNode } from "react";
 import type { ShotOut, Tally } from "../api/types";
 import { formatCredits } from "../lib/format";
 import { moneySentence } from "../lib/moneyStory";
-import { ShowTheMath } from "./ShowTheMath";
 
 /**
  * "2,016 baseline (actual) − 1,680 spent = 336 saved": the after-run saving as one
@@ -38,48 +36,50 @@ export function ForecastCheck({ tally, className }: { tally: Tally; className?: 
   );
 }
 
-/** What the saving means in one plain line; a negative one is said as what it is. */
-function savedLine(tally: Tally): string {
-  if (tally.saved > 0) return `${formatCredits(tally.saved)} saved against making it without drafts`;
-  if (tally.saved === 0) return "The same as making it without drafts";
-  return `${formatCredits(-tally.saved)} more than making it without drafts`;
+/** The saving in two or three words; a zero or negative one is said as what it is. */
+function savedWords(tally: Tally): string {
+  if (tally.saved > 0) return `Saved ${formatCredits(tally.saved)}`;
+  if (tally.saved === 0) return "Same as without drafts";
+  return `${formatCredits(-tally.saved)} more than without drafts`;
 }
 
 /**
- * The run's money, calmly: one number (credits really spent) and one line saying what that
- * saved, then the action the screen wants taken, then the checkable subtraction and the
- * forecast check, with the plain sentence and the backend's formula one level deeper.
+ * The run's money in one line: "Spent 1,685 · Saved 336". The checkable subtraction, the
+ * forecast check and the backend's sentence and formula live in the receipt (MoneyDetail).
  */
-export function MoneyStory({
-  tally,
-  shots,
-  action,
-}: {
-  tally: Tally;
-  shots: ShotOut[];
-  /** The screen's one primary, placed right under the number. */
-  action?: ReactNode;
-}) {
-  const sentence = moneySentence(tally, shots);
-  if (sentence === null) return null;
+export function MoneyLine({ tally }: { tally: Tally }) {
   return (
-    <section className="money" aria-labelledby="money-title">
-      <h2 id="money-title" className="visually-hidden">
-        What this run cost
-      </h2>
-      <p className="money__headline">
-        <span className="num money__big">{formatCredits(tally.spent)}</span> credits spent
-      </p>
-      <p className={`money__saved${tally.saved > 0 ? "" : " money__saved--flat"}`}>{savedLine(tally)}</p>
-      {action}
-      <div className="money__checks">
-        <BaselineCheck tally={tally} className="money__check" />
-        <ForecastCheck tally={tally} className="money__check money__check--quiet" />
-        <ShowTheMath>
-          <p>{sentence}</p>
-          {tally.baseline_actual_formula && <p>{tally.baseline_actual_formula}</p>}
-        </ShowTheMath>
-      </div>
-    </section>
+    <p className="money__line">
+      <span>
+        Spent <span className="num money__spent">{formatCredits(tally.spent)}</span>
+      </span>
+      <span className="money__sep" aria-hidden="true">
+        ·
+      </span>
+      <span className={tally.saved > 0 ? "money__saved" : "money__saved money__saved--flat"}>
+        {savedWords(tally)}
+      </span>
+    </p>
+  );
+}
+
+/** The receipt's money: the subtraction, the forecast check, the plain sentence, the formula. */
+export function MoneyDetail({ tally, shots }: { tally: Tally; shots: ShotOut[] }) {
+  const sentence = moneySentence(tally, shots);
+  return (
+    <div className="money__checks">
+      <BaselineCheck tally={tally} className="money__check" />
+      <ForecastCheck tally={tally} className="money__check money__check--quiet" />
+      {sentence && <p className="money__sentence">{sentence}</p>}
+      {tally.baseline_actual_formula && (
+        <p className="money__formula">{tally.baseline_actual_formula}</p>
+      )}
+      {/* Where the saving came from: each line's formula, the backend's, verbatim. */}
+      {tally.savings.map((line) => (
+        <p key={line.source} className="money__formula">
+          {line.formula}
+        </p>
+      ))}
+    </div>
   );
 }

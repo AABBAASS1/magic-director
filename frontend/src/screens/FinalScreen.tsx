@@ -1,9 +1,8 @@
 import { Link, useNavigate } from "react-router-dom";
 import type { RunOut, ShotOut, ShotStatus } from "../api/types";
-import { MoneyStory } from "../components/MoneyStory";
+import { MoneyDetail, MoneyLine } from "../components/MoneyStory";
 import { PauseNotice } from "../components/PauseNotice";
 import { useRunContext } from "../layout/runContext";
-import { formatCredits } from "../lib/format";
 import "./FinalScreen.css";
 
 /** Where each shot is while full quality renders. */
@@ -33,20 +32,10 @@ export function FinalScreen() {
 
   if (run.status === "FINAL_READY" && run.video_url) {
     const seconds = run.shots.reduce((sum, shot) => sum + shot.seconds, 0);
-    const download = (
-      <p className="final__next">
-        <a className="button button--primary" href={run.video_url} download>
-          Download MP4
-        </a>
-        <Link className="text-action" to={`/runs/${run.id}/export`}>
-          See the receipt
-        </Link>
-      </p>
-    );
     return (
       <div className="screen final">
-        <h1 className="screen__title">Your final video</h1>
-        <div className="card final__body">
+        <h1 className="screen__title">Your video is ready</h1>
+        <div className="final__body">
           <video
             className="final__video"
             src={run.video_url}
@@ -56,15 +45,36 @@ export function FinalScreen() {
             preload="metadata"
           />
           <div className="final__side">
-            <p className="screen__lead final__idea">{run.idea}</p>
-            <p className="final__facts">
-              {run.shots.length} shots, <span className="num">{seconds}</span> s,{" "}
-              {run.final_resolution}
+            {run.tally && <MoneyLine tally={run.tally} />}
+            <p className="final__next">
+              <a className="button button--primary" href={run.video_url} download>
+                Download MP4
+              </a>
             </p>
-            {run.tally ? <MoneyStory tally={run.tally} shots={run.shots} action={download} /> : download}
+            {/* Everything else about the money and the run, one tap deeper. */}
+            <details className="final__receipt">
+              <summary className="final__receipt-summary">
+                Receipt
+                <svg className="final__chevron" viewBox="0 0 12 12" aria-hidden="true">
+                  <path d="M3 4.5 6 7.5l3-3" />
+                </svg>
+              </summary>
+              <div className="final__receipt-body">
+                <p className="final__facts">
+                  {run.shots.length} shots, <span className="num">{seconds}</span> s,{" "}
+                  {run.final_resolution}
+                </p>
+                {run.tally && <MoneyDetail tally={run.tally} shots={run.shots} />}
+                <Receipt shots={run.shots} />
+                <p>
+                  <Link className="final__export" to={`/runs/${run.id}/export`}>
+                    Cost per shot
+                  </Link>
+                </p>
+              </div>
+            </details>
           </div>
         </div>
-        <Receipt shots={run.shots} />
       </div>
     );
   }
@@ -90,14 +100,12 @@ export function FinalScreen() {
   if (run.status === "FINALIZING") {
     const total = run.shots.length;
     const done = run.shots.filter((shot) => shot.status === "FINAL_READY").length;
-    const reserved = run.tally?.reserved ?? 0;
     return (
       <div className="screen final">
         <header className="final__header">
           <h1 className="screen__title">Making your final video</h1>
-          <p className="screen__lead">Full quality for each clip, then one video.</p>
         </header>
-        <div className="card final__progress">
+        <div className="final__progress">
           <progress
             className="final__bar"
             value={done}
@@ -105,14 +113,8 @@ export function FinalScreen() {
             aria-label="Full-quality shots ready"
           />
           <p className="final__count" role="status">
-            {done} of {total} shots ready at full quality
+            {done} of {total} shots ready
           </p>
-          {reserved > 0 && (
-            <p className="final__reserved">
-              <span className="num">{formatCredits(reserved)}</span> credits are held for the
-              renders in progress.
-            </p>
-          )}
           <ul className="final__shots" aria-label="Shots">
           {run.shots.map((shot) => (
             <li key={shot.id} className="final__shot">
@@ -183,7 +185,7 @@ function Receipt({ shots }: { shots: ShotOut[] }) {
   return (
     <section className="receipt" aria-labelledby="receipt-title">
       <h2 id="receipt-title" className="receipt__title">
-        What changed along the way
+        What changed
       </h2>
       <ul className="receipt__shots">
         {changed.map(({ shot, changes }) => (
@@ -195,7 +197,7 @@ function Receipt({ shots }: { shots: ShotOut[] }) {
                   <p className="receipt__asked">{change.source === "check" ? "Suggested fix from the check" : change.feedback}</p>
                   <p className="receipt__why">{change.reason}</p>
                   <details className="receipt__prompts">
-                    <summary>See the prompt before and after</summary>
+                    <summary>See prompt</summary>
                     <p>
                       <span className="receipt__tag">Before</span> {change.old_prompt}
                     </p>

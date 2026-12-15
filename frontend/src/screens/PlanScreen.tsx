@@ -15,7 +15,6 @@ import { WHOLE_NUMBER, budgetErrorText, errorText, sentence } from "../lib/error
 import { AnchorChoice } from "../components/AnchorChoice";
 import { BriefChecklist } from "../components/BriefChecklist";
 import { ShotCostBars } from "../components/Charts";
-import { ShowTheMath } from "../components/ShowTheMath";
 import { firstRenderWords } from "../lib/anchor";
 import { formatCredits, formatRate } from "../lib/format";
 import "./PlanScreen.css";
@@ -30,7 +29,7 @@ const RESOLUTIONS: FinalResolution[] = ["480p", "720p", "1080p"];
 function startsNow(forecast: Forecast, ownPhoto: boolean): string {
   const anchor = forecast.anchor ?? 0;
   if (anchor > 0 && !ownPhoto) {
-    return `Makes the first frame now (${formatCredits(anchor)} credits), then waits for your OK before any clip.`;
+    return `First frame now (${formatCredits(anchor)} credits). Clips wait for your OK.`;
   }
   return `Starts now: ${firstRenderWords(forecast)}.`;
 }
@@ -83,6 +82,7 @@ function PlanDetails({ run, forecast }: { run: RunOut; forecast: Forecast }) {
   const { refresh } = useRunContext();
   const editable = run.status === "PLANNED";
   const [pricing, setPricing] = useState<Pricing>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const saving = pricing?.kind === "saving";
 
   // The before -> after note fades out on its own; a newer save replaces it.
@@ -139,6 +139,16 @@ function PlanDetails({ run, forecast }: { run: RunOut; forecast: Forecast }) {
     }
   }
 
+  /** "Raise the budget": open Details and put the cursor in the budget field. */
+  function openBudget() {
+    setDetailsOpen(true);
+    window.setTimeout(() => {
+      const field = document.getElementById("plan-budget");
+      field?.scrollIntoView?.({ block: "center" });
+      field?.focus();
+    }, 0);
+  }
+
   /** Use the user's own photo as the anchor (free), then read the run again. */
   async function useOwnPhoto(file: File): Promise<void> {
     try {
@@ -153,18 +163,16 @@ function PlanDetails({ run, forecast }: { run: RunOut; forecast: Forecast }) {
   return (
     <div className="screen screen--wide plan">
       <header className="plan__header">
-        <h1 className="screen__title">Check the plan and cost</h1>
+        <h1 className="screen__title">Your plan</h1>
         {/* The brief's subject says it again, so with a brief the idea is for screen readers only. */}
         <p className={run.brief ? "screen__lead plan__idea visually-hidden" : "screen__lead plan__idea"}>
           {run.idea}
         </p>
-        {!editable && (
-          <p className="plan__locked">Approved, so the plan is locked.</p>
-        )}
+        {!editable && <p className="plan__locked">Approved, so the plan is locked.</p>}
       </header>
 
       {run.brief && (
-        <section className="card plan__brief" aria-label="Brief">
+        <section className="plan__brief" aria-label="Brief">
           {/* A saved brief arrives as a new object: remount, so the form starts from it. */}
           <BriefChecklist
             key={JSON.stringify(run.brief)}
@@ -188,9 +196,39 @@ function PlanDetails({ run, forecast }: { run: RunOut; forecast: Forecast }) {
         editable={editable}
         saving={saving}
         pricing={pricing}
+        onRaiseBudget={openBudget}
       />
-      <ShotsTable shots={run.shots} forecast={forecast} />
-      <CostSection run={run} editable={editable} saving={saving} save={save} />
+
+      {/* Everything else, one level deeper: settings, the shots, the prompts and the math. */}
+      <details
+        className="plan__details"
+        open={detailsOpen}
+        onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
+      >
+        <summary className="plan__details-summary">
+          Details
+          <svg className="plan__chevron" viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M3 4.5 6 7.5l3-3" />
+          </svg>
+        </summary>
+        <div className="plan__details-body">
+          <CostSection run={run} editable={editable} saving={saving} save={save} />
+          <ShotsTable shots={run.shots} forecast={forecast} />
+          <section className="plan__math" aria-labelledby="plan-math-title">
+            <h2 id="plan-math-title" className="plan__subtitle">
+              The math
+            </h2>
+            {/* The backend's baseline: the same plan with no drafts. */}
+            <p className="plan__baseline">
+              Without drafts <span className="num">{formatCredits(forecast.baseline)}</span>
+            </p>
+            <ShotCostBars shots={forecast.shots} />
+            <ForecastTable forecast={forecast} />
+            <DraftReasons shots={run.shots} forecast={forecast} />
+          </section>
+        </div>
+      </details>
+
     </div>
   );
 }
@@ -203,12 +241,14 @@ function DecisionBar({
   editable,
   saving,
   pricing,
+  onRaiseBudget,
 }: {
   run: RunOut;
   forecast: Forecast;
   editable: boolean;
   saving: boolean;
   pricing: Pricing;
+  onRaiseBudget: () => void;
 }) {
   const { refresh } = useRunContext();
   const navigate = useNavigate();
@@ -251,38 +291,24 @@ function DecisionBar({
   }
 
   return (
-    <section className="card verdict" aria-label="Decision">
-      <div className="verdict__top">
-        <div className="verdict__summary">
-          {/* The total against the cap it must fit, and the baseline beside it. */}
-          <p className="verdict__total">
-            <span className="num verdict__figure">{formatCredits(forecast.total)}</span>{" "}
-            <span className="verdict__of">
-              of <span className="num">{formatCredits(run.budget)}</span> budget
-            </span>
-          </p>
-          <p className="verdict__meta">
-            {overBudget && <span className="pill pill--red">Over budget</span>}
-            {/* The backend's baseline: the same plan with no drafts. */}
-            <span className="verdict__baseline">
-              without drafts <span className="num">{formatCredits(forecast.baseline)}</span>
-            </span>
-          </p>
-          {/* Always in the page, so screen readers hear each change to it. */}
-          <p className="verdict__pricing" aria-live="polite">
-            {pricingText}
-          </p>
-        </div>
-      </div>
-
+    <section className="verdict" aria-label="Decision">
       {editable && (
         <form className="verdict__form" onSubmit={approve}>
           <div id="over-budget" aria-live="polite">
             {overBudget && (
               <div className="plan__over">
                 <p>
-                  The forecast is over the budget. <a href="#plan-budget">Raise the budget</a>, or
-                  approve anyway: rendering pauses at the cap.
+                  <span className="pill pill--red">Over budget</span>{" "}
+                  <a
+                    href="#plan-budget"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      onRaiseBudget();
+                    }}
+                  >
+                    Raise the budget
+                  </a>
+                  , or approve anyway and stop at the cap.
                 </p>
                 <label className="checkbox">
                   <input
@@ -308,8 +334,8 @@ function DecisionBar({
               {approving
                 ? "Approving…"
                 : overBudget
-                  ? `Approve up to ${formatCredits(run.budget)} credits`
-                  : `Approve ${formatCredits(forecast.total)} credits`}
+                  ? `Approve · up to ${formatCredits(run.budget)} credits`
+                  : `Approve · ${formatCredits(forecast.total)} credits`}
             </button>
             <p className="field__hint" id="approve-starts">
               {startsNow(forecast, run.anchor_source === "uploaded" && run.anchor_url !== null)}
@@ -322,11 +348,10 @@ function DecisionBar({
           )}
         </form>
       )}
-      <ShowTheMath className="plan__math">
-        <ShotCostBars shots={forecast.shots} />
-        <ForecastTable forecast={forecast} />
-        <DraftReasons shots={run.shots} forecast={forecast} />
-      </ShowTheMath>
+      {/* Always in the page, so screen readers hear each change to it. */}
+      <p className="verdict__pricing" aria-live="polite">
+        {pricingText}
+      </p>
     </section>
   );
 }
@@ -348,8 +373,8 @@ function ShotsTable({ shots, forecast }: { shots: ShotOut[]; forecast: Forecast 
   const totalSeconds = shots.reduce((sum, shot) => sum + shot.seconds, 0);
 
   return (
-    <section className="card plan__section" aria-labelledby="plan-shots-title">
-      <h2 id="plan-shots-title" className="card__title">
+    <section className="plan__section" aria-labelledby="plan-shots-title">
+      <h2 id="plan-shots-title" className="plan__subtitle">
         Shots
       </h2>
       <table className="shots">
@@ -429,16 +454,14 @@ function ShotsTable({ shots, forecast }: { shots: ShotOut[]; forecast: Forecast 
           </tr>
         </tfoot>
       </table>
-      <details className="math plan__prompts-toggle">
-        <summary className="math__summary">Show prompts</summary>
-        <ol className="math__body plan__prompts">
-          {shots.map((shot) => (
-            <li key={shot.id}>
-              <span className="math__term">Shot {shot.index + 1}</span> {shot.prompt}
-            </li>
-          ))}
-        </ol>
-      </details>
+      <h3 className="plan__subtitle plan__subtitle--small">Prompts</h3>
+      <ol className="plan__prompts">
+        {shots.map((shot) => (
+          <li key={shot.id}>
+            <span className="math__term">Shot {shot.index + 1}</span> {shot.prompt}
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }
@@ -539,8 +562,8 @@ function CostSection({
   const budgetDescribedBy = budgetError ? "budget-hint budget-error" : "budget-hint";
 
   return (
-    <section className="plan__section plan__section--flat" aria-labelledby="plan-cost-title">
-      <h2 id="plan-cost-title" className="card__title">
+    <section className="plan__section" aria-labelledby="plan-cost-title">
+      <h2 id="plan-cost-title" className="plan__subtitle">
         Settings
       </h2>
 

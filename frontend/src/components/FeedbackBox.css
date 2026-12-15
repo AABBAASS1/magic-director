@@ -35,18 +35,79 @@
   flex: none;
 }
 
-/* The proposal sits on its own tinted ground, a recess in the card, not a card in a card. */
+/* The proposal is plain rows inside the shot: no box of its own. */
 .fb__proposal {
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
-  padding: var(--space-12) var(--space-16) var(--space-16);
-  border-radius: var(--radius-field);
-  background: var(--color-fill);
+}
+
+/* Only the changed words, with a short tag: "Adds the product in use". */
+.fb__change {
+  display: flex;
+  gap: var(--space-8);
+  align-items: baseline;
+  font-size: var(--text-subhead);
+  line-height: var(--leading-snug);
+}
+
+.fb__change ins {
+  text-decoration: none;
+  color: var(--color-reroll-text);
+  font-weight: 600;
+}
+
+.fb__change del {
+  color: var(--color-ink-muted);
+}
+
+.fb__full {
+  font-size: var(--text-footnote);
+}
+
+.fb__full[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.fb__see {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  font-weight: 600;
+  color: var(--color-link);
+  cursor: pointer;
+  list-style: none;
+}
+
+.fb__see::-webkit-details-marker {
+  display: none;
+}
+
+.fb__see:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.fb__price {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.2);
+  font-size: var(--text-footnote);
+  font-weight: 700;
+}
+
+.fb__cancel {
+  min-height: 34px;
+  font-size: var(--text-footnote);
 }
 
 .fb__title {
-  font-size: var(--text-subhead);
+  font-size: var(--text-footnote);
+  color: var(--color-reroll-text);
   font-weight: 700;
   letter-spacing: -0.01em;
   line-height: var(--leading-snug);
@@ -126,4 +187,16 @@
   .fb__row {
     flex-direction: column;
   }
+}
+
+/* "Ask for a change": the quietest action on the shot. */
+.fb__open {
+  min-height: 32px;
+  font-size: var(--text-footnote);
+  font-weight: 500;
+  color: var(--color-ink-muted);
+}
+
+.fb__open:hover:not(:disabled) {
+  color: var(--color-link);
 }

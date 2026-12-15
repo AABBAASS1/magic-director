@@ -83,18 +83,17 @@ describe("FinalScreen", () => {
     expect(video).toHaveAttribute("src", "/api/runs/run-1/video");
     expect(video).toHaveAttribute("controls");
 
-    const tally = screen.getByRole("complementary", { name: "Credits tally" });
-    await userEvent.setup().click(within(tally).getByRole("button", { name: "Open" }));
-    const saved = within(tally).getByRole("row", { name: /^Saved/ });
-    expect(saved).toHaveTextContent("actual");
-    expect(saved).toHaveTextContent("336");
-    expect(within(tally).getByText(ACTUAL_FORMULA)).toBeInTheDocument();
+    // One credits line on this screen: the money line, so the tally line steps aside.
+    expect(screen.queryByRole("complementary", { name: "Credits tally" })).not.toBeInTheDocument();
+    expect(screen.getByText(/^Spent/).closest("p")).toHaveTextContent("Spent 1,680·Saved 336");
+    await userEvent.setup().click(screen.getByText("Receipt"));
+    expect(screen.getByText(ACTUAL_FORMULA)).toBeVisible();
     // The download lives here, where the video is; Export is the itemised receipt.
     expect(screen.getByRole("link", { name: "Download MP4" })).toHaveAttribute(
       "href",
       "/api/runs/run-1/video",
     );
-    expect(screen.getByRole("link", { name: "See the receipt" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Cost per shot" })).toHaveAttribute(
       "href",
       "/runs/run-1/export",
     );
@@ -104,7 +103,7 @@ describe("FinalScreen", () => {
     const run = finishedRun();
     run.shots[1] = { ...run.shots[1], draft_attempts: 2 };
     renderStep("final", <FinalScreen />, run);
-    const main = screen.getByRole("region", { name: "What this run cost" });
+    const main = document.querySelector(".final__receipt") as HTMLElement;
 
     expect(within(main).getByText(/Without drafts, every render/)).toHaveTextContent(
       "Without drafts, every render would have been full quality: 2,016 credits. " +
@@ -119,18 +118,19 @@ describe("FinalScreen", () => {
     );
   });
 
-  it("shows the subtraction up front and keeps the sentence behind Show the math", async () => {
+  it("shows spent and saved in one line, and the receipt behind one disclosure", async () => {
     const run = finishedRun();
     renderStep("final", <FinalScreen />, run);
-    const main = screen.getByRole("region", { name: "What this run cost" });
 
-    expect(within(main).getByText(/baseline \(actual\) −/)).toBeVisible();
-    expect(within(main).getByText(/Without drafts, every render/)).not.toBeVisible();
-    expect(within(main).getAllByText("Show the math")).toHaveLength(1);
+    expect(screen.getByText(/^Spent/).closest("p")).toBeVisible();
+    expect(screen.getByText(/baseline \(actual\) −/)).not.toBeVisible();
+    expect(screen.getByText(/Without drafts, every render/)).not.toBeVisible();
+    expect(screen.queryByText("Show the math")).not.toBeInTheDocument();
 
-    await userEvent.setup().click(within(main).getByText("Show the math"));
-    expect(within(main).getByText(/Without drafts, every render/)).toBeVisible();
-    expect(within(main).getByText(run.tally!.baseline_actual_formula!)).toBeVisible();
+    await userEvent.setup().click(screen.getByText("Receipt"));
+    expect(screen.getByText(/baseline \(actual\) −/)).toBeVisible();
+    expect(screen.getByText(/Without drafts, every render/)).toBeVisible();
+    expect(screen.getByText(run.tally!.baseline_actual_formula!)).toBeVisible();
   });
 
   it("has one primary action: Download MP4", () => {
@@ -185,7 +185,7 @@ describe("FinalScreen", () => {
     const progress = screen.getByRole("progressbar", { name: "Full-quality shots ready" });
     expect(progress).toHaveAttribute("value", "2");
     expect(progress).toHaveAttribute("max", "3");
-    expect(screen.getByRole("status")).toHaveTextContent("2 of 3 shots ready at full quality");
+    expect(screen.getByRole("status")).toHaveTextContent("2 of 3 shots ready");
     // Each shot says where it is; the drafted one is the render in progress.
     const list = screen.getByRole("list", { name: "Shots" });
     expect(within(list).getAllByRole("listitem")[1]).toHaveTextContent(
@@ -209,7 +209,7 @@ describe("FinalScreen", () => {
     );
   });
 
-  it("before full quality starts it says so (the Now/Next bar links to Drafts)", () => {
+  it("before full quality starts it says so", () => {
     renderStep(
       "final",
       <FinalScreen />,
@@ -276,9 +276,9 @@ describe("FinalScreen", () => {
 
   it("leads with one number: what was spent, and what that saved", () => {
     renderStep("final", <FinalScreen />, finishedRun());
-    const money = screen.getByRole("region", { name: "What this run cost" });
-    expect(within(money).getByText(/credits spent/)).toHaveTextContent("1,680 credits spent");
-    expect(within(money).getByText(/336 saved/)).toBeInTheDocument();
+    const line = screen.getByText(/^Spent/).closest("p")!;
+    expect(line).toHaveTextContent("Spent 1,680");
+    expect(within(line).getByText("Saved 336")).toBeInTheDocument();
   });
 
   it("the receipt lists each prompt change with what changed and why", () => {
@@ -291,7 +291,7 @@ describe("FinalScreen", () => {
       ],
     };
     renderStep("final", <FinalScreen />, run);
-    const receipt = screen.getByRole("region", { name: "What changed along the way" });
+    const receipt = screen.getByRole("region", { name: "What changed" });
     expect(within(receipt).getByText("Shot 2")).toBeInTheDocument();
     expect(within(receipt).getByText("Make the bottle bigger")).toBeInTheDocument();
     expect(within(receipt).getByText("The bottle was small.")).toBeInTheDocument();
@@ -300,8 +300,15 @@ describe("FinalScreen", () => {
     expect(within(receipt).queryByText("Add rain")).not.toBeInTheDocument();
   });
 
+  it("says a negative saving plainly in the money line", () => {
+    const run = finishedRun();
+    run.tally = makeTally({ spent: 1488, saved: -192, basis: "actual", closed: true, baseline_actual: 1296 });
+    renderStep("final", <FinalScreen />, run);
+    expect(screen.getByText("192 more than without drafts")).toBeInTheDocument();
+  });
+
   it("with no prompt changes there is no receipt section", () => {
     renderStep("final", <FinalScreen />, finishedRun());
-    expect(screen.queryByRole("region", { name: "What changed along the way" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "What changed" })).not.toBeInTheDocument();
   });
 });

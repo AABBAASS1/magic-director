@@ -64,7 +64,7 @@ describe("IdeaScreen", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Make 9:16 Shorts and UGC ads from one idea. See the cost first, check cheap drafts, then make the real video.",
+        "Shorts and UGC ads. See the cost before you spend.",
       ),
     ).toBeInTheDocument();
     // The top bar's step pills are the one map of the steps.
@@ -100,7 +100,7 @@ describe("IdeaScreen", () => {
       "/runs/run-9/drafts",
     );
     expect(items[0]).toHaveTextContent("Drafts ready for review");
-    expect(items[0]).toHaveTextContent("480 of 2,500 credits spent");
+    expect(items[0]).toHaveTextContent("480 spent");
     expect(within(items[1]).getByRole("link", { name: "Sneaker unboxing" })).toHaveAttribute(
       "href",
       "/runs/run-8/plan",
@@ -124,6 +124,23 @@ describe("IdeaScreen", () => {
       "href",
       "/runs/run-7/final",
     );
+  });
+
+  it("keeps recent runs folded away, so the idea box is the one thing on the page", async () => {
+    listRunsMock.mockResolvedValue([
+      {
+        id: "run-9",
+        idea: "Cold-brew can ad",
+        status: "DRAFTS_READY",
+        budget: 2500,
+        spent: 480,
+        created_at: "2026-12-13T10:00:00Z",
+      },
+    ]);
+    renderIdea();
+    const link = await screen.findByRole("link", { name: "Cold-brew can ad" });
+    expect(link).not.toBeVisible();
+    expect(link.closest("details")).not.toHaveAttribute("open");
   });
 
   it("shows no Recent runs section before there are any runs", async () => {

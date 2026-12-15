@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { RunOut } from "../api/types";
-import { anchorCredits, firstRenderCost, firstRenderWords, makingFirstFrame } from "../lib/anchor";
+import { anchorCredits, firstRenderCost, makingFirstFrame } from "../lib/anchor";
 import { errorText, sentence } from "../lib/errors";
 import { formatCredits } from "../lib/format";
 import "./AnchorCard.css";
@@ -47,9 +47,7 @@ export function AnchorCard({
           <span className="anchorcard__making">Making the first frame…</span>
         </div>
         <div className="anchorcard__side">
-          <p className="anchorcard__lead">
-            One image sets the look every clip starts from. No clip is made until you have seen it.
-          </p>
+          <p className="anchorcard__lead">No clip is made until you OK it.</p>
         </div>
       </div>
     );
@@ -65,10 +63,7 @@ export function AnchorCard({
         <img className="anchorcard__image" src={run.anchor_url} alt="First frame for your video" />
       </figure>
       <div className="anchorcard__side">
-        <p className="anchorcard__lead">
-          Every clip starts from this frame, so the look stays the same. Check it before credits go
-          into clips.
-        </p>
+        <p className="anchorcard__lead">Every clip starts from this frame.</p>
         <div className="anchorcard__go">
           <button
             id="anchor-accept"
@@ -84,33 +79,25 @@ export function AnchorCard({
             ) : (
               <>
                 Use this image
-                {next !== null && <span className="anchorcard__price num">{formatCredits(next)}</span>}
+                {next !== null && (
+                  <span className="anchorcard__price num">{formatCredits(next)}</span>
+                )}
               </>
             )}
           </button>
-          {forecast && next !== null && (
-            <p className="field__hint">
-              Then it makes {firstRenderWords(forecast)}.
-            </p>
-          )}
         </div>
-        {run.anchor_can_regenerate ? (
-          <div className="anchorcard__again">
-            <button
-              type="button"
-              className="button button--reroll"
-              aria-busy={busy === "regenerate"}
-              disabled={busy !== null}
-              onClick={() => void act("regenerate")}
-            >
-              {busy === "regenerate" ? "Making a new one…" : `Make a new one (${formatCredits(regenerate)} credits)`}
-            </button>
-            <p className="field__hint">You can do this once.</p>
-          </div>
-        ) : (
-          run.anchor_source === "generated" && (
-            <p className="field__hint">You already used your one new image.</p>
-          )
+        {/* One new image is allowed; once it is used the option simply goes. */}
+        {run.anchor_can_regenerate && (
+          <button
+            type="button"
+            className="text-action anchorcard__again"
+            aria-busy={busy === "regenerate"}
+            aria-label={busy === "regenerate" ? undefined : `Make a new one, ${formatCredits(regenerate)} credits`}
+            disabled={busy !== null}
+            onClick={() => void act("regenerate")}
+          >
+            {busy === "regenerate" ? "Making a new one…" : `Make a new one (${formatCredits(regenerate)})`}
+          </button>
         )}
         {error && (
           <p className="field__error" role="alert">

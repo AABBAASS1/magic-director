@@ -17,34 +17,106 @@
 .plan__section {
   display: flex;
   flex-direction: column;
-  gap: var(--space-16);
+  gap: var(--space-12);
 }
 
-/* Settings are quiet: no glass of their own, just a heading and fields on the sky. */
-.plan__section--flat {
-  padding: 0 var(--space-8);
+/* Inside Details: small quiet headings, spacing and hairlines instead of boxes. */
+.plan__subtitle {
+  font-size: var(--text-subhead);
+  font-weight: 650;
+  letter-spacing: -0.005em;
+  color: var(--color-ink);
 }
 
-.plan__section--flat .card__title {
-  font-size: var(--text-callout);
+.plan__subtitle--small {
+  margin-top: var(--space-8);
+  font-size: var(--text-footnote);
   color: var(--color-ink-muted);
 }
 
-/* The brief is the hero of the screen: the most room, the quietest chrome. */
+/* The brief is the hero of the screen: on the sky itself, no box around it. */
 .plan__brief {
   display: flex;
   flex-direction: column;
   gap: var(--space-16);
-  padding: var(--space-24) var(--space-32);
 }
 
-.plan__brief > .anchor {
-  padding-top: var(--space-12);
-  background: linear-gradient(var(--color-hairline), var(--color-hairline)) 0 0 / 100% 1px no-repeat;
+.plan__math {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.plan__baseline {
+  font-size: var(--text-footnote);
+  color: var(--color-ink-muted);
+}
+
+.plan__baseline .num {
+  font-weight: 600;
+  color: var(--color-ink);
 }
 
 .plan__math .shotcost {
-  margin-bottom: var(--space-16);
+  margin-bottom: var(--space-8);
+}
+
+/* ---- Details: one quiet disclosure for everything but the brief and Approve ---- */
+
+.plan__details {
+  border-top: 1px solid var(--color-hairline);
+  padding-top: var(--space-8);
+}
+
+.plan__details-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 44px;
+  padding: 0 var(--space-12);
+  margin-left: calc(-1 * var(--space-12));
+  font-size: var(--text-subhead);
+  font-weight: 600;
+  color: var(--color-link);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  list-style: none;
+}
+
+.plan__details-summary::-webkit-details-marker {
+  display: none;
+}
+
+.plan__details-summary:hover {
+  background: var(--color-fill);
+}
+
+.plan__chevron {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 200ms var(--ease-settle);
+}
+
+.plan__details[open] .plan__chevron {
+  transform: rotate(180deg);
+}
+
+.plan__details-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-32);
+  padding: var(--space-16) 0 var(--space-8);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plan__chevron {
+    transition: none;
+  }
 }
 
 /* ---- the decision card: the total, the cost per shot, and Approve ---- */
@@ -52,62 +124,7 @@
 .verdict {
   display: flex;
   flex-direction: column;
-  gap: var(--space-20);
-  padding: var(--space-20) var(--space-24);
-}
-
-.verdict__top {
-  display: block;
-}
-
-.verdict__summary {
-  display: flex;
-  flex-direction: column;
   gap: var(--space-8);
-}
-
-.verdict__total {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 var(--space-8);
-}
-
-/* One body-size line: the tally above owns the headline number. */
-.verdict__figure {
-  font-size: var(--text-body);
-  font-weight: 650;
-  letter-spacing: -0.01em;
-}
-
-.verdict__of {
-  font-size: var(--text-body);
-  font-weight: 500;
-  color: var(--color-ink-muted);
-}
-
-.verdict__of .num {
-  color: var(--color-ink);
-  font-weight: 600;
-}
-
-.verdict__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-}
-
-.verdict__baseline {
-  font-size: var(--text-footnote);
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--color-ink-muted);
-}
-
-.verdict__baseline .num {
-  color: var(--color-ink);
-  font-weight: 600;
 }
 
 .verdict__pricing {
@@ -511,4 +528,21 @@
 .breakdown__total th,
 .breakdown__total td {
   font-weight: 700;
+}
+
+/* Inside Details the prompts and reasons are reference text: small and muted. */
+.plan__details .plan__prompts,
+.plan__details .plan__reason-list {
+  font-size: var(--text-footnote);
+  line-height: var(--leading-snug);
+  color: var(--color-ink-muted);
+}
+
+.plan__details .math__term {
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.plan__reasons > .math__term {
+  font-size: var(--text-footnote);
 }

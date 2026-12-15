@@ -3,9 +3,8 @@ import { Link, Outlet, useMatch, useOutletContext, useParams } from "react-route
 import { TallySummary } from "../components/TallySummary";
 import { useMonthlyCredits } from "../hooks/useMonthlyCredits";
 import { useRun } from "../hooks/useRun";
-import { stageOf } from "../lib/stage";
+import { nowNext, stageOf } from "../lib/stage";
 import { STEPS, type StepSlug } from "../steps";
-import { NowNextBar } from "./NowNextBar";
 import type { RunContext } from "./runContext";
 import type { ShellContext } from "./Shell";
 import "./Layouts.css";
@@ -116,14 +115,29 @@ export function RunLayout() {
     </RailMessage>
   );
 
+  // Each screen's headline and primary say where you are and what to do. Two things are
+  // left to say here: status changes for screen readers, and a way to where the work is
+  // when you look at another step (or the run has ended).
+  const { now, next } = nowNext(run, here);
+  // The finished video's own line says spent and saved; a second credits line would repeat it.
+  const finished = here === "final" && run.status === "FINAL_READY" && run.video_url !== null;
+
   return (
     <>
-      {/* Where the run is and what you do next; its "now" line is a polite live region,
-          so screen readers hear each status change and render count. */}
-      <div className="nownext-wrap">
-        <NowNextBar run={run} here={here} />
-      </div>
-      <Workspace rail={rail}>
+      <p className="visually-hidden" role="status" aria-live="polite">
+        {now}
+      </p>
+      <Workspace rail={finished ? undefined : rail}>
+        {next.kind === "go" && (
+          <p className="elsewhere">
+            <Link
+              className="button button--primary elsewhere__go"
+              to={next.to === "new" ? "/" : `/runs/${encodeURIComponent(run.id)}/${next.to}`}
+            >
+              {next.label}
+            </Link>
+          </p>
+        )}
         {error && (
           <div className="lost-contact">
             <p className="screen__error" role="alert">

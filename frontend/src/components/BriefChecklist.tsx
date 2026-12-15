@@ -239,9 +239,6 @@ export function BriefChecklist({ brief, editable, onSave }: BriefChecklistProps)
 
   return (
     <form className="brief" aria-labelledby={headingId} onSubmit={save}>
-      <h2 id={headingId} className="brief__title">
-        Your video must show
-      </h2>
       <p className="brief__subject">
         <InlineText
           value={subject}
@@ -252,9 +249,12 @@ export function BriefChecklist({ brief, editable, onSave }: BriefChecklistProps)
           className="brief__subject-text"
         />
       </p>
+      <h2 id={headingId} className="brief__title">
+        Must show
+      </h2>
 
       <ChipList
-        title="Your video must show"
+        title="Must show"
         itemName="Must show item"
         items={mustShow}
         max={MUST_SHOW_MAX}
@@ -271,8 +271,8 @@ export function BriefChecklist({ brief, editable, onSave }: BriefChecklistProps)
         </p>
       )}
       <ChipList
-        title="Keep out of the video"
-        heading="Keep out of the video"
+        title="Keep out"
+        heading="Keep out"
         itemName="Avoid item"
         items={avoid}
         max={AVOID_MAX}
@@ -295,7 +295,8 @@ export function BriefChecklist({ brief, editable, onSave }: BriefChecklistProps)
           >
             {saving ? "Saving…" : "Save brief"}
           </button>
-          <p className="brief__hint">Rewrites the prompts and re-prices. Nothing is spent.</p>
+          {/* Said only once there is an edit to save. */}
+          {!unchanged && <p className="brief__hint">Free. Re-prices the plan.</p>}
         </div>
       )}
       {error && (

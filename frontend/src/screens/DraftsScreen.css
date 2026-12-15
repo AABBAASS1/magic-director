@@ -1,15 +1,25 @@
 .drafts__header {
   display: flex;
   flex-direction: column;
-  gap: var(--space-8);
+  gap: var(--space-4);
+}
+
+/* The one status line: how many are approved, or ready while they render. */
+.drafts__status {
+  font-size: var(--text-subhead);
+  font-weight: 600;
+  color: var(--color-ink-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .drafts__failed {
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
+  padding: var(--space-16) var(--space-20);
   font-size: var(--text-subhead);
-  background: linear-gradient(180deg, rgba(255, 97, 89, 0.14), transparent 70%), var(--color-card);
+  background: var(--color-cap-tint);
+  border-radius: var(--radius-field);
 }
 
 .drafts__failed-title {
@@ -25,16 +35,9 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-12) var(--space-20);
-  padding: var(--space-16) var(--space-20);
 }
 
-.finalize__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-}
-
-/* The price inside the blue pill, set off by a lighter capsule. */
+/* The price inside the pill, set off by a lighter capsule. */
 .finalize__price {
   display: inline-flex;
   align-items: center;
@@ -45,42 +48,40 @@
   font-weight: 700;
 }
 
+.finalize__button:not(.button--primary) .finalize__price {
+  background: rgba(255, 255, 255, 0.1);
+}
+
 /* Narrow screens: the decision stays in reach under the glass top bar while shots scroll. */
 @media (max-width: 900px) {
   .finalize {
     position: sticky;
     top: calc(var(--topbar-height) + var(--space-8));
     z-index: 5;
-    background: rgba(26, 23, 49, 0.78);
-    -webkit-backdrop-filter: saturate(150%) blur(24px);
-    backdrop-filter: saturate(150%) blur(24px);
+  }
+
+  .finalize__button {
+    flex: 1 1 100%;
     box-shadow: var(--shadow-raised);
   }
 
+  .finalize__button:not(.button--primary) {
+    background: rgba(26, 23, 49, 0.86);
+    -webkit-backdrop-filter: saturate(150%) blur(24px);
+    backdrop-filter: saturate(150%) blur(24px);
+  }
+
   @media (prefers-reduced-transparency: reduce) {
-    .finalize {
+    .finalize__button:not(.button--primary) {
       background: var(--color-card-solid);
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
     }
   }
-
-  .finalize__actions,
-  .finalize__actions .button {
-    flex: 1 1 100%;
-  }
-}
-
-.finalize__progress {
-  flex: 1 1 20ch;
 }
 
 .finalize__error {
   flex: 1 1 100%;
-}
-
-.finalize__moved {
-  font-weight: 600;
 }
 
 /* ---- the shots: a contact sheet of rounded cards ---- */
@@ -88,7 +89,6 @@
 .takes {
   display: flex;
   flex-direction: column;
-  gap: var(--space-20);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -98,18 +98,31 @@
   min-width: 0;
 }
 
+/* Shots sit on the sky, divided by hairlines; no box around each. */
+.takes__item + .takes__item {
+  border-top: 1px solid var(--color-hairline);
+}
+
 /* One row per shot: the 9:16 frame on the left, everything you decide on the right. */
 .take {
   display: grid;
-  grid-template-columns: 11rem minmax(0, 1fr);
+  grid-template-columns: 10rem minmax(0, 1fr);
   align-items: start;
   gap: var(--space-24);
-  padding: var(--space-20) var(--space-24);
+  padding: var(--space-24) 0;
 }
 
-/* A flagged shot is marked by a full hairline in the re-roll purple, not a coloured edge. */
+/* The flagged shot is the one surface on the screen: a soft re-roll tint with a full hairline. */
 .take--flagged {
-  box-shadow: var(--shadow-card), inset 0 0 0 1px color-mix(in srgb, var(--color-reroll) 45%, transparent);
+  margin-bottom: var(--space-16);
+  padding: var(--space-20);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-reroll) 9%, var(--color-card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-reroll) 40%, transparent);
+}
+
+.takes__item:has(.take--flagged) + .takes__item {
+  border-top: 0;
 }
 
 .take__body {
@@ -117,6 +130,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-12);
+  padding-top: var(--space-4);
   min-width: 0;
 }
 
@@ -223,33 +237,25 @@
   }
 }
 
+/* What the shot is, in one quiet line under its number. */
 .take__description {
-  font-size: var(--text-subhead);
-  font-weight: 600;
+  margin-top: calc(var(--space-8) * -1);
+  overflow: hidden;
+  font-size: var(--text-footnote);
   line-height: var(--leading-snug);
-}
-
-.take__meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4) var(--space-12);
-  font-size: var(--text-footnote);
-  letter-spacing: 0;
   color: var(--color-ink-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.take__value {
-  font-weight: 600;
-  color: var(--color-ink);
-}
-
-.take__next {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--text-footnote);
-  font-weight: 600;
-  letter-spacing: 0;
+.take__check {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .take__hint {
@@ -273,7 +279,7 @@
 }
 
 .take__actions .button {
-  padding: 0 var(--space-12);
+  padding: 0 var(--space-16);
 }
 
 /* Regenerate is a re-roll: tinted in the re-roll purple. */
@@ -300,29 +306,13 @@
   background: transparent;
 }
 
+.button--primary .take__price {
+  background: rgba(255, 255, 255, 0.24);
+}
+
 .fb,
 .chips {
   width: 100%;
-}
-
-/* The first frame, small, in the header: a reminder of what every clip starts from. */
-.drafts__anchor {
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-  margin-top: var(--space-4);
-  font-size: var(--text-footnote);
-  letter-spacing: 0;
-  color: var(--color-ink-muted);
-}
-
-.drafts__anchor-image {
-  display: block;
-  width: 2.25rem;
-  aspect-ratio: 9 / 16;
-  object-fit: cover;
-  border-radius: 6px;
-  box-shadow: inset 0 0 0 1px var(--color-hairline);
 }
 
 .drafts--anchor {
@@ -331,13 +321,15 @@
 
 @media (max-width: 640px) {
   .take {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 7.5rem minmax(0, 1fr);
     gap: var(--space-16);
+  }
+
+  .take--flagged {
     padding: var(--space-16);
   }
 
-  .take__frame {
-    max-width: 11rem;
-    justify-self: center;
+  .take__description {
+    white-space: normal;
   }
 }
