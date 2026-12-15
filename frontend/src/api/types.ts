@@ -215,6 +215,8 @@ export interface RunOut {
 export interface Health {
   status: string;
   demo_mode: boolean;
+  /** True when OPENROUTER_API_KEY is set: the planner and the on-brief check are real. */
+  real_planner?: boolean;
   /** The budget a new run starts with (credits). */
   default_budget: number;
 }

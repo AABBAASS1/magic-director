@@ -149,8 +149,8 @@ export function FinalScreen() {
       <div className="screen final">
         <h1 className="screen__title">The final video was not made</h1>
         <p className="screen__error" role="alert">
-          This run failed before its final video was ready, and nothing more will be spent
-          on it.
+          {run.failure_reason ?? "This run failed before its final video was ready."} Nothing
+          more will be spent on it.
         </p>
         <p>
           <Link to={draftsPath}>Back to Drafts</Link> to see each shot, or{" "}

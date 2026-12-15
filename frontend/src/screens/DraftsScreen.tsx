@@ -163,7 +163,8 @@ function DraftsReview({ run, forecast }: { run: RunOut; forecast: Forecast }) {
             This run failed
           </h2>
           <p>
-            It stopped before the final video was made, and nothing more will be spent on it.{" "}
+            {run.failure_reason ?? "It stopped before the final video was made."} Nothing more
+            will be spent on it.{" "}
             <Link to="/">Start a new run</Link>
           </p>
         </section>

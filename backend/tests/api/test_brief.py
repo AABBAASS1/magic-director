@@ -268,8 +268,9 @@ def test_planner_failure_fails_run_with_zero_credits(session: Session, settings:
     service = RunService(session, planner, catalog, SpendGate(FakeVideoProvider(catalog)), settings)
     run = service.create_run(IDEA, None)
     assert run.status == RunStatus.FAILED
-    assert run.pause_reason == "The planner could not make a valid plan"
-    assert run.pause_reason == FAILED_PLANNER_REASON
+    assert run.pause_reason is not None
+    assert run.pause_reason.startswith(FAILED_PLANNER_REASON + ". ")
+    assert "didn't fit the plan" in run.pause_reason  # says why, in words
     assert run.plan_json is None and run.brief_json is None
     assert session.exec(select(Job)).all() == []
     assert session.exec(select(ShotRow)).all() == []

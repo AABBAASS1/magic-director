@@ -29,6 +29,7 @@ from app.catalog.catalog import Catalog
 from app.config import Settings
 from app.forecast.forecast import Forecast, forecast, reroll_rate_source
 from app.job_kind import ANCHOR_SHOT_ID
+from app.llm.explain import explain_llm_failure
 from app.llm.validated import LlmFailed
 from app.planning.planner import Planner
 from app.planning.schema import Brief, Plan, Shot
@@ -437,7 +438,7 @@ class RunService:
             # No brief, no plan, no Job rows: nothing was ever submitted, so 0 credits.
             logger.warning("Planner failed for run %s: %s", run.id, error, exc_info=True)
             run.status = RunStatus.FAILED
-            run.pause_reason = FAILED_PLANNER_REASON
+            run.pause_reason = f"{FAILED_PLANNER_REASON}. {explain_llm_failure(error)}"
             self.session.add(run)
             self.session.commit()
             self.session.refresh(run)
@@ -507,7 +508,7 @@ class RunService:
         except (LlmFailed, ValueError) as error:
             logger.warning("Re-plan failed for run %s: %s", run.id, error, exc_info=True)
             raise PlannerUnavailable(
-                f"{FAILED_PLANNER_REASON}. Your brief was not changed; try again."
+                f"{FAILED_PLANNER_REASON}. {explain_llm_failure(error)} Your brief was not changed."
             ) from error
         rate, source = reroll_rate_source(
             self.session, self.settings.reroll_rate, self.settings.reroll_min_runs
@@ -877,7 +878,8 @@ class RunService:
             logger.warning("Rewrite failed for shot %s of run %s: %s", shot_id, run_id, error,
                            exc_info=True)
             raise PlannerUnavailable(
-                "The planner could not rewrite this shot's prompt. Nothing was changed; try again."
+                "The planner could not rewrite this shot's prompt. "
+                f"{explain_llm_failure(error)} Nothing was changed."
             ) from error
 
         change = PromptChange(

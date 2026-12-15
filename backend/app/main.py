@@ -119,6 +119,7 @@ def create_app(settings: Settings) -> FastAPI:
         return {
             "status": "ok",
             "demo_mode": settings.demo_mode,
+            "real_planner": settings.llm_enabled,
             "default_budget": settings.default_budget,
         }
 

@@ -519,3 +519,13 @@ describe("PlanScreen", () => {
     expect(screen.queryByLabelText("Use my own photo (free)")).not.toBeInTheDocument();
   });
 });
+
+describe("a run the planner could not plan", () => {
+  it("says why, in the backend's words, and offers a fresh start", () => {
+    const reason =
+      "The planner could not make a valid plan. OpenRouter didn't accept the API key. Check OPENROUTER_API_KEY in .env.";
+    renderPlan(makeRun({ status: "FAILED", forecast: null, shots: [], failure_reason: reason }));
+    expect(screen.getByRole("alert")).toHaveTextContent("OPENROUTER_API_KEY");
+    expect(screen.getByRole("link", { name: /try another idea/i })).toHaveAttribute("href", "/");
+  });
+});

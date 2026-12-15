@@ -115,6 +115,27 @@ describe("Shell and IdeaLayout", () => {
     expect(chip.closest(".topbar__demo")).not.toBeNull();
   });
 
+  it("with a real planner key the chip says the planner is real and the videos are not", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({ status: "ok", demo_mode: true, real_planner: true, default_budget: 2500 }),
+      ),
+    );
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route element={<Shell />}>
+            <Route element={<IdeaLayout />}>
+              <Route index element={<p>idea screen</p>} />
+            </Route>
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("Real planner, demo videos")).toBeInTheDocument();
+  });
+
   it("test_concept_label_in_top_bar: says it is a concept for Magic Hour, claims nothing official", () => {
     renderIdeaPage();
     const label = screen.getByText("Concept for Magic Hour");

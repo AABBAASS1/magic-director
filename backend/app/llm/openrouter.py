@@ -50,9 +50,22 @@ class OpenRouterClient:
                 failure = f"HTTP {status}"
                 continue
             if status >= 400:
-                raise LlmUnavailable(f"OpenRouter rejected the request: HTTP {status}")
+                raise LlmUnavailable(
+                    f"OpenRouter rejected the request for {payload['model']}: HTTP {status}"
+                    + self._said(response)
+                )
             return response
         raise LlmUnavailable(f"OpenRouter unavailable after one retry: {failure}")
+
+    def _said(self, response: httpx.Response) -> str:
+        """OpenRouter's own error message, short, with the key removed if it echoed it."""
+        try:
+            message = str(response.json()["error"]["message"])
+        except (ValueError, KeyError, TypeError):
+            return ""
+        if self._api_key:
+            message = message.replace(self._api_key, "[key]")
+        return f" ({message[:200]})"
 
     @staticmethod
     def _parse(requested_model: str, response: httpx.Response) -> LlmReply:

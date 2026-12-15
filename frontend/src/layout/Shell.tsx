@@ -16,6 +16,7 @@ export function Shell() {
   // The open run's status and step, reported by RunLayout, so the step nav shows progress.
   const [runStage, setRunStage] = useState<RunStage | null>(null);
   const demoMode = health?.demo_mode ?? false;
+  const realPlanner = health?.real_planner ?? false;
 
   useEffect(() => {
     let active = true;
@@ -51,7 +52,9 @@ export function Shell() {
               // The meaning is in the words, not a tooltip; narrow screens show "Demo" and
               // keep the full sentence for screen readers.
               <span className="topbar__tag topbar__demo pill">
-                <span className="topbar__demo-long">Demo: nothing is charged</span>
+                <span className="topbar__demo-long">
+                  {realPlanner ? "Real planner, demo videos" : "Demo: nothing is charged"}
+                </span>
                 <span className="topbar__demo-short" aria-hidden="true">
                   Demo
                 </span>

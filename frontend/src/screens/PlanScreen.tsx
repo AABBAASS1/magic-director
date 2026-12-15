@@ -63,6 +63,20 @@ export function PlanScreen() {
     );
   }
 
+  if (run.status === "FAILED" && !run.forecast) {
+    return (
+      <div className="screen">
+        <h1 className="screen__title">The plan didn't work</h1>
+        <p className="screen__error" role="alert">
+          {run.failure_reason ?? "The planner stopped before it made a plan."}
+        </p>
+        <p>
+          Nothing was spent. <Link to="/">Try another idea</Link>
+        </p>
+      </div>
+    );
+  }
+
   if (!run.forecast) {
     return (
       <div className="screen">
