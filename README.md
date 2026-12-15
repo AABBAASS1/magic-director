@@ -85,6 +85,10 @@ npm run dev
 - `npm run dev` checks the same things again (so it never starts on missing installs),
   then starts the backend (port `BACKEND_PORT`, default 8000) and the frontend (port
   `FRONTEND_PORT`, default 5173) together. Open `http://localhost:5173`.
+- If an old run of this app still holds those ports (say a terminal was closed without
+  Ctrl+C), `npm run dev` stops it first and says so. It never touches another program:
+  if something else holds a port, it prints one line telling you which, and stops. If one
+  server fails to start, the other stops too, so nothing is left half-running.
 - Check the backend alone with `curl http://localhost:8000/api/health`.
 - `npm run setup` reinstalls the backend and frontend dependencies by hand.
 
