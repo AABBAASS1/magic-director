@@ -67,7 +67,11 @@ async def _resume_recovered_runs(app: FastAPI) -> AsyncIterator[None]:
 def create_app(settings: Settings) -> FastAPI:
     """Build the app from explicit settings so tests can pass their own."""
     if not settings.demo_mode:
-        raise RuntimeError("Real providers arrive in Phase 2/3; set DEMO_MODE=true")
+        raise RuntimeError(
+            "DEMO_MODE=false needs the real Magic Hour provider, which arrives in Phase 3. "
+            "Set DEMO_MODE=true in .env. The real planner already works in demo mode: "
+            "an OPENROUTER_API_KEY in .env turns it on."
+        )
     settings.media_dir.mkdir(parents=True, exist_ok=True)
     db_dir = _sqlite_parent_dir(settings.database_url)
     if db_dir is not None:

@@ -1,5 +1,6 @@
 """Shared fixtures. Every test gets its own temp database and media folder."""
 
+import os
 import shutil
 from collections.abc import Iterator
 from pathlib import Path
@@ -16,6 +17,21 @@ from app.providers.base import JobSpec
 from app.providers.fake import FakeVideoProvider
 from app.runs.models import JobKind
 from app.spend.gate import SpendGate
+
+
+@pytest.fixture(autouse=True)
+def _hermetic_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests never read the developer's .env or shell variables.
+
+    A real OPENROUTER_API_KEY there would switch the test app to the paid planner and
+    vision check. CLAUDE.md: tests never call a paid API. Tests that need a setting
+    pass it to Settings(...) or set it with monkeypatch.
+    """
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+    fields = {name.upper() for name in Settings.model_fields}
+    for name in list(os.environ):
+        if name.upper() in fields:
+            monkeypatch.delenv(name)
 
 
 @pytest.fixture

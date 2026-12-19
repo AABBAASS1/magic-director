@@ -8,9 +8,10 @@ export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, "..", ""), ...process.env };
   const frontendPort = Number(env.FRONTEND_PORT || 5173);
   const backendPort = Number(env.BACKEND_PORT || 8000);
-  // 0.0.0.0: the app runs on another machine on the LAN and is opened from elsewhere.
+  // HOST from .env, like the backend. Default 0.0.0.0: the app runs on another machine
+  // on the LAN and is opened from elsewhere. 127.0.0.1 keeps it on this computer only.
   const server = {
-    host: "0.0.0.0",
+    host: env.HOST || "0.0.0.0",
     port: frontendPort,
     strictPort: true,
     // Same-origin /api calls in the browser; Vite forwards them to FastAPI.

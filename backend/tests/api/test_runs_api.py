@@ -268,7 +268,7 @@ def test_unknown_shot_404(client: TestClient) -> None:
 def test_outside_demo_mode_startup_fails(settings: Settings) -> None:
     real = settings.model_copy(update={"demo_mode": False})
 
-    with pytest.raises(RuntimeError, match="Phase 2/3"):
+    with pytest.raises(RuntimeError, match="DEMO_MODE=false needs the real Magic Hour provider"):
         create_app(real)
 
 
