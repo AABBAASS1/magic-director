@@ -1,0 +1,144 @@
+"""Deterministic planner for tests and demo mode: no network, no randomness."""
+
+import re
+
+from app.planning.schema import (
+    AvoidItem,
+    Brief,
+    BriefResult,
+    MustShow,
+    Plan,
+    PlanResult,
+    RewriteResult,
+    RouteResult,
+    Shot,
+)
+
+_LONG_FORM_WORDS = ("documentary", "feature film", "episode", "minutes", "hour-long", "podcast")
+# The word plus a leading article or count ("a documentary", "10 minutes"), so the
+# suggestion still reads as a sentence once it is removed.
+_LONG_FORM_PATTERN = re.compile(
+    r"(?:\b(?:an?|the|\d+)\s+)?(?:" + "|".join(re.escape(w) for w in _LONG_FORM_WORDS) + r")",
+    re.IGNORECASE,
+)
+# Lengths like "a 20-minute" or "2 hour" also read as long-form once the format word is gone.
+_LENGTH_PATTERN = re.compile(r"(?:\b(?:an?|the)\s+)?\b\d+[\s-]*(?:minute|hour)s?\b", re.IGNORECASE)
+_TITLE_CHARS = 60
+# Ideas can be 4,000 chars but prompts max out at 1,000, so quote only a slice.
+_IDEA_IN_PROMPT_CHARS = 300
+# Shot descriptions are table labels. Only the middle beat quotes a short topic, so the
+# three cards read as three different moments rather than the idea three times.
+_TOPIC_CHARS = 40
+_PROMPT_MAX = 1000
+_REASON_MAX = 200
+# "<item> missing: <note>" or "<item> seen: <note>", as written by checks.brief_check.flag_reason.
+_FLAG_PATTERN = re.compile(r"^(.+?) (missing|seen): ")
+
+
+def _short_topic(text: str) -> str:
+    """The idea trimmed to _TOPIC_CHARS on a word boundary, with "…" if anything was cut."""
+    if len(text) <= _TOPIC_CHARS:
+        return text
+    cut = text[: _TOPIC_CHARS - 1].rsplit(" ", 1)[0] or text[: _TOPIC_CHARS - 1]
+    return cut.rstrip(" ,.;:") + "…"
+
+
+class FakePlanner:
+    def route(self, idea: str, *, run_id: str | None = None) -> RouteResult:
+        lowered = idea.lower()
+        if any(word in lowered for word in _LONG_FORM_WORDS):
+            # Strip the long-form words so the suggestion itself routes to a Short.
+            stripped = _LENGTH_PATTERN.sub(" ", _LONG_FORM_PATTERN.sub(" ", idea))
+            topic = " ".join(stripped.split()) or "your idea"
+            return RouteResult(recipe=None, suggestion=f"A 30-second Short teaser: {topic}")
+        return RouteResult(recipe="shorts_ugc")
+
+    def brief(self, idea: str, *, run_id: str | None = None) -> BriefResult:
+        topic = _short_topic(idea.strip())
+        brief = Brief(
+            subject=topic,
+            product=None,
+            setting="a bright, lived-in room",
+            style="handheld UGC, natural light",
+            hook=f"Stop the scroll: {topic}",
+            must_show=[
+                MustShow(id="m1", text="the product, clearly visible"),
+                MustShow(id="m2", text="the product in use"),
+            ],
+            avoid=[AvoidItem(id="a1", text="on-screen text and logos")],
+        )
+        return BriefResult(brief=brief, model_used="fake", tokens_in=0, tokens_out=0, cost_usd=0.0)
+
+    def plan(
+        self, idea: str, brief: Brief, preset: str | None, *, run_id: str | None = None
+    ) -> PlanResult:
+        """`preset` is accepted for the Planner interface but ignored in Phase 1."""
+        text = idea.strip()
+        quoted = text[:_IDEA_IN_PROMPT_CHARS]
+        topic = _short_topic(text)
+        ids = [item.id for item in brief.must_show]
+        # Whatever the brief says, every must_show is covered: the first on the opening and
+        # closing shots, the rest on the middle one.
+        middle = ids[1:] or ids[:1]
+        look = f"{brief.subject}, {brief.setting}, {brief.style}"
+        shots = [
+            Shot(
+                index=0,
+                description="Hook: a close-up that stops the scroll",
+                prompt=f"Attention-grabbing opening shot, {look}, for: {quoted}",
+                model="ltx-2.5",
+                seconds=4,
+                model_reason="Cheap model is enough for a simple hook",
+                covers=ids[:1],
+            ),
+            Shot(
+                index=1,
+                description=f"Product moment: {topic}",
+                prompt=f"The main subject in action, detailed and realistic, {look}, for: {quoted}",
+                model="wan-3.0",
+                seconds=4,
+                model_reason="The key shot gets the stronger model",
+                covers=middle,
+            ),
+            Shot(
+                index=2,
+                description="Payoff: the result, then a call to action",
+                prompt=f"Closing shot with a clear call to action, {look}, for: {quoted}",
+                model="ltx-2.5",
+                seconds=4,
+                model_reason="Cheap model is enough for a simple closing shot",
+                covers=ids[:1],
+            ),
+        ]
+        plan = Plan(title=text[:_TITLE_CHARS], shots=shots)
+        return PlanResult(plan=plan, model_used="fake", tokens_in=0, tokens_out=0, cost_usd=0.0)
+
+    def rewrite_shot(
+        self, brief: Brief, shot: Shot, feedback: str, *, run_id: str | None = None
+    ) -> RewriteResult:
+        """A natural rewrite. Feedback derived from a check flag ("<item> missing: <note>")
+        puts that item in frame; anything else is the user's own words, added as a clause."""
+        missing: list[str] = []
+        unwanted: list[str] = []
+        for part in feedback.split("; "):
+            found = _FLAG_PATTERN.match(part.strip())
+            if found:
+                (missing if found.group(2) == "missing" else unwanted).append(found.group(1))
+        if missing or unwanted:
+            clauses = [f"{item} clearly in frame, centred and well lit" for item in missing]
+            clauses += [f"no {item} anywhere in the shot" for item in unwanted]
+            addition = ", ".join(clauses)
+            if unwanted and not missing:
+                reason = "Keeps out what the check saw and shouldn't be there."
+            elif "product in use" in " ".join(missing).lower():
+                reason = "Adds the product in use, which the check didn't see."
+            else:
+                reason = f"Puts {', '.join(missing)} in frame, which the check didn't see."
+        else:
+            note = feedback.strip().rstrip(".!")
+            addition = f"and {note[:1].lower()}{note[1:]}" if note else ""
+            reason = f"Applies your note: {note[:1].lower()}{note[1:]}."
+        base = shot.prompt.rstrip(" .")
+        room = _PROMPT_MAX - len(addition) - 2
+        prompt = f"{base[: max(room, 0)].rstrip(' ,')}, {addition}" if addition else base
+        return RewriteResult(prompt=prompt[:_PROMPT_MAX], reason=reason[:_REASON_MAX])

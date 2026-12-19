@@ -1,0 +1,274 @@
+{
+  "source": "https://docs.magichour.ai/api-reference/models",
+  "retrieved": "2026-12-12",
+  "unit": "credits per output second",
+  "models": [
+    {
+      "id": "ltx-2.5",
+      "rates": {
+        "480p": 24,
+        "720p": 48,
+        "1080p": 72
+      },
+      "durations": {
+        "min": 1,
+        "max": 60
+      },
+      "audio_extra": {},
+      "free_plan": true,
+      "image_to_video": true
+    },
+    {
+      "id": "minimax-h3",
+      "rates": {
+        "480p": 24,
+        "720p": 48,
+        "1080p": 72
+      },
+      "durations": {
+        "min": 1,
+        "max": 30
+      },
+      "audio_extra": {},
+      "free_plan": true,
+      "image_to_video": true
+    },
+    {
+      "id": "wan-2.2",
+      "rates": {
+        "480p": 24,
+        "720p": 48,
+        "1080p": 72
+      },
+      "durations": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        15
+      ],
+      "audio_extra": {},
+      "free_plan": true,
+      "image_to_video": true
+    },
+    {
+      "id": "gemini-omni-1.2",
+      "rates": {
+        "360p": 30,
+        "720p": 72,
+        "1080p": 102,
+        "4k": 192
+      },
+      "durations": {
+        "min": 3,
+        "max": 15
+      },
+      "audio_extra": {},
+      "free_plan": false,
+      "image_to_video": true
+    },
+    {
+      "id": "wan-3.0",
+      "rates": {
+        "480p": 48,
+        "720p": 96,
+        "1080p": 180
+      },
+      "durations": {
+        "min": 2,
+        "max": 30
+      },
+      "audio_extra": {},
+      "free_plan": false,
+      "image_to_video": true
+    },
+    {
+      "id": "kling-2.6",
+      "rates": {
+        "720p": 36,
+        "1080p": 48
+      },
+      "durations": [
+        5,
+        10
+      ],
+      "audio_extra": {},
+      "free_plan": false,
+      "image_to_video": true
+    },
+    {
+      "id": "kling-4.0",
+      "rates": {
+        "720p": 80,
+        "1080p": 120
+      },
+      "durations": {
+        "min": 3,
+        "max": 30
+      },
+      "audio_extra": {},
+      "free_plan": false,
+      "image_to_video": true
+    },
+    {
+      "id": "kling-3.0",
+      "rates": {
+        "720p": 60,
+        "1080p": 72,
+        "4k": 264
+      },
+      "durations": {
+        "min": 3,
+        "max": 15
+      },
+      "audio_extra": {
+        "720p": 24,
+        "1080p": 36,
+        "4k": 24
+      },
+      "free_plan": false,
+      "image_to_video": true
+    },
+    {
+      "id": "veo3.1-lite",
+      "rates": {
+        "720p": 48,
+        "1080p": 72
+      },
+      "durations": [
+        4,
+        6,
+        8,
+        16,
+        24,
+        32,
+        40,
+        48,
+        56
+      ],
+      "audio_extra": {
+        "720p": 24,
+        "1080p": 24
+      },
+      "free_plan": false,
+      "image_to_video": true
+    },
+    {
+      "id": "veo3.1",
+      "rates": {
+        "720p": 96,
+        "1080p": 120
+      },
+      "durations": [
+        4,
+        6,
+        8,
+        16,
+        24,
+        32,
+        40,
+        48,
+        56
+      ],
+      "audio_extra": {
+        "720p": 24,
+        "1080p": 24
+      },
+      "free_plan": false,
+      "image_to_video": true
+    },
+    {
+      "id": "seedance-1.5",
+      "rates": {
+        "480p": 30,
+        "720p": 60,
+        "1080p": 90
+      },
+      "durations": {
+        "min": 4,
+        "max": 12
+      },
+      "audio_extra": {
+        "480p": 30,
+        "720p": 60,
+        "1080p": 90
+      },
+      "free_plan": false,
+      "image_to_video": true
+    },
+    {
+      "id": "seedance-2.0-mini",
+      "rates": {
+        "480p": 48,
+        "720p": 120
+      },
+      "durations": {
+        "min": 4,
+        "max": 15
+      },
+      "audio_extra": {},
+      "free_plan": false,
+      "image_to_video": true
+    },
+    {
+      "id": "seedance-2.0-fast",
+      "rates": {
+        "480p": 84,
+        "720p": 180
+      },
+      "durations": {
+        "min": 4,
+        "max": 15
+      },
+      "audio_extra": {},
+      "free_plan": false,
+      "image_to_video": true
+    },
+    {
+      "id": "seedance-2.0",
+      "rates": {
+        "480p": 96,
+        "720p": 216,
+        "1080p": 528,
+        "4k": 1104
+      },
+      "durations": {
+        "min": 4,
+        "max": 15
+      },
+      "audio_extra": {},
+      "free_plan": false,
+      "image_to_video": true
+    },
+    {
+      "id": "seedance-2.5",
+      "rates": {
+        "480p": 144,
+        "720p": 288,
+        "1080p": 720,
+        "4k": 1080
+      },
+      "durations": {
+        "min": 4,
+        "max": 30
+      },
+      "audio_extra": {},
+      "free_plan": false,
+      "image_to_video": true
+    }
+  ],
+  "images": {
+    "source": "https://docs.magichour.ai/api-reference/models",
+    "retrieved": "2026-12-14",
+    "unit": "credits per image",
+    "models": {
+      "z-image-turbo": {
+        "640px": 5
+      }
+    }
+  }
+}

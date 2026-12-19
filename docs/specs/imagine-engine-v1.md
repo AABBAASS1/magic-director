@@ -1,7 +1,7 @@
 # PRD: Imagine Engine v1
 
-- **Version:** V0.3
-- **Date:** 2026-12-12
+- **Version:** V0.6
+- **Date:** 2026-12-14
 - **Status:** Draft, decisions agreed in planning; open items marked ⚠️ TBD
 - **Repo:** `magic-director` (repo name kept for now)
 - **Next step:** `superpowers:writing-plans`, then TDD build (see `CLAUDE.md`)
@@ -13,6 +13,9 @@
 | V0.1 | 2026-12-12 | First draft from planning brainstorm |
 | V0.2 | 2026-12-12 | Savings baseline, re-roll assumption and preset list decided |
 | V0.3 | 2026-12-12 | Savings itemized by source; near-zero default case documented; premium preset defaults allowed with disclosure |
+| V0.4 | 2026-12-12 | Per-shot draft policy (skip drafts that can't pay off); premium presets use 3 shots with their own stated budget |
+| V0.6 | 2026-12-14 | Owner decisions: keep-on-idea loop (idea brief F2a, anchor frame F14, on-brief check F7, per-shot feedback F15); Magic Hour is the only video/image provider; vision check via OpenRouter; UI reads as a feature inside Magic Hour (dark "dusk mist", violet actions, "concept" label) and run screens get calmer (F16) |
+| V0.5 | 2026-12-13 | After the run the tally adds an actual baseline, so `baseline (actual) − spent = saved` checks by hand; a budget pause offers "cover the next render" and "cover the rest"; forecast figures carry backend formulas, UI formulas avoid glyphs the font lacks (Σ, ≈, →) |
 
 ## 2. Background
 
@@ -25,7 +28,13 @@ Hour as its in-app agent. It plans before it spends, renders cheap drafts first,
 them automatically, and renders full quality only on approved shots. Every run shows
 credits predicted, spent and saved.
 
-**Headline:** it's extremely smart with credits.
+**Headline:** it's extremely smart with credits, and it keeps the video on your idea.
+
+**Positioning (owner, 2026-12-14):** it must read as a feature that could ship *inside*
+Magic Hour, not a separate product: Magic Hour's API for every image and video, Magic Hour
+credits and model names, and a look that sits next to their app. It keeps its own name
+(Imagine Engine), carries a small "concept for Magic Hour" label, and never uses Magic
+Hour's logo or claims to be an official product.
 
 **Reference for behavior only:** Higgsfield's Supercomputer. Never copy Higgsfield's name,
 visuals or copy.
@@ -45,7 +54,9 @@ video (YouTube Shorts, UGC-style ads) on Magic Hour credits.
 | No idea what a video will cost until the credits are gone | Credit forecast including likely retries, approved before anything is spent |
 | Overspending by accident | User-set budget per run, hard cap enforced in code |
 | Hard to know which model fits a shot | Per-shot model suggestion with a reason; optional side-by-side comparison |
-| Bad shots are only noticed after full-quality render | Automatic drift and frozen-subject checks on drafts; regenerate only the flagged shot |
+| Bad shots are only noticed after full-quality render | Every cheap draft is checked against an editable idea brief by a vision model, with reasons; regenerate only the flagged shot |
+| Product or character looks different in every shot | One cheap anchor image of the subject first; every shot animates from it (image-to-video) |
+| Feedback means rewriting the whole prompt by hand | Per-shot feedback in plain words rewrites only that shot's prompt, re-priced before anything is spent |
 | Publishing is a separate chore | Export: MP4, YouTube Studio handoff with AI-written metadata, or direct private upload |
 
 ## 4. Summary
@@ -58,8 +69,9 @@ video (YouTube Shorts, UGC-style ads) on Magic Hour credits.
 | Recipes | Shorts/UGC only (with 3 presets) |
 | Backend | FastAPI + SQLModel, typed, layered, tested |
 | Frontend | React; UI follows the `impeccable` skill |
-| Video provider | Magic Hour API (main path) behind a provider interface; fake provider for tests/demo |
+| Video and image provider | Magic Hour API only, behind a provider interface; fake provider for tests/demo |
 | Planner LLM | OpenRouter (OpenAI-compatible); cheap DeepSeek model by default |
+| Vision check | A cheap vision model via OpenRouter (Magic Hour has no text or vision model); cost in $, never Magic Hour credits |
 | Core promise | Never spend more than the budget the user approved |
 
 ## 5. Architecture principles (binding)
@@ -119,6 +131,17 @@ Turns the idea into a shot plan: shots, durations, tight prompts, and per-shot i
 - [ ] Each run logs: planner model(s) used, input/output tokens, LLM cost in $, validation failures, fallbacks used.
 - [ ] The Fake planner returns fixed, schema-valid plans and is used in tests and demo mode.
 
+### F2a. Idea brief (keep-on-idea, part 1)
+
+Before any shot is written, the planner turns the idea into a short, editable **brief**: the
+contract every later step is checked against.
+
+- [ ] The brief has: `subject` (who or what the video is about), `product` (optional), `setting`, `style`, `hook`, `must_show` (1 to 5 short items, each with an id), and `avoid` (0 to 5 items). It is validated against a schema with the same retry and fallback rule as plans (F2).
+- [ ] Every shot lists which `must_show` ids it `covers`; validation fails if any `must_show` item is covered by no shot.
+- [ ] Shot prompts are written from the brief (subject, setting and style words appear in every prompt); a test with the fake planner checks this.
+- [ ] The Plan screen shows the brief as a short checklist the user can edit before approval. Editing the brief re-plans only the prompts (zero credits) and re-prices the forecast; it is impossible after approval.
+- [ ] Brief and plan are persisted with the run.
+
 ### F3. Prompt check and retry optimizer (preflight)
 
 Fixes prompts that usually cause re-rolls before anything is rendered.
@@ -144,6 +167,8 @@ Fixes prompts that usually cause re-rolls before anything is rendered.
 - [ ] Expected re-rolls use a **50% re-roll rate on drafts**, labeled "assumption" in the UI. Once **10 or more runs** are logged, the rate is replaced by the observed rate from logged data (and the label says so).
 - [ ] **Baseline** = every shot rendered at full quality, with the same re-roll rate applied at full-quality prices: `Σ shots (full_quality_cost × (1 + reroll_rate))`. Savings are measured against it and **itemized by source** (see "Savings by source" below).
 - [ ] The tally panel shows each savings line with its formula and inputs, so every number can be checked by hand. Before the run, values are labeled **estimate**; after the run, **actual**.
+- [ ] The Plan screen's forecast table shows each figure's formula verbatim, built by the backend (V0.5), e.g. "re-rolls = 0.50 × (sum of drafts over drafted shots + sum of full quality over skipped-draft shots), rounded up = 0.50 × (192 + 576) = 384". A re-roll is defined in the UI as "a shot rendered again because it missed: at draft price if it was drafted, at full price if not".
+- [ ] Formulas shown in the UI spell sums as "sum of" and estimates as "(estimate)": the self-hosted Archivo subset has no Σ, ≈ or →, which would fall back to another font (V0.5). The maths notation in this spec is unchanged.
 - [ ] If the forecast exceeds the budget, the screen warns and offers concrete cuts with their new totals (lower final resolution, cheaper model, fewer or shorter shots).
 - [ ] Nothing is rendered until the user explicitly approves the forecast and budget.
 
@@ -155,7 +180,7 @@ Total saved = sum of the lines. Lines can be negative and are never clamped.
 
 | Source | Estimate (before run) | Actual (after run) | Ships in |
 |---|---|---|---|
-| **Drafts caught**: bad takes caught at draft price instead of full price, minus the cost of drafting | `r × Σ(f_s − d_s) − Σ d_s` | `Σ (a_s − 1) × (f_s − d_s) − Σ d_s` | Phase 1 |
+| **Drafts caught**: bad takes caught at draft price instead of full price, minus the cost of drafting | `r × Σ(f_s − d_s) − Σ d_s` over drafted shots (skipped shots add 0; see draft policy) | `Σ (a_s − 1) × (f_s − d_s) − Σ d_s` over drafted shots | Phase 1 |
 | **Prompt check**: re-rolls avoided by better prompts | `(r_without − r_with) × Σ f_s` from logged runs; **not estimated until 10+ runs** (shows count of prompt fixes, 0 credits) | same, from logged data | Phase 5 |
 | **Model choice**: chosen model vs the recipe's reference model for that shot (reference named in the formula) | `Σ (f_ref,s − f_chosen,s) × (1 + r)` | same with the models actually rendered | Phase 5 |
 | **Dropped shots**: shots cut from the plan after the first forecast | `Σ_dropped f_s × (1 + r)` | same | Phase 5 |
@@ -163,13 +188,30 @@ Total saved = sum of the lines. Lines can be negative and are never clamped.
 Before the run, the lines sum exactly to `baseline − predicted`. After the run, "Drafts caught" uses the
 re-rolls that actually happened on this run, because a "caught" draft must be a real one.
 
-#### Known property: near-zero savings in the default case
+After the run the tally also shows an **actual baseline**: the same outcome priced without drafts,
+`Σ shots f_s × a_s` (every review render at full quality; a skipped shot's renders already were). For a
+drafted shot `a_s·f_s − (a_s·d_s + f_s) = (a_s − 1)(f_s − d_s) − d_s`, its "Drafts caught" actual, so
+`baseline (actual) − spent = saved` holds for Phase 1's drafts-only savings and is shown as one subtraction
+(fake plan: no re-roll `1,296 − 1,488 = −192`; shot 2 regenerated once `2,016 − 1,680 = 336`). The estimate
+baseline stays beside it, labelled as the forecast at approval. Once a run is finished or failed, the meter
+shows no forecast still to spend.
 
-"Drafts caught" is positive only when a shot's full/draft price ratio is greater than `(1 + r) / r`, which is
-**3** at `r = 0.5`. Magic Hour's cheapest models (e.g. `ltx-2.5`: 24 credits/s at 480p, 72 at 1080p) sit exactly at
-3, so the default plan's estimate is **0**. After a run with no re-rolls it is **negative** (the drafts cost money
-and caught nothing). Savings show up when re-rolls happen, on models with a wider draft/final price gap, or
-through the Phase 5 sources. This is an honest property of the formula, not a bug, and the UI must not hide it.
+#### Per-shot draft policy
+
+"Drafts caught" for a shot is positive only when its full/draft price ratio is greater than `k = (1 + r) / r`,
+which is **3** at `r = 0.5`. Magic Hour's cheapest models (e.g. `ltx-2.5`: 24 credits/s at 480p, 72 at 1080p) sit
+exactly at 3, so drafting them can never pay off.
+
+So the code decides per shot, in one tested function, before the forecast:
+
+- **Draft first** when `f_s > k × d_s`.
+- **Skip the draft** (render directly at full quality, reviewed the same way) when `f_s ≤ k × d_s`, or when `r = 0`.
+
+- [ ] Each shot shows its decision and a one-line reason with the numbers (e.g. "Full quality (288) costs at most 3× the draft (96), so a draft can't pay off"; the decision label beside it already says "Draft first" or "Full quality, draft skipped", so the reason does not repeat it).
+- [ ] The decision is re-made when the final resolution or the shot's model changes, and frozen when the user approves.
+- [ ] A skipped shot's re-rolls are counted at full price in the forecast; it adds 0 to "Drafts caught".
+- [ ] A property test proves the **estimated** savings never go below zero, for any shots, models, resolutions and `r` in (0, 1].
+- [ ] **Actual** savings can still be negative (a drafted shot whose first draft was approved cost its draft and caught nothing). The UI must not hide that.
 
 ### F6. Budget and hard cap
 
@@ -179,20 +221,43 @@ through the Phase 5 sources. This is an honest property of the formula, not a bu
 - [ ] Every paid call (drafts, re-rolls, comparison renders, final renders, extra pipelines) counts against the cap.
 - [ ] A job is submitted only if `spent + reserved + quote(job) ≤ budget`. Reservations are released on failure (failed generations are not charged) and reconciled with actual charges.
 - [ ] When the next job would exceed the cap, the run pauses and asks the user to raise the budget, cut scope, or stop. It never silently overspends.
+  - [ ] The raise offers two budgets worked out by the backend: **cover the next render** (`spent + reserved + needed`, may pause again) and **cover the rest** (`spent + reserved + max(needed, predicted − spent − reserved)`).
 - [ ] Property-based or exhaustive tests prove spend can never exceed the approved budget, including concurrent submissions and retries.
 - [ ] Raising the budget mid-run requires explicit user confirmation and is logged.
 
-### F7. Drafts, drift check, frozen-subject check
+### F7. Drafts, on-brief check (keep-on-idea, part 3), frozen-subject check
 
-- [ ] Drafts render at the cheapest viable setting (e.g. 480p on the suggested model).
+- [ ] Shots the draft policy (F5) marks "draft first" render a draft at the cheapest viable setting (e.g. 480p on the suggested model). Shots marked "skip draft" render once at full quality; that render is reviewed on the Drafts screen and reused as the final if approved.
 - [ ] Each draft is checked automatically:
-  - **Drift:** CLIP embedding similarity between sampled frames and the shot prompt (and reference image, if any) below a configured threshold → flagged.
-  - **Frozen subject:** motion between sampled frames below a configured threshold → flagged.
-- [ ] Each draft shows its drift score and frozen-subject result.
-- [ ] A flagged shot is regenerated **alone**; other shots are untouched. Auto-regeneration obeys the hard cap (F6) and a configurable max auto-retries per shot.
+  - **On-brief (Phase 2):** 3 frames (start, middle, end) are sent with the brief and the shot's `covers` items to a vision model (OpenRouter, `VISION_MODEL`). It answers, per item, `seen` / `missing` / `unclear` with a one-line note, plus any `avoid` item it sees. Output is schema-validated (retry once, then fallback model, then the check is marked "not checked" and never blocks the user).
+  - A shot is **flagged** when a covered `must_show` item is `missing` or an `avoid` item is seen. The flag shows the reason in words (e.g. "Logo missing").
+  - **Frozen subject (Phase 4):** motion between sampled frames below a configured threshold → flagged.
+- [ ] A flagged shot comes with a suggested prompt fix (one LLM call, zero credits) and its re-roll price. Nothing re-renders without the user's click in Phase 2 (`MAX_AUTO_RETRIES_PER_SHOT` defaults to 0); every re-roll goes through the SpendGate and the cap (F6).
+- [ ] The check's cost is logged in $ per run (F12) and is never counted as Magic Hour credits.
 - [ ] The user can approve or reject each shot; rejected shots can be regenerated (with an edited prompt if desired).
-- [ ] Thresholds live in config. ⚠️ TBD: initial thresholds and CLIP model, tuned on real drafts.
+- [ ] The fake vision checker is deterministic, so tests and demo mode show a flagged shot without any API key. ⚠️ TBD: how often the real check agrees with a person, measured on real drafts in Phase 3.
 - [ ] Checks run against fixture videos in tests (no paid calls).
+
+### F14. Anchor frame (keep-on-idea, part 2)
+
+- [ ] After approval and before drafts, one still image of the brief's subject (and product) is made with Magic Hour's AI Image Generator (9:16, cheapest model and resolution in the catalog, e.g. `z-image-turbo` at 640px, 5 credits) through the SpendGate. It is part of the forecast.
+- [ ] The user can upload their own product photo instead (PNG/JPEG, at most 10 MB, type and size validated); then no anchor credits are spent.
+- [ ] Every shot renders with Magic Hour **image-to-video** from the anchor, so the subject looks the same across shots. The catalog marks which models support image-to-video; the planner only suggests those.
+- [ ] The Drafts screen shows the anchor image; the user can regenerate it once before drafts start (priced, through the gate).
+
+### F15. Per-shot feedback (keep-on-idea, part 4)
+
+- [ ] On the Drafts screen each shot has one feedback box ("Make the bottle bigger").
+- [ ] Sending feedback makes one LLM call that rewrites **only that shot's prompt** from the brief, the old prompt and the feedback. The new prompt passes the same schema and prompt rules as a plan. A test proves every other shot's prompt is unchanged.
+- [ ] The UI shows the old and new prompt and the re-roll price; the user confirms before anything is spent. Cancel keeps the old prompt.
+- [ ] Feedback text, old and new prompt are stored on the shot (history), so the receipt can show what changed and why.
+
+### F16. Look and feel inside Magic Hour
+
+- [ ] Dark "dusk mist": a slowly moving deep indigo and violet sky behind frosted glass (transform-only motion, still under reduced motion), violet primary actions, white type. Blue keeps one meaning (full quality); colours that carry credit meanings keep contrast on the dark ground.
+- [ ] Words follow Magic Hour's: credits, model names as they publish them, "Generate".
+- [ ] A small "concept for Magic Hour" label in the top bar. No Magic Hour logo.
+- [ ] Run screens are calm: one headline number and one primary action per screen, the tally folded into a compact glass summary that opens for detail, at most one "Show the math" per screen.
 
 ### F8. Optional 2-model comparison (one shot)
 
@@ -226,10 +291,11 @@ through the Phase 5 sources. This is an honest property of the formula, not a bu
   1. **Product demo UGC ad**
   2. **Talking-head explainer** (lip sync)
   3. **Faceless storytelling Short with captions**
-- [ ] Each preset has tests: produces a schema-valid plan with the Fake planner and a forecast within the default budget at its default settings.
+- [ ] Each preset has tests: produces a schema-valid plan with the Fake planner and a forecast within its stated default budget at its default settings.
 - [ ] Presets may use Magic Hour pipelines (face swap, lip sync, UGC ads) through the provider interface.
 - [ ] A preset may default to a **premium final model**. When it does, the Idea and Plan screens say so plainly (model name, that it is premium, and its effect on the forecast) before approval, and the user can switch to a cheaper model.
 - [ ] Each preset's acceptance test checks its forecast against its **stated default budget**. A preset that needs more than 2,500 credits says so before approval.
+- [ ] A preset on a premium final model uses **3 shots** and carries its **own default budget**, shown upfront on the Idea screen. The global default (2,500) does not change.
 
 ### F12. Run metrics and savings log
 
@@ -250,17 +316,19 @@ Logged on every run and shown in the UI; also the source for the demo video.
 
 | Interface | Implementations in v1 | Notes |
 |---|---|---|
-| `VideoProvider` | Magic Hour, Fake | Magic Hour includes text/image-to-video and its pipelines (face swap, lip sync, UGC ads). Methods cover: quote, submit, poll, fetch, cancel. |
-| `Planner` | OpenRouter, Fake | Routing, planning, prompt variants, YouTube metadata. |
+| `VideoProvider` | Magic Hour, Fake | Magic Hour includes text-to-video, image-to-video, the AI Image Generator (anchor frame) and its pipelines (face swap, lip sync, UGC ads). Methods cover: quote, submit, poll, fetch, cancel. Magic Hour supports an `Idempotency-Key` header; the provider sends the Job id as that key so a retried submit is never charged twice. |
+| `Planner` | OpenRouter, Fake | Routing, brief, planning, single-shot rewrites, prompt variants, YouTube metadata. |
+| `BriefChecker` | OpenRouter vision model, Fake | On-brief check of draft frames (F7). |
 | `Exporter` | File download, YouTube Studio handoff, YouTube Data API upload | |
 
-Swappable base-model providers (non-Magic Hour) are supported by the interface design; a
-second real video integration is **not** built in v1 (see §10).
+Magic Hour is the only real image and video provider (owner, 2026-12-14). The interface
+stays so the fake provider can stand in for tests and demo mode.
 
 ## 9. Non-functional requirements
 
 ### 9.1 Reliability and failure handling
 - Provider calls have timeouts and bounded retries; failed generations release budget reservations.
+- A paid job whose submit outcome is unknown (crash or ambiguous provider error) keeps its credits reserved until resolved; only jobs never sent to the provider are released on restart.
 - Runs persist after every state change and resume after a server restart.
 - Planner or provider outage → clear error; no partial charge beyond completed jobs.
 
@@ -305,7 +373,8 @@ second real video integration is **not** built in v1 (see §10).
 
 | Item | Owner | Notes |
 |---|---|---|
-| ⚠️ Drift / frozen thresholds, CLIP model | Engineering | TBD until real drafts exist |
+| ⚠️ Frozen-subject threshold | Engineering | TBD until real drafts exist (Phase 4) |
+| ⚠️ Vision model id and its agreement with a person | Engineering | Set in `.env`; measured on real drafts in Phase 3 |
 | ⚠️ Plan tier → monthly allowance mapping | Engineering | TBD until real data; `/v1/account` returns tier + available credits |
 | ⚠️ Default DeepSeek and fallback model ids | Engineering | TBD until real drafts; set in `.env` |
 | ⚠️ Video assembly method (e.g. ffmpeg) and storage location | Engineering | Local disk, ignored by git |
@@ -315,5 +384,6 @@ second real video integration is **not** built in v1 (see §10).
 - A full Shorts run (idea → export) completes on real Magic Hour credits within the approved budget.
 - Spend never exceeds the approved budget in any test or real run.
 - Each run shows credits predicted, spent and saved (itemized by source, each with its formula), plus first-try success rate.
+- Each run shows how many drafts were on-brief at the first try, and every flag says what was missing.
 - Demo mode runs end to end with no keys.
 - Every screen passes `/impeccable critique` and Playwright verification.

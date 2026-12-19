@@ -23,16 +23,12 @@ against the code Phase 1 produced. The interfaces they plug into are fixed below
 | `Planner` protocol (`backend/app/planning/planner.py`): `route(idea: str) -> RouteResult`, `plan(idea: str, preset: str \| None) -> PlanResult` | `FakePlanner` | Phase 2: `OpenRouterPlanner`, wrapped by `ValidatingPlanner` (retry once, then fallback model). Phase 5 adds `prompt_variants(shot) -> list[str]` and `youtube_metadata(run) -> YouTubeMetadata` |
 | `VideoProvider` protocol (`backend/app/providers/base.py`): `quote(job) -> int`, `submit(job) -> str`, `poll(provider_job_id) -> JobStatus`, `fetch(provider_job_id, dest: Path) -> Path` | `FakeVideoProvider` | Phase 3: `MagicHourProvider` (+ `account() -> AccountInfo`) |
 | `SpendGate` (`backend/app/spend/gate.py`): the **only** caller of `VideoProvider.submit` | Validated-plan check + `BudgetLedger` | Unchanged. Every later paid call (rerolls, comparison, finals, lip sync) goes through it |
-| `DraftCheck` hook in `RunService` (`backend/app/runs/service.py`): `checks: list[DraftCheck]`, each `check(shot, video_path) -> CheckResult` | Empty list | Phase 4: `DriftCheck` (CLIP), `FrozenSubjectCheck` |
+| `DraftCheck` hook in `RunService` (`backend/app/runs/service.py`): `checks: list[DraftCheck]`, each `check(shot, video_path) -> CheckResult` | Empty list | Phase 2: `OnBriefCheck` (vision model, shipped). Phase 4: `FrozenSubjectCheck` |
 | Model catalog (`backend/app/catalog/catalog.json`) | Full rate table from Magic Hour docs | Phase 3: verified against the estimate endpoint. Phase 5: suggestions read it |
 
-## Phase 2: real OpenRouter planner (outline)
+## Phase 2: real OpenRouter planner and the keep-on-idea loop
 
-- `OpenRouterPlanner` using the OpenAI-compatible SDK with `base_url="https://openrouter.ai/api/v1"`; model ids come from `PLANNER_MODEL`, `SMALL_JOB_MODEL`, `FALLBACK_MODEL` in `.env`.
-- `ValidatingPlanner(primary, fallback)`: validate against `Plan` schema → retry once on the same model → fallback model → `PlanningFailed` (run fails, zero credits spent). Tests use a scripted fake client: invalid→valid, invalid×2→fallback valid, invalid×3→failure.
-- Request strict JSON-schema output where the model supports it; our validation is always the guarantee.
-- `PlannerCall` table: run_id, purpose (route/plan/variants/metadata), model, tokens_in, tokens_out, cost_usd, valid, is_fallback. Tally panel adds LLM $ cost.
-- Checkpoint: real plan for a real idea, video still fake.
+> The detailed plan is [`docs/plans/2026-12-14-phase-2-keep-on-idea.md`](2026-12-14-phase-2-keep-on-idea.md) (spec V0.6). It replaces the original outline: an OpenRouter planner behind one `LlmClient` seam with validate, retry, fallback and fail-with-zero-credits; an editable idea brief; one anchor image for a consistent subject; a vision on-brief check on every draft; per-shot feedback that rewrites one shot. Video stays on the fake provider.
 
 ## Phase 3: real Magic Hour provider (outline)
 
@@ -42,13 +38,15 @@ against the code Phase 1 produced. The interfaces they plug into are fixed below
 - Plan-tier → monthly allowance stays TBD; until then the user enters their monthly credits.
 - Checkpoint: a real end-to-end Short within the approved budget.
 
-## Phase 4: drift and frozen-subject checks (outline)
+## Phase 4: frozen-subject check (outline)
 
-- Frame sampling with `imageio-ffmpeg`. `FrozenSubjectCheck`: mean absolute frame difference below `FROZEN_THRESHOLD`. `DriftCheck`: CLIP similarity (prompt ↔ frames, and reference image if any) below `DRIFT_THRESHOLD`; the embedder is injectable so tests use a fake.
-- `CLIP_MODEL`, `DRIFT_THRESHOLD`, `FROZEN_THRESHOLD`: **TBD until real drafts**. Config only, with placeholder values marked as such.
-- Flagged shot → auto-regenerate that shot alone, at most `MAX_AUTO_RETRIES_PER_SHOT`, through `SpendGate`.
+> Phase 2 ([`2026-12-14-phase-2-keep-on-idea.md`](2026-12-14-phase-2-keep-on-idea.md)) ships the vision on-brief check, which replaces the CLIP drift check. CLIP is removed from the roadmap: there is no `DriftCheck`, `CLIP_MODEL` or `DRIFT_THRESHOLD`.
+
+- Frame sampling already exists (`backend/app/checks/frames.py`). `FrozenSubjectCheck`: mean absolute frame difference below `FROZEN_THRESHOLD`, as another `DraftCheck` next to `OnBriefCheck`.
+- `FROZEN_THRESHOLD`: **TBD until real drafts**. Config only, with a placeholder value marked as such.
+- A flagged shot only proposes a fix. Nothing re-renders without a user click (`max_auto_retries_per_shot = 0`, decided in Phase 2), and every render goes through `SpendGate`.
 - Fixture clips: a static clip (must flag frozen) and a moving clip (must pass).
-- Checkpoint: drafts show drift scores and frozen results; flagged shots regenerate automatically.
+- Checkpoint: drafts show on-brief and frozen-subject results; flagged shots propose a fix and wait for the user.
 
 ## Phase 5: prompt check, model suggestions, presets, comparison, YouTube (outline, in this order)
 

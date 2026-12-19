@@ -1,0 +1,337 @@
+.tally {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+}
+
+.tally__title {
+  font-size: var(--text-title3);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+/* The ring and what it means, side by side. */
+.tally__gauge {
+  display: flex;
+  align-items: center;
+  gap: var(--space-20);
+}
+
+.tally__gauge-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tally__gauge-figure {
+  font-size: var(--text-title2);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.tally__gauge-of {
+  font-size: var(--text-footnote);
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
+}
+
+.tally__gauge .pill {
+  align-self: flex-start;
+  margin-top: var(--space-8);
+}
+
+.tally__line-basis,
+.tally__source {
+  font-size: var(--text-caption);
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: var(--leading-tight);
+  color: var(--color-ink-faint);
+}
+
+.tally__figure-label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+}
+
+.tally__swatch-slot {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  width: 14px;
+  align-self: center;
+}
+
+.tally__swatch-slot .swatch {
+  margin-right: 0;
+}
+
+.tally__number {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- figures: an inset-grouped list, hairlines inset from the left ---- */
+
+.tally__figures {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-subhead);
+}
+
+.tally__figures th,
+.tally__figures td {
+  padding: 10px 0;
+  vertical-align: baseline;
+}
+
+.tally__figures tr + tr th {
+  background: linear-gradient(var(--color-hairline), var(--color-hairline)) 22px 0 / 100% 1px
+    no-repeat;
+}
+
+.tally__figures tr + tr td {
+  background: linear-gradient(var(--color-hairline), var(--color-hairline)) 0 0 / 100% 1px
+    no-repeat;
+}
+
+.tally__figures th {
+  text-align: left;
+  font-weight: 500;
+}
+
+.tally__figures td {
+  text-align: right;
+  font-size: var(--text-body);
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.tally__budget {
+  font-size: var(--text-footnote);
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
+}
+
+.tally__budget .tally__number {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+/* ---- inside Show the math ---- */
+
+.tally__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.tally__subtitle {
+  font-size: var(--text-footnote);
+  font-weight: 700;
+  color: var(--color-ink);
+}
+
+.tally__lines {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.tally__line {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tally__line-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  color: var(--color-ink);
+}
+
+.tally__line-name {
+  font-weight: 500;
+}
+
+.tally__line-credits {
+  margin-left: auto;
+  font-weight: 600;
+}
+
+.tally__formula {
+  overflow-wrap: anywhere;
+}
+
+.tally__rate {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--color-ink);
+}
+
+.tally__rate th {
+  text-align: left;
+  font-weight: 700;
+  padding: 0;
+}
+
+.tally__rate td {
+  text-align: right;
+  font-weight: 600;
+  padding: 0;
+}
+
+.tally__overrun {
+  padding: var(--space-12) var(--space-16);
+  font-size: var(--text-footnote);
+  line-height: var(--leading-snug);
+  color: var(--color-cap-text);
+  background: var(--color-cap-tint);
+  border-radius: var(--radius-field);
+}
+
+/* ---- budget meter: a capsule of gradient segments against a red cap marker ---- */
+
+.meter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin: 0;
+}
+
+/* Room past the cap so a forecast over budget can spill beyond the marker. */
+.meter__frame {
+  padding: 6px 28px 6px 0;
+  overflow: hidden;
+}
+
+.meter__track {
+  position: relative;
+  height: 14px;
+}
+
+/* The capsule: headroom is its empty track; segments fill it from the left. */
+.meter__fill {
+  display: flex;
+  gap: 2px;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-headroom);
+}
+
+.meter__segment {
+  flex: none;
+  height: 100%;
+  min-width: 4px;
+  border-radius: var(--radius-pill);
+  transition: width var(--duration-bar) var(--ease-settle);
+}
+
+
+.meter__segment--spent,
+.meter__swatch--spent {
+  background: var(--fill-spent);
+}
+
+.meter__segment--reserved,
+.meter__swatch--reserved {
+  background: var(--fill-reserved);
+}
+
+.meter__segment--forecast,
+.meter__swatch--forecast {
+  background: var(--fill-forecast);
+}
+
+.meter__swatch--headroom {
+  background: var(--color-headroom);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+
+.meter__swatch--over,
+.meter__overflow {
+  background: var(--fill-cap);
+}
+
+/* The spill past the cap: a red capsule running beyond the marker. */
+.meter__overflow {
+  position: absolute;
+  top: 0;
+  left: calc(100% + 4px);
+  height: 100%;
+  width: min(var(--over-share), 24px);
+  min-width: 8px;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+}
+
+/* The hard cap: a rounded red marker standing proud of the capsule, ringed in the dusk ground. */
+.meter__cap {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  right: -2px;
+  width: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-cap);
+  box-shadow: 0 0 0 2px var(--color-card-solid), 0 1px 6px rgba(255, 97, 89, 0.5);
+}
+
+.meter__caption {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  font-size: var(--text-caption);
+  line-height: var(--leading-snug);
+  letter-spacing: 0;
+}
+
+.meter__legend {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-12);
+}
+
+.meter__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-ink-muted);
+}
+
+.meter__legend-item .tally__number {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.meter__swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.meter__cap-line {
+  margin: 0 26px 0 0;
+  text-align: right;
+  font-weight: 700;
+  color: var(--color-cap-text);
+}
+
+.meter__spill-label {
+  margin-left: 6px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .meter__segment {
+    transition: none;
+  }
+}

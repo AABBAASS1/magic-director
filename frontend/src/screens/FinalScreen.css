@@ -1,0 +1,327 @@
+/* ---- the finished Short, big, with one money line and Download beside it ---- */
+
+.final__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-32) var(--space-48);
+}
+
+/* The Short in a rounded frame with depth: the biggest thing on the screen. */
+.final__video {
+  display: block;
+  height: min(40rem, 68svh);
+  width: auto;
+  max-width: 100%;
+  aspect-ratio: 9 / 16;
+  background: #0a0818;
+  border-radius: var(--radius-frame);
+  box-shadow: inset 0 0 0 1px var(--color-hairline), var(--shadow-frame);
+}
+
+@media (max-width: 560px) {
+  .final__body {
+    gap: var(--space-24);
+  }
+
+  .final__video {
+    height: min(36rem, 52svh);
+    margin: 0 auto;
+  }
+}
+
+.final__side {
+  display: flex;
+  flex: 1 1 18rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-20);
+  min-width: 0;
+}
+
+.final__facts {
+  font-size: var(--text-footnote);
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
+}
+
+.final__next {
+  display: flex;
+}
+
+/* ---- the money: one line ---- */
+
+.money__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-4) var(--space-12);
+  font-size: var(--text-title3);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-ink-muted);
+}
+
+.money__spent {
+  font-weight: 700;
+  color: var(--color-ink);
+}
+
+.money__sep {
+  color: var(--color-ink-faint);
+}
+
+.money__saved {
+  color: var(--color-saved-text);
+}
+
+/* Green means saved. A zero or negative saving is said plainly, in neutral type. */
+.money__saved--flat {
+  color: var(--color-ink);
+}
+
+/* ---- the receipt fold ---- */
+
+.final__receipt {
+  width: 100%;
+  max-width: 36rem;
+}
+
+.final__receipt-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 44px;
+  font-size: var(--text-subhead);
+  font-weight: 600;
+  color: var(--color-link);
+  cursor: pointer;
+  list-style: none;
+}
+
+.final__receipt-summary::-webkit-details-marker {
+  display: none;
+}
+
+.final__chevron {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 200ms var(--ease-settle);
+}
+
+.final__receipt[open] .final__chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .final__chevron {
+    transition: none;
+  }
+}
+
+.final__receipt-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  padding-top: var(--space-8);
+}
+
+.final__export {
+  font-size: var(--text-subhead);
+  font-weight: 600;
+}
+
+.money__checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.money__check {
+  font-size: var(--text-subhead);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.money__check--quiet,
+.money__sentence,
+.money__formula {
+  font-size: var(--text-footnote);
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
+}
+
+/* ---- the receipt: what was changed, and why ---- */
+
+.receipt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.receipt__title {
+  font-size: var(--text-subhead);
+  font-weight: 650;
+}
+
+.receipt__shots,
+.receipt__changes {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.receipt__shot {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  gap: var(--space-16);
+  padding: var(--space-16) 0;
+  background: linear-gradient(var(--color-hairline), var(--color-hairline)) 0 0 / 100% 1px
+    no-repeat;
+}
+
+.receipt__shot-title {
+  font-size: var(--text-subhead);
+  font-weight: 650;
+  color: var(--color-ink-muted);
+}
+
+.receipt__changes {
+  gap: var(--space-16);
+}
+
+.receipt__asked {
+  font-size: var(--text-subhead);
+  font-weight: 600;
+}
+
+.receipt__why {
+  margin-top: 2px;
+  font-size: var(--text-subhead);
+  line-height: var(--leading-snug);
+  color: var(--color-ink-muted);
+}
+
+.receipt__prompts {
+  margin-top: var(--space-8);
+  font-size: var(--text-footnote);
+  line-height: var(--leading-snug);
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
+}
+
+.receipt__prompts summary {
+  cursor: pointer;
+  color: var(--color-link);
+  font-weight: 600;
+}
+
+.receipt__prompts p {
+  margin-top: var(--space-8);
+}
+
+.receipt__tag {
+  display: inline-block;
+  min-width: 3.5rem;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+@media (max-width: 560px) {
+  .receipt__shot {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+}
+
+/* ---- progress while full quality renders ---- */
+
+.final__progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  max-width: 40rem;
+}
+
+.final__bar {
+  width: 100%;
+  height: 12px;
+  appearance: none;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-headroom);
+  overflow: hidden;
+}
+
+.final__bar::-webkit-progress-bar {
+  background: var(--color-headroom);
+  border-radius: var(--radius-pill);
+}
+
+.final__bar::-webkit-progress-value {
+  background: var(--fill-full-quality);
+  border-radius: var(--radius-pill);
+  transition: width var(--duration-bar) var(--ease-settle);
+}
+
+.final__bar::-moz-progress-bar {
+  background: var(--fill-full-quality);
+  border-radius: var(--radius-pill);
+}
+
+.final__count {
+  font-size: var(--text-subhead);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.final__reserved {
+  font-size: var(--text-footnote);
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
+}
+
+.final__shots {
+  display: flex;
+  flex-direction: column;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-subhead);
+}
+
+.final__shot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+  padding: 10px 0;
+}
+
+.final__shot + .final__shot {
+  background: linear-gradient(var(--color-hairline), var(--color-hairline)) 0 0 / 100% 1px
+    no-repeat;
+}
+
+.final__shot-name {
+  font-weight: 600;
+}
+
+.final__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+/* Final has no credits line above it: give the title the same air the others have. */
+.workspace--solo .final {
+  padding-top: var(--space-24);
+}

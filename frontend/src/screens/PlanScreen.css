@@ -1,0 +1,548 @@
+.plan .screen__title {
+  font-size: clamp(1.75rem, 1.4rem + 1vw, 2.25rem);
+}
+
+.plan__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.plan__locked {
+  max-width: 62ch;
+  font-size: var(--text-subhead);
+  font-weight: 600;
+}
+
+.plan__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+/* Inside Details: small quiet headings, spacing and hairlines instead of boxes. */
+.plan__subtitle {
+  font-size: var(--text-subhead);
+  font-weight: 650;
+  letter-spacing: -0.005em;
+  color: var(--color-ink);
+}
+
+.plan__subtitle--small {
+  margin-top: var(--space-8);
+  font-size: var(--text-footnote);
+  color: var(--color-ink-muted);
+}
+
+/* The brief is the hero of the screen: on the sky itself, no box around it. */
+.plan__brief {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.plan__math {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.plan__baseline {
+  font-size: var(--text-footnote);
+  color: var(--color-ink-muted);
+}
+
+.plan__baseline .num {
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.plan__math .shotcost {
+  margin-bottom: var(--space-8);
+}
+
+/* ---- Details: one quiet disclosure for everything but the brief and Approve ---- */
+
+.plan__details {
+  border-top: 1px solid var(--color-hairline);
+  padding-top: var(--space-8);
+}
+
+.plan__details-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 44px;
+  padding: 0 var(--space-12);
+  margin-left: calc(-1 * var(--space-12));
+  font-size: var(--text-subhead);
+  font-weight: 600;
+  color: var(--color-link);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  list-style: none;
+}
+
+.plan__details-summary::-webkit-details-marker {
+  display: none;
+}
+
+.plan__details-summary:hover {
+  background: var(--color-fill);
+}
+
+.plan__chevron {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 200ms var(--ease-settle);
+}
+
+.plan__details[open] .plan__chevron {
+  transform: rotate(180deg);
+}
+
+.plan__details-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-32);
+  padding: var(--space-16) 0 var(--space-8);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plan__chevron {
+    transition: none;
+  }
+}
+
+/* ---- the decision card: the total, the cost per shot, and Approve ---- */
+
+.verdict {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.verdict__pricing {
+  font-size: var(--text-footnote);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--color-link);
+  font-variant-numeric: tabular-nums;
+}
+
+.verdict__pricing:empty {
+  display: none;
+}
+
+/* Margins, not gap: the always-present (often empty) live region must take no room. */
+.verdict__form {
+  display: flex;
+  flex-direction: column;
+}
+
+.verdict__form > * + * {
+  margin-top: var(--space-12);
+}
+
+.verdict__form > #over-budget:empty {
+  margin-top: 0;
+}
+
+.verdict__form > #over-budget:empty + * {
+  margin-top: 0;
+}
+
+.verdict__approve {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+}
+
+.verdict__approve .field__hint {
+  flex: 1 1 20ch;
+}
+
+.plan__over {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-12) var(--space-16) var(--space-4);
+  font-size: var(--text-subhead);
+  line-height: var(--leading-snug);
+  background: var(--color-cap-tint);
+  border-radius: var(--radius-field);
+}
+
+.plan__math .breakdown {
+  font-size: var(--text-footnote);
+  color: var(--color-ink);
+}
+
+.plan__reasons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 68ch;
+}
+
+.plan__reason-list,
+.plan__prompts {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 68ch;
+}
+
+
+/* ---- shots: an inset-grouped list, hairlines between rows ---- */
+
+.shots {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-subhead);
+  line-height: var(--leading-snug);
+}
+
+.shots th,
+.shots td {
+  padding: 14px var(--space-12);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.shots th:first-child,
+.shots td:first-child {
+  padding-left: 0;
+}
+
+.shots th:last-child,
+.shots td:last-child {
+  padding-right: 0;
+}
+
+.shots tbody tr + tr > * {
+  background: linear-gradient(var(--color-hairline), var(--color-hairline)) 0 0 / 100% 1px
+    no-repeat;
+}
+
+/* The hairline starts after the index column, inset from the left like a grouped list. */
+.shots tbody tr + tr > .shots__index {
+  background: none;
+}
+
+.shots thead th {
+  padding-top: 0;
+  padding-bottom: var(--space-8);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--color-ink-faint);
+}
+
+.shots tfoot th,
+.shots tfoot td {
+  padding-top: var(--space-8);
+  padding-bottom: 0;
+  font-weight: 600;
+}
+
+.shots tfoot th {
+  text-align: right;
+  font-size: var(--text-footnote);
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
+}
+
+/* The index as a small round badge. */
+.shots__index {
+  width: 2.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.shots tbody .shots__index {
+  font-size: var(--text-footnote);
+}
+
+.shots__figure {
+  white-space: nowrap;
+}
+
+.shots th.shots__figure,
+.shots td.shots__figure {
+  text-align: right;
+}
+
+.shots td.shots__figure {
+  font-weight: 600;
+}
+
+.shots__description {
+  font-weight: 600;
+}
+
+.shots__model {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--text-footnote);
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
+}
+
+.shots__costs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--text-footnote);
+  letter-spacing: 0;
+}
+
+.shots__cost {
+  display: grid;
+  grid-template-columns: 8px 2.25rem auto;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.shots__cost-name {
+  color: var(--color-ink-muted);
+}
+
+.shots__cost-value {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.shots__none {
+  font-weight: 400;
+  color: var(--color-ink-muted);
+}
+
+/* Narrow screens: each shot becomes a short labelled block instead of a wide row. */
+@media (max-width: 720px) {
+  .shots thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .shots,
+  .shots tbody,
+  .shots tfoot,
+  .shots tr,
+  .shots th,
+  .shots td {
+    display: block;
+  }
+
+  .shots tr {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    padding: var(--space-16) 0;
+  }
+
+  .shots tbody tr + tr {
+    background: linear-gradient(var(--color-hairline), var(--color-hairline)) 0 0 / 100% 1px
+      no-repeat;
+  }
+
+  .shots tbody tr:first-child {
+    padding-top: 0;
+  }
+
+  .shots th,
+  .shots td,
+  .shots tbody tr + tr > * {
+    padding: 0;
+    background: none;
+  }
+
+  .shots tr > .shots__index {
+    width: auto;
+    font-size: var(--text-callout);
+  }
+
+  .shots tr > .shots__index .visually-hidden {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    clip: auto;
+    overflow: visible;
+  }
+
+  .shots td {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr);
+    column-gap: var(--space-12);
+    align-items: baseline;
+  }
+
+  .shots td::before {
+    content: attr(data-label);
+    grid-row: 1 / span 3;
+    font-size: var(--text-footnote);
+    font-weight: 600;
+    letter-spacing: 0;
+    color: var(--color-ink-muted);
+  }
+
+  .shots td > * {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .shots td.shots__figure {
+    text-align: left;
+  }
+
+  .shots tfoot tr {
+    flex-direction: row;
+    gap: var(--space-12);
+    padding: var(--space-12) 0 0;
+    background: linear-gradient(var(--color-hairline), var(--color-hairline)) 0 0 / 100% 1px
+      no-repeat;
+  }
+
+  .shots tfoot td {
+    display: block;
+  }
+
+  .shots tfoot td::before {
+    content: none;
+  }
+
+  .shots tfoot td:empty {
+    display: none;
+  }
+}
+
+/* ---- settings ---- */
+
+.plan__fields {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-16) var(--space-24);
+  align-items: start;
+}
+
+.plan__resolution .segmented {
+  align-self: flex-start;
+}
+
+@media (max-width: 1100px) {
+  .plan__fields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .plan__resolution {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 560px) {
+  .plan__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .plan__resolution .segmented {
+    align-self: stretch;
+  }
+}
+
+/* ---- forecast breakdown (inside Show the math) ---- */
+
+.breakdown {
+  width: 100%;
+  max-width: 40rem;
+  border-collapse: collapse;
+}
+
+.breakdown__caption {
+  padding-bottom: var(--space-4);
+  text-align: left;
+  font-size: var(--text-footnote);
+  font-weight: 600;
+}
+
+.breakdown th,
+.breakdown td {
+  padding: var(--space-8) 0;
+  vertical-align: baseline;
+}
+
+.breakdown tr + tr > * {
+  background: linear-gradient(var(--color-hairline), var(--color-hairline)) 0 0 / 100% 1px
+    no-repeat;
+}
+
+.breakdown th {
+  text-align: left;
+  font-weight: 500;
+}
+
+.breakdown td {
+  padding-left: var(--space-16);
+  text-align: right;
+  white-space: nowrap;
+  font-size: var(--text-subhead);
+  font-weight: 600;
+}
+
+.breakdown__source {
+  color: var(--color-ink-muted);
+}
+
+.breakdown__definition {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--text-caption);
+  line-height: var(--leading-snug);
+  color: var(--color-ink-muted);
+}
+
+.breakdown__formula {
+  display: block;
+  margin-top: 2px;
+  max-width: 32rem;
+  font-size: var(--text-caption);
+  font-weight: 400;
+  line-height: var(--leading-snug);
+  color: var(--color-ink-muted);
+}
+
+.breakdown__total th,
+.breakdown__total td {
+  font-weight: 700;
+}
+
+/* Inside Details the prompts and reasons are reference text: small and muted. */
+.plan__details .plan__prompts,
+.plan__details .plan__reason-list {
+  font-size: var(--text-footnote);
+  line-height: var(--leading-snug);
+  color: var(--color-ink-muted);
+}
+
+.plan__details .math__term {
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.plan__reasons > .math__term {
+  font-size: var(--text-footnote);
+}

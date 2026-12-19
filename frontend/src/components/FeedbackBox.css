@@ -1,0 +1,202 @@
+.fb {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.fb__form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fb__label {
+  font-size: var(--text-footnote);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
+}
+
+.fb__row {
+  display: flex;
+  gap: var(--space-8);
+}
+
+.fb__input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fb__row {
+  align-items: center;
+}
+
+.fb__row .button {
+  flex: none;
+}
+
+/* The proposal is plain rows inside the shot: no box of its own. */
+.fb__proposal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+/* Only the changed words, with a short tag: "Adds the product in use". */
+.fb__change {
+  display: flex;
+  gap: var(--space-8);
+  align-items: baseline;
+  font-size: var(--text-subhead);
+  line-height: var(--leading-snug);
+}
+
+.fb__change ins {
+  text-decoration: none;
+  color: var(--color-reroll-text);
+  font-weight: 600;
+}
+
+.fb__change del {
+  color: var(--color-ink-muted);
+}
+
+.fb__full {
+  font-size: var(--text-footnote);
+}
+
+.fb__full[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.fb__see {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  font-weight: 600;
+  color: var(--color-link);
+  cursor: pointer;
+  list-style: none;
+}
+
+.fb__see::-webkit-details-marker {
+  display: none;
+}
+
+.fb__see:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.fb__price {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.2);
+  font-size: var(--text-footnote);
+  font-weight: 700;
+}
+
+.fb__cancel {
+  min-height: 34px;
+  font-size: var(--text-footnote);
+}
+
+.fb__title {
+  font-size: var(--text-footnote);
+  color: var(--color-reroll-text);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: var(--leading-snug);
+}
+
+.fb__why {
+  font-size: var(--text-footnote);
+  line-height: var(--leading-snug);
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
+}
+
+.fb__prompt {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+  gap: var(--space-8);
+  align-items: baseline;
+  font-size: var(--text-footnote);
+  line-height: var(--leading-snug);
+  letter-spacing: 0;
+}
+
+.fb__tag {
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+
+.fb__old {
+  color: var(--color-ink-muted);
+}
+
+.fb__new {
+  color: var(--color-ink);
+  font-weight: 500;
+}
+
+/* Changed words: struck out in the old prompt, tinted in the new one. Colour is never the only
+   cue, since <del> is struck through and <ins> is underlined. */
+.fb__old del {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--color-ink-muted);
+}
+
+.fb__new ins {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  background: var(--color-reroll-tint);
+  border-radius: 3px;
+  padding: 0 2px;
+  margin: 0 -2px;
+}
+
+.fb__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+  margin-top: var(--space-4);
+}
+
+.fb__moved {
+  color: var(--color-reroll-text);
+}
+
+.fb__history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-footnote);
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
+}
+
+@media (max-width: 560px) {
+  .fb__row {
+    flex-direction: column;
+  }
+}
+
+/* "Ask for a change": the quietest action on the shot. */
+.fb__open {
+  min-height: 32px;
+  font-size: var(--text-footnote);
+  font-weight: 500;
+  color: var(--color-ink-muted);
+}
+
+.fb__open:hover:not(:disabled) {
+  color: var(--color-link);
+}

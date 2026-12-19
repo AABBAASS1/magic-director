@@ -1,0 +1,50 @@
+[project]
+name = "imagine-engine"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.168.0",
+    "httpx>=0.29.0",
+    "imageio-ffmpeg>=0.8.2",
+    "pydantic-settings>=2.16.4",
+    "python-multipart>=0.0.34",
+    "sqlmodel>=0.0.50",
+    "uvicorn[standard]>=0.56.0",
+]
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.173.2",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.mypy]
+strict = true
+files = ["app"]
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = "imageio_ffmpeg"
+ignore_missing_imports = true
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, import order, bugbear, pyupgrade, simplify, naming.
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "N"]
+ignore = [
+    "B008",  # FastAPI's `Depends(...)` in a default argument is the framework's idiom.
+    "N818",  # domain exceptions read as events (BudgetExceeded, InvalidState), not "...Error".
+    "UP042", # `str, Enum` kept on purpose: StrEnum changes how members format.
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "tests"]

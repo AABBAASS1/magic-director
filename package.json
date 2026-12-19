@@ -1,0 +1,20 @@
+{
+  "name": "imagine-engine",
+  "private": true,
+  "description": "Root dev runner: one command starts the backend and the frontend.",
+  "scripts": {
+    "postinstall": "node scripts/ensure-deps.mjs",
+    "setup": "uv sync --project backend && npm --prefix frontend install",
+    "predev": "node scripts/ensure-deps.mjs && node scripts/free-ports.mjs",
+    "dev": "concurrently --kill-others-on-fail -n api,web \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "uv --directory backend run python -m app",
+    "dev:web": "npm --prefix frontend run dev",
+    "test": "npm run test:scripts && npm run test:api && npm run test:web",
+    "test:api": "uv --directory backend run pytest",
+    "test:web": "npm --prefix frontend test -- --run",
+    "test:scripts": "node --test scripts/free-ports.test.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}

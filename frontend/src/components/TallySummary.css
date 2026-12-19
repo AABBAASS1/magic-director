@@ -1,0 +1,60 @@
+.tallysum {
+  display: flex;
+  flex-direction: column;
+}
+
+.tallysum__row {
+  display: grid;
+  grid-template-columns: auto minmax(6rem, 1fr) auto;
+  align-items: center;
+  gap: var(--space-16);
+}
+
+.tallysum__line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.tallysum__figure {
+  font-size: var(--text-callout);
+  font-weight: 650;
+}
+
+.tallysum__label {
+  font-size: var(--text-footnote);
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
+}
+
+/* The capsule is the quiet part of the line: thinner than the full panel's. */
+.tallysum__meter .meter__frame {
+  padding-block: 4px;
+}
+
+.tallysum__meter .meter__track {
+  height: 8px;
+}
+
+.tallysum__meter .meter__cap {
+  top: -4px;
+  bottom: -4px;
+}
+
+.tallysum__panel:not(:empty) {
+  margin-top: var(--space-20);
+  padding-top: var(--space-20);
+  background: linear-gradient(var(--color-hairline), var(--color-hairline)) 0 0 / 100% 1px no-repeat;
+}
+
+@media (max-width: 560px) {
+  .tallysum__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .tallysum__meter {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
