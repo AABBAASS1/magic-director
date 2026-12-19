@@ -1,66 +1,114 @@
 # Imagine Engine
 
-> Repo name `magic-director` is kept for now. Full v1 spec: [`docs/specs/imagine-engine-v1.md`](docs/specs/imagine-engine-v1.md).
+**A plan-before-you-spend agent for AI video, built as a concept feature for [Magic Hour](https://magichour.ai).**
 
-A Supercomputer-style AI agent for [Magic Hour](https://magichour.ai). Magic Hour has
-no in-app agent — only an MCP and saved workflows. This one **plans before it spends**.
+You type one idea for a Short or UGC ad. It writes a brief and a shot plan, tells you
+exactly what it will cost in credits, and spends nothing until you approve. Then it
+renders cheap drafts first, checks each draft against your brief with a vision model,
+and only pays for full quality on shots that actually match your idea.
 
-## How it works
+![Imagine Engine demo: idea to plan to drafts to final video](docs/screenshots/demo.gif)
 
-1. **Idea to brief.** A planner LLM turns your idea into an editable brief: subject, setting,
-   style, hook, 1 to 5 "must show" items and up to 5 things to avoid.
-2. **Shot plan.** The same planner writes tight shot prompts. Every must-show item is covered
-   by at least one shot. Code validates every answer; the LLM only plans.
-3. **Credit forecast.** It predicts total credits, including likely retries, and waits
-   for an explicit OK before spending anything.
-4. **First frame.** One anchor image keeps the subject the same across shots. You use it,
-   regenerate it once, or upload your own photo (free).
-5. **Draft-first rendering.** It renders cheap drafts and a vision model checks each one
-   against the brief ("the product in use missing"). A flagged shot only proposes a fix:
-   nothing re-renders without your click, and code enforces the budget you approved.
-6. **Savings log.** Every run records the credits saved.
+> **Honest status: this is a working concept, not a production integration.**
+> The planner, the budget math, the spend gate and the on-idea check are real, tested code.
+> **Video generation is a fake provider** (it renders test patterns, which is what you see
+> in the clips above). The real Magic Hour API provider was planned as Phase 3 and is not
+> built. Credit prices in the catalog are illustrative, not Magic Hour's real price list.
 
-## Structure
+## The problem
 
-- **Agent core** — general planning / approval / render loop, recipe-agnostic.
-- **Recipes** — task-specific playbooks on top of the core. Shorts/UGC is the first
-  and only recipe in v1.
-- **Output options** — chosen at the end of a run: download the files, or
-  "Open YouTube Studio" with an AI-written title, description and tags, or upload
-  directly to your own YouTube channel (private by default).
-- **Providers** — every render backend sits behind one interface. Magic Hour first,
-  plus a fake provider for tests.
+AI video tools charge per generation, and most generations miss. You write a prompt,
+pay, wait, get something that drifted off your idea, and pay again. People on X and
+Reddit complain about this more than anything else: wasted credits on bad generations,
+and characters or products that change between shots.
+
+Magic Hour has an API, an MCP server and saved workflows, but no agent inside the app
+that plans a whole video and protects your credits while it does.
+
+## What it does
+
+| Step | What happens | Screenshot |
+|---|---|---|
+| **1. Idea** | One input box. Type an idea, press Enter. | [idea](docs/screenshots/1-idea.jpg) |
+| **2. Plan** | An LLM writes an editable brief (must show, keep out) and 3 shots. Code validates every answer. You see the forecast, retries included, against your budget. Nothing is spent yet. | [plan](docs/screenshots/2-plan.jpg) |
+| **3. First frame** | One cheap anchor image keeps the subject the same across shots. Use it, regenerate it, or upload your own photo for free. | |
+| **4. Drafts + check** | Cheap drafts render. A vision model checks frames from each draft against the brief. A shot that misses ("the product in use missing") gets a suggested fix with the prompt diff and a price. Nothing re-renders without your click. | [flagged](docs/screenshots/4-drafts-flagged.jpg), [fix diff](docs/screenshots/5-fix-diff.jpg) |
+| **5. Final** | Full quality only for approved shots, stitched into one MP4, with a receipt that shows the math: spent, forecast, and credits saved versus rendering everything at full quality. | [final](docs/screenshots/7-final.jpg), [receipt](docs/screenshots/8-receipt.jpg) |
+
+<p>
+  <img src="docs/screenshots/2-plan.jpg" width="49%" alt="Plan screen with brief and credit forecast">
+  <img src="docs/screenshots/5-fix-diff.jpg" width="49%" alt="Drafts screen: a shot flagged by the on-brief check, with the suggested prompt fix">
+</p>
+<p>
+  <img src="docs/screenshots/4-drafts-flagged.jpg" width="49%" alt="Drafts screen: one shot needs a fix">
+  <img src="docs/screenshots/8-receipt.jpg" width="49%" alt="Final video with the credit receipt">
+</p>
+
+## The engineering that matters
+
+- **The LLM only plans. Deterministic code controls money.** Every render goes through one
+  `SpendGate` that reserves credits before a job is submitted and refuses anything that
+  would pass the approved budget.
+- **The budget cap is proven, not hoped for.** A Hypothesis state machine
+  (`backend/tests/spend/test_gate_stateful.py`) throws random interleavings of submits,
+  failures, broken polls, provider overcharges and budget raises at the gate, and checks
+  after every single step that spent + reserved never passes the budget. There are also
+  tests for concurrent submits and for recovering reservations after a crash.
+- **Validated LLM output.** Planner answers are parsed into strict schemas. A bad answer
+  retries once, then falls back to a stronger model, then fails with zero credits spent.
+- **Keep-on-idea loop.** Idea, then brief, then anchor frame, then per-draft vision check,
+  then per-shot fix that rewrites only that shot and is re-priced before it runs.
+- **Draft policy with a guarantee.** A shot skips its draft when full quality is cheap
+  enough that drafting could not save money, so estimated savings are never negative.
+- **Providers behind one interface.** `backend/app/providers/base.py`. A fake provider
+  runs tests and demo mode; tests never call a paid API.
+- **Numbers:** 418 backend tests and 273 frontend tests, `mypy --strict`, ruff, typed
+  React. Clean layers: API, services, domain, providers and persistence.
 
 ## Stack
 
-- FastAPI backend (`backend/`)
-- React dashboard (`frontend/`)
-- Runs locally
-- LLM calls go to OpenRouter (planner and vision). Video is still the fake provider until Phase 3.
+- **Backend:** Python 3.12, FastAPI, SQLModel (SQLite), Hypothesis, ffmpeg for stitching.
+- **Frontend:** React + TypeScript + Vite.
+- **LLMs (optional):** OpenRouter for the planner and the vision check. Without a key it
+  uses a scripted fake, so the whole demo runs offline with no keys.
 
-## v1 scope
+## Run it in 3 commands
 
-- Short-form video only (Shorts/UGC recipe).
-- Single user, local run, no auth, no deployment.
-- One real provider (Magic Hour) behind the provider interface, plus a fake provider
-  for tests.
-- Script → shots → prompt check → credit forecast → human approval gate.
-- Draft renders with an automatic on-brief check (vision model); full-quality renders
-  only on approved shots.
-- Per-run credits-saved log.
-- Output: download, open YouTube Studio with generated title / description / tags, or
-  direct upload to the owner's own channel (private by default).
+You need [uv](https://docs.astral.sh/uv/) and Node.js 20+.
+
+```bash
+git clone https://github.com/AABBAASS1/magic-director.git imagine-engine && cd imagine-engine
+npm install
+npm run dev
+```
+
+Open http://localhost:5173. No API keys needed, nothing is charged, nothing leaves your
+computer. Full details are below.
+
+## What's next (not built)
+
+1. **Real Magic Hour provider.** Image-to-video through the Magic Hour API behind the same
+   provider interface, with submit moved outside the database lock and polling that
+   survives restarts.
+2. **Real prices.** Replace the illustrative catalog with Magic Hour's per-model credit costs.
+3. **Export.** Generated title, description and tags, and an "Open YouTube Studio" button.
 
 ## Later
 
+Out of scope for v1, on purpose:
+
 - Longer videos; long-form editing / timeline.
 - Teams: multiple users, shared runs, roles.
-- Public multi-user YouTube upload (needs Google app verification); TikTok upload.
+- Auto-posting: YouTube upload (needs Google app verification for other users), TikTok upload.
 - More recipes beyond Shorts/UGC.
 - MCP server.
-- Ad / hook variations; full UGC variation batch (8–12); public model comparison tool.
+- Ad / hook variations; full UGC variation batch (8 to 12); public model comparison tool.
 - Per-shot plan edits before approval (drop a shot, change its model or length).
-- Unapprove a shot before full quality (take back an approval on the Drafts step).
+- Unapprove a shot before full quality.
+
+---
+
+# Details
 
 ## Prerequisites
 
@@ -73,7 +121,7 @@ no in-app agent — only an MCP and saved workflows. This one **plans before it 
 Copy and paste this whole block (macOS, Linux, or Git Bash on Windows):
 
 ```bash
-git clone <this-repo-url> imagine-engine
+git clone https://github.com/AABBAASS1/magic-director.git imagine-engine
 cd imagine-engine
 npm install
 npm run dev
