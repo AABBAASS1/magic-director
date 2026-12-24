@@ -15,7 +15,6 @@ from sqlmodel import Session, select
 
 from app.api.runs import _media_url
 from app.config import Settings
-from app.main import create_app
 from app.runs.models import Job, JobKind, Run, RunStatus
 from app.runs.service import RunService, Transition
 from tests.api.conftest import SpyPlanner
@@ -263,13 +262,6 @@ def test_unknown_shot_404(client: TestClient) -> None:
     wait_for_drafts(client, run["id"])  # the run state check comes first
 
     assert client.post(f"/api/runs/{run['id']}/shots/nope/approve").status_code == 404
-
-
-def test_outside_demo_mode_startup_fails(settings: Settings) -> None:
-    real = settings.model_copy(update={"demo_mode": False})
-
-    with pytest.raises(RuntimeError, match="DEMO_MODE=false needs the real Magic Hour provider"):
-        create_app(real)
 
 
 # ---- double clicks and overlapping requests --------------------------------------

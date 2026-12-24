@@ -44,6 +44,17 @@ def _short_topic(text: str) -> str:
 
 
 class FakePlanner:
+    """`key_model` renders the middle shot; `simple_model` the other two."""
+
+    # Class defaults, so a test double with its own __init__ still plans.
+    _key_model = "wan-3.0"
+    _simple_model = "ltx-2.5"
+
+    def __init__(self, key_model: str = "wan-3.0", simple_model: str | None = None) -> None:
+        self._key_model = key_model
+        # The demo pairs a strong key shot with cheap ones; any other key model does all three.
+        self._simple_model = simple_model or ("ltx-2.5" if key_model == "wan-3.0" else key_model)
+
     def route(self, idea: str, *, run_id: str | None = None) -> RouteResult:
         lowered = idea.lower()
         if any(word in lowered for word in _LONG_FORM_WORDS):
@@ -86,7 +97,7 @@ class FakePlanner:
                 index=0,
                 description="Hook: a close-up that stops the scroll",
                 prompt=f"Attention-grabbing opening shot, {look}, for: {quoted}",
-                model="ltx-2.5",
+                model=self._simple_model,
                 seconds=4,
                 model_reason="Cheap model is enough for a simple hook",
                 covers=ids[:1],
@@ -95,7 +106,7 @@ class FakePlanner:
                 index=1,
                 description=f"Product moment: {topic}",
                 prompt=f"The main subject in action, detailed and realistic, {look}, for: {quoted}",
-                model="wan-3.0",
+                model=self._key_model,
                 seconds=4,
                 model_reason="The key shot gets the stronger model",
                 covers=middle,
@@ -104,7 +115,7 @@ class FakePlanner:
                 index=2,
                 description="Payoff: the result, then a call to action",
                 prompt=f"Closing shot with a clear call to action, {look}, for: {quoted}",
-                model="ltx-2.5",
+                model=self._simple_model,
                 seconds=4,
                 model_reason="Cheap model is enough for a simple closing shot",
                 covers=ids[:1],

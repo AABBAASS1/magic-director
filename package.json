@@ -9,6 +9,7 @@
     "dev": "concurrently --kill-others-on-fail -n api,web \"npm:dev:api\" \"npm:dev:web\"",
     "dev:api": "uv --directory backend run python -m app",
     "dev:web": "npm --prefix frontend run dev",
+    "precheck": "uv --directory backend run python -m app.precheck",
     "test": "npm run test:scripts && npm run test:api && npm run test:web",
     "test:api": "uv --directory backend run pytest",
     "test:web": "npm --prefix frontend test -- --run",

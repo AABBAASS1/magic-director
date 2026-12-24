@@ -55,7 +55,7 @@ logger = logging.getLogger(__name__)
 FAILED_PLANNER_REASON = "The planner could not make a valid plan"
 # How long to keep polling one render before giving up on it. A render we gave up on
 # keeps its credits held (its job stays SUBMITTED): the provider may still charge.
-MAX_WAIT_SECONDS = 600.0
+MAX_WAIT_SECONDS = 1800.0
 # Spec F9: a failed final is retried once, so two tries in total.
 FINAL_TRIES = 2
 

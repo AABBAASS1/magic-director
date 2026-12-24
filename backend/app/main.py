@@ -17,7 +17,7 @@ from app.api.runs import (
     schedule_render,
     upload_router,
 )
-from app.catalog.catalog import Catalog
+from app.catalog.catalog import Catalog, UnknownModel
 from app.checks.brief_check import (
     BriefChecker,
     FakeBriefChecker,
@@ -30,7 +30,9 @@ from app.llm.openrouter import OpenRouterClient
 from app.planning.fake import FakePlanner
 from app.planning.openrouter import OpenRouterPlanner
 from app.planning.planner import Planner
+from app.providers.base import VideoProvider
 from app.providers.fake import FakeVideoProvider
+from app.providers.magic_hour import MagicHourProvider
 from app.runs.scheduler import RenderScheduler
 from app.runs.service import PendingRender
 from app.spend.gate import SpendGate
@@ -59,19 +61,49 @@ async def _resume_recovered_runs(app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
-        http_client: httpx.Client | None = getattr(app.state, "http_client", None)
-        if http_client is not None:
-            http_client.close()
+        for name in ("http_client", "video_http_client"):
+            http_client: httpx.Client | None = getattr(app.state, name, None)
+            if http_client is not None:
+                http_client.close()
+
+
+def _catalog_for(settings: Settings) -> Catalog:
+    """The full catalog in demo mode; with real video, only the models the owner allowed.
+
+    Raises RuntimeError when real video is asked for without what it needs to be safe.
+    """
+    catalog = Catalog.load()
+    if settings.demo_mode:
+        return catalog
+    if not settings.magic_hour_key:
+        raise RuntimeError(
+            "DEMO_MODE=false makes real videos, so it needs MAGIC_HOUR_API_KEY in .env. "
+            "Set DEMO_MODE=true to use the free demo provider."
+        )
+    if settings.host not in ("127.0.0.1", "localhost"):
+        raise RuntimeError(
+            "DEMO_MODE=false spends real credits and this app has no login, so anyone on your "
+            "network could spend them. Set HOST=127.0.0.1 in .env."
+        )
+    try:
+        allowed = catalog.restricted_to(settings.video_model_ids)
+    except UnknownModel as error:
+        raise RuntimeError(f"VIDEO_MODELS has a model that is not in the catalog: {error}") from error
+    if not allowed.models:
+        raise RuntimeError("VIDEO_MODELS is empty; list at least one model, e.g. ltx-2.5")
+    return allowed
+
+
+def _video_provider(app: FastAPI, settings: Settings, catalog: Catalog) -> VideoProvider:
+    if settings.demo_mode:
+        return FakeVideoProvider(catalog)
+    app.state.video_http_client = httpx.Client()  # closed on shutdown by the lifespan
+    return MagicHourProvider(settings.magic_hour_key, app.state.video_http_client)
 
 
 def create_app(settings: Settings) -> FastAPI:
     """Build the app from explicit settings so tests can pass their own."""
-    if not settings.demo_mode:
-        raise RuntimeError(
-            "DEMO_MODE=false needs the real Magic Hour provider, which arrives in Phase 3. "
-            "Set DEMO_MODE=true in .env. The real planner already works in demo mode: "
-            "an OPENROUTER_API_KEY in .env turns it on."
-        )
+    catalog = _catalog_for(settings)
     settings.media_dir.mkdir(parents=True, exist_ok=True)
     db_dir = _sqlite_parent_dir(settings.database_url)
     if db_dir is not None:
@@ -85,11 +117,11 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.engine = engine
     # One of each, shared by every request. The SpendGate in particular must be a single
     # instance: it holds the per-run locks that keep concurrent renders under budget.
-    catalog = Catalog.load()
     app.state.catalog = catalog
     planner: Planner
     checker_for_run: Callable[[str], BriefChecker]
     app.state.http_client = None
+    app.state.check_factory = None
     if settings.llm_enabled:
         # The planner logs each LLM attempt in its own short session on this engine.
         http_client = httpx.Client()
@@ -99,14 +131,19 @@ def create_app(settings: Settings) -> FastAPI:
 
         def checker_for_run(run_id: str) -> BriefChecker:
             return OpenRouterBriefChecker(llm, lambda: Session(engine), settings, run_id)
-    else:
+        app.state.check_factory = check_factory(checker_for_run)
+    elif settings.demo_mode:
         planner = FakePlanner()
 
         def checker_for_run(run_id: str) -> BriefChecker:
             return FakeBriefChecker()
+        app.state.check_factory = check_factory(checker_for_run)
+    else:
+        # Real video, scripted planner. The scripted checker always flags shot 2, which would
+        # be a lie about a real clip, so drafts say "Not checked" instead.
+        planner = FakePlanner(key_model=catalog.models[0].id, simple_model=catalog.models[-1].id)
     app.state.planner = planner
-    app.state.check_factory = check_factory(checker_for_run)
-    app.state.gate = SpendGate(FakeVideoProvider(catalog))
+    app.state.gate = SpendGate(_video_provider(app, settings, catalog))
     # Also one per app: it keeps each run down to one render task at a time.
     app.state.scheduler = RenderScheduler()
 

@@ -64,6 +64,10 @@ class Catalog(BaseModel):
         file_path = path if path is not None else DEFAULT_CATALOG_PATH
         return cls.model_validate(json.loads(file_path.read_text()))
 
+    def restricted_to(self, model_ids: list[str]) -> "Catalog":
+        """The same catalog with only these video models. Raises UnknownModel for a bad id."""
+        return self.model_copy(update={"models": [self.get(model_id) for model_id in model_ids]})
+
     def get(self, model_id: str) -> ModelSpec:
         for spec in self.models:
             if spec.id == model_id:

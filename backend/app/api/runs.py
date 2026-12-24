@@ -54,6 +54,9 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
 
 RenderKind = Literal["drafts", "finals"]
+
+# Seconds between polls of a real Magic Hour job.
+REAL_POLL_SECONDS = 5.0
 UNEXPECTED_ERROR = "Unexpected error during rendering; see server log."
 
 
@@ -108,7 +111,9 @@ def build_service(app: FastAPI, session: Session) -> RunService:
     state = app.state
     return RunService(
         session, state.planner, state.catalog, state.gate, state.settings,
-        poll_interval=state.settings.poll_interval,
+        # A real render takes a minute or more; asking every half second would only hit rate limits.
+        poll_interval=(state.settings.poll_interval if state.settings.demo_mode
+                       else max(state.settings.poll_interval, REAL_POLL_SECONDS)),
         check_factory=state.check_factory,
     )
 

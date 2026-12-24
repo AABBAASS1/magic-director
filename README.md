@@ -11,9 +11,9 @@ and only pays for full quality on shots that actually match your idea.
 
 > **Honest status: this is a working concept, not a production integration.**
 > The planner, the budget math, the spend gate and the on-idea check are real, tested code.
-> **Video generation is a fake provider.** Each clip is a slow camera move over the
-> placeholder first frame, which is what you see above. The real Magic Hour API provider was
-> planned as Phase 3 and is not built. Credit prices in the catalog are illustrative, not Magic Hour's real price list.
+> **The demo above uses a fake video provider**: each clip is a slow camera move over a
+> placeholder first frame. A real Magic Hour API provider is built and tested against mocked
+> answers; it is off by default (see [Real video](#real-video-spends-credits)).
 
 ## The problem
 
@@ -61,7 +61,7 @@ that plans a whole video and protects your credits while it does.
 - **Draft policy with a guarantee.** A shot skips its draft when full quality is cheap
   enough that drafting could not save money, so estimated savings are never negative.
 - **Providers behind one interface.** `backend/app/providers/base.py`. A fake provider
-  runs tests and demo mode; tests never call a paid API.
+  runs tests and demo mode, a Magic Hour provider makes real video; tests never call a paid API.
 - **Numbers:** 420 backend tests and 278 frontend tests, `mypy --strict`, ruff, typed
   React. Clean layers: API, services, domain, providers and persistence.
 
@@ -87,10 +87,9 @@ computer. Full details are below.
 
 ## What's next (not built)
 
-1. **Real Magic Hour provider.** Image-to-video through the Magic Hour API behind the same
-   provider interface, with submit moved outside the database lock and polling that
-   survives restarts.
-2. **Real prices.** Replace the illustrative catalog with Magic Hour's per-model credit costs.
+1. **Polling that survives restarts.** Today a clip that is rendering when the app stops
+   keeps its credits held and stays in the Magic Hour library, but is not picked up again.
+2. **Audio.** Clips are requested and joined without sound.
 3. **Export.** Generated title, description and tags, and an "Open YouTube Studio" button.
 
 ## Later
@@ -141,9 +140,21 @@ npm run dev
 - `npm run setup` reinstalls the backend and frontend dependencies by hand.
 
 Demo mode (`DEMO_MODE=true`, the default) uses a fake video provider and a fake planner and
-needs no API keys. Nothing is charged and nothing leaves your computer. The real Magic Hour
-provider arrives in Phase 3, so with `DEMO_MODE=false` the backend still refuses to start.
+needs no API keys. Nothing is charged and nothing leaves your computer.
 Video stays fake even when you add an OpenRouter key (see "Using OpenRouter" below).
+
+### Real video (spends credits)
+
+1. Put these in `.env`: `MAGIC_HOUR_API_KEY=...`, `HOST=127.0.0.1`, `DEFAULT_BUDGET=500`,
+   `DEFAULT_FINAL_RESOLUTION=480p`.
+2. `npm run precheck` shows your balance and the live price of a 3-shot video. It spends nothing.
+3. `DEMO_MODE=false npm run dev`, then use the app as usual. The first credit is spent when
+   you approve the plan, and a run can never commit more than its budget.
+
+A 3-shot, 12-second video on `ltx-2.5` at 480p is 293 credits (5 for the first frame, 96 per
+shot). The Plan screen forecasts 437 because it sets aside credits for re-rolls. The server
+refuses to start in this mode unless `HOST` is this computer only, because the app has no login.
+Your prompts and first frame are sent to Magic Hour. Real runs use their own database.
 
 ### The demo, A to Z
 
@@ -241,10 +252,8 @@ and can still be approved.
 
 ## Known limits
 
-- The `image_to_video` flags on every catalog model are **unverified** against Magic Hour's
-  docs (the build environment could not reach magichour.ai). Confirm them before Phase 3.
 - SQLite only. The anchor job uses a sentinel `shot_id` (`"anchor"`), and some enum columns
   have fixed lengths; both would need a migration on Postgres.
-- `SpendGate` holds a database transaction around `provider.submit`. That is fine for the
-  instant fake provider, but it must move outside the lock before the real Magic Hour
-  provider (Phase 3), which polls for minutes.
+- `SpendGate` holds a run's in-process lock during each call to the provider (not a database
+  transaction, and not between polls). With real video, raising that run's budget can
+  therefore wait for a submit or a download to finish.
