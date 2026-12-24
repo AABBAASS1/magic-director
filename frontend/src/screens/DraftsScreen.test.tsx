@@ -89,6 +89,19 @@ describe("DraftsScreen", () => {
     vi.clearAllMocks();
   });
 
+  it("shows every shot as a storyboard strip whose tiles jump to their cards", () => {
+    renderStep("drafts", <DraftsScreen />, draftsRun(["DRAFT_READY", "DRAFT_READY", "DRAFTING"]));
+
+    const strip = screen.getByRole("list", { name: "Shots at a glance" });
+    expect(within(strip).getAllByRole("listitem")).toHaveLength(3);
+    const link = within(strip).getByRole("link", { name: /Shot 2/ });
+    expect(link).toHaveAttribute("href", "#shot-1");
+    // The tile's target exists: the card's list item carries that id.
+    expect(document.getElementById("shot-1")).toContainElement(
+      screen.getByRole("heading", { name: "Shot 2" }),
+    );
+  });
+
   it("render full quality disabled until all approved", async () => {
     // A failed shot can't be approved in one go: it must be regenerated first.
     const run = draftsRun(["APPROVED", "FAILED", "APPROVED"]);

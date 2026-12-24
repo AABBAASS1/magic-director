@@ -333,3 +333,8 @@
     white-space: normal;
   }
 }
+
+/* A strip tile jumps here: stop below the glass top bar, not under it. */
+.takes__item {
+  scroll-margin-top: calc(var(--topbar-height) + var(--space-16));
+}

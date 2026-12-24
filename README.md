@@ -11,9 +11,9 @@ and only pays for full quality on shots that actually match your idea.
 
 > **Honest status: this is a working concept, not a production integration.**
 > The planner, the budget math, the spend gate and the on-idea check are real, tested code.
-> **Video generation is a fake provider** (it renders test patterns, which is what you see
-> in the clips above). The real Magic Hour API provider was planned as Phase 3 and is not
-> built. Credit prices in the catalog are illustrative, not Magic Hour's real price list.
+> **Video generation is a fake provider.** Each clip is a slow camera move over the
+> placeholder first frame, which is what you see above. The real Magic Hour API provider was
+> planned as Phase 3 and is not built. Credit prices in the catalog are illustrative, not Magic Hour's real price list.
 
 ## The problem
 
@@ -32,7 +32,7 @@ that plans a whole video and protects your credits while it does.
 | **1. Idea** | One input box. Type an idea, press Enter. | [idea](docs/screenshots/1-idea.jpg) |
 | **2. Plan** | An LLM writes an editable brief (must show, keep out) and 3 shots. Code validates every answer. You see the forecast, retries included, against your budget. Nothing is spent yet. | [plan](docs/screenshots/2-plan.jpg) |
 | **3. First frame** | One cheap anchor image keeps the subject the same across shots. Use it, regenerate it, or upload your own photo for free. | |
-| **4. Drafts + check** | Cheap drafts render. A vision model checks frames from each draft against the brief. A shot that misses ("the product in use missing") gets a suggested fix with the prompt diff and a price. Nothing re-renders without your click. | [flagged](docs/screenshots/4-drafts-flagged.jpg), [fix diff](docs/screenshots/5-fix-diff.jpg) |
+| **4. Drafts + check** | Cheap drafts render, and a storyboard strip shows every shot with its state. A vision model checks frames from each draft against the brief. A shot that misses ("the product in use missing") gets a suggested fix with the prompt diff and a price. Nothing re-renders without your click. | [flagged](docs/screenshots/4-drafts-flagged.jpg), [fix diff](docs/screenshots/5-fix-diff.jpg) |
 | **5. Final** | Full quality only for approved shots, stitched into one MP4, with a receipt that shows the math: spent, forecast, and credits saved versus rendering everything at full quality. | [final](docs/screenshots/7-final.jpg), [receipt](docs/screenshots/8-receipt.jpg) |
 
 <p>
@@ -62,7 +62,7 @@ that plans a whole video and protects your credits while it does.
   enough that drafting could not save money, so estimated savings are never negative.
 - **Providers behind one interface.** `backend/app/providers/base.py`. A fake provider
   runs tests and demo mode; tests never call a paid API.
-- **Numbers:** 418 backend tests and 273 frontend tests, `mypy --strict`, ruff, typed
+- **Numbers:** 420 backend tests and 278 frontend tests, `mypy --strict`, ruff, typed
   React. Clean layers: API, services, domain, providers and persistence.
 
 ## Stack

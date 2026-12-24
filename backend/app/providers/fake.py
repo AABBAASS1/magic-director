@@ -25,6 +25,33 @@ def pattern_for(shot_id: str) -> str:
     return PATTERNS[zlib.crc32(shot_id.encode()) % len(PATTERNS)]
 
 
+# Slow camera moves over the anchor frame, one per shot, so the shots don't look alike.
+# Expressions for ffmpeg's zoompan: on = output frame number, n = frames in the clip.
+MOVES = (
+    ("1+0.12*on/{n}", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"),  # push in on the centre
+    ("1.12-0.12*on/{n}", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"),  # pull back
+    ("1.12", "(iw-iw/zoom)*on/{n}", "ih/2-(ih/zoom/2)"),  # drift left to right
+    ("1.12", "iw/2-(iw/zoom/2)", "(ih-ih/zoom)*(1-on/{n})"),  # tilt up
+)
+
+
+def move_for(shot_id: str) -> int:
+    """Which camera move a shot gets. crc32, not hash(): str hash changes per process."""
+    return zlib.crc32(shot_id.encode()) % len(MOVES)
+
+
+def _anchor_video_input(image: str, width: int, height: int, seconds: int, shot_id: str) -> list[str]:
+    """ffmpeg arguments that animate the anchor still: a slow push, pull, drift or tilt."""
+    frames = seconds * FPS
+    zoom, x, y = (part.format(n=frames) for part in MOVES[move_for(shot_id)])
+    # Scale up first so the zoom moves smoothly instead of stepping a pixel at a time.
+    graph = (
+        f"scale={width * 2}:{height * 2}:flags=bicubic,"
+        f"zoompan=z='{zoom}':x='{x}':y='{y}':d={frames}:s={width}x{height}:fps={FPS}"
+    )
+    return ["-loop", "1", "-i", image, "-vf", graph]
+
+
 def _png_chunk(kind: bytes, payload: bytes) -> bytes:
     body = kind + payload
     return struct.pack(">I", len(payload)) + body + struct.pack(">I", zlib.crc32(body))
@@ -126,13 +153,23 @@ class FakeVideoProvider:
         fd, tmp_name = tempfile.mkstemp(dir=dest.parent, suffix=".mp4")
         os.close(fd)
         try:
-            # -t (not the source's duration option) because mandelbrot has no duration.
+            # Image-to-video: animate the anchor frame, so every shot shows the same subject.
+            # Without a usable anchor (legacy runs, tests) fall back to a test pattern.
+            if spec.image_path and Path(spec.image_path).is_file():
+                source = _anchor_video_input(spec.image_path, width, height, spec.seconds, spec.shot_id)
+            else:
+                source = [
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    f"{pattern_for(spec.shot_id)}=size={width}x{height}:rate={FPS}",
+                ]
+            # -t (not the source's duration option): neither a looped still nor mandelbrot ends.
             command = [
                 imageio_ffmpeg.get_ffmpeg_exe(),
                 "-y",
                 "-loglevel", "error",
-                "-f", "lavfi",
-                "-i", f"{pattern_for(spec.shot_id)}=size={width}x{height}:rate={FPS}",
+                *source,
                 "-t", str(spec.seconds),
                 "-c:v", "libx264",
                 "-pix_fmt", "yuv420p",
