@@ -48,7 +48,7 @@
   font-weight: 500;
   letter-spacing: 0;
   line-height: var(--leading-tight);
-  color: var(--color-ink-faint);
+  color: var(--color-ink-muted);
 }
 
 .tally__figure-label {
@@ -192,7 +192,7 @@
   line-height: var(--leading-snug);
   color: var(--color-cap-text);
   background: var(--color-cap-tint);
-  border-radius: var(--radius-field);
+  border-radius: var(--radius-control);
 }
 
 /* ---- budget meter: a capsule of gradient segments against a red cap marker ---- */
@@ -236,27 +236,27 @@
 
 .meter__segment--spent,
 .meter__swatch--spent {
-  background: var(--fill-spent);
+  background: var(--color-spent);
 }
 
 .meter__segment--reserved,
 .meter__swatch--reserved {
-  background: var(--fill-reserved);
+  background: var(--color-reserved);
 }
 
 .meter__segment--forecast,
 .meter__swatch--forecast {
-  background: var(--fill-forecast);
+  background: var(--color-forecast);
 }
 
 .meter__swatch--headroom {
   background: var(--color-headroom);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 0 0 1px var(--color-wire);
 }
 
 .meter__swatch--over,
 .meter__overflow {
-  background: var(--fill-cap);
+  background: var(--color-cap);
 }
 
 /* The spill past the cap: a red capsule running beyond the marker. */
@@ -270,7 +270,7 @@
   border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
 }
 
-/* The hard cap: a rounded red marker standing proud of the capsule, ringed in the dusk ground. */
+/* The hard cap: a rounded red marker standing proud of the capsule, ringed in the node's white. */
 .meter__cap {
   position: absolute;
   top: -6px;
@@ -279,7 +279,7 @@
   width: 4px;
   border-radius: var(--radius-pill);
   background: var(--color-cap);
-  box-shadow: 0 0 0 2px var(--color-card-solid), 0 1px 6px rgba(255, 97, 89, 0.5);
+  box-shadow: 0 0 0 2px var(--color-node);
 }
 
 .meter__caption {

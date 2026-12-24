@@ -15,7 +15,8 @@ import { WHOLE_NUMBER, budgetErrorText, errorText, sentence } from "../lib/error
 import { AnchorChoice } from "../components/AnchorChoice";
 import { BriefChecklist } from "../components/BriefChecklist";
 import { ShotCostBars } from "../components/Charts";
-import { ShotFrame } from "../components/ShotFrame";
+import { BriefNode } from "../components/BriefNode";
+import { Canvas, CanvasColumn, fanWires } from "../components/Canvas";
 import { firstRenderWords } from "../lib/anchor";
 import { formatCredits, formatRate } from "../lib/format";
 import "./PlanScreen.css";
@@ -177,32 +178,36 @@ function PlanDetails({ run, forecast }: { run: RunOut; forecast: Forecast }) {
 
   return (
     <div className="screen plan">
-      <h1 className="visually-hidden">Your plan</h1>
-      {/* The brief's subject says it again, so with a brief the idea is for screen readers only. */}
-      <p className={run.brief ? "visually-hidden" : "plan__idea"}>{run.idea}</p>
+      <h1 className="screen__title">Your plan</h1>
+      {/* The brief says it again on screen, so the idea in full is for screen readers only. */}
+      <p className="visually-hidden">{run.idea}</p>
       {!editable && <p className="visually-hidden">Approved, so the plan is locked.</p>}
 
-      <div className="plan__top">
-        <div className="plan__decide">
-          {run.brief && (
-            <section className="plan__brief" aria-label="Brief">
+      <Canvas layout="plan" wires={fanWires("brief", run.shots.length, editable ? "waiting" : undefined)}>
+        <CanvasColumn>
+          {run.brief && editable ? (
+            <section className="node plan__brief" data-node="brief" aria-label="Brief">
               {/* A saved brief arrives as a new object: remount, so the form starts from it. */}
               <BriefChecklist
                 key={JSON.stringify(run.brief)}
                 brief={run.brief}
-                editable={editable}
+                editable
                 onSave={saveBrief}
               />
-              {editable && (
-                <AnchorChoice
-                  onUpload={useOwnPhoto}
-                  uploaded={run.anchor_source === "uploaded"}
-                  credits={run.forecast?.anchor}
-                />
-              )}
+              <AnchorChoice
+                onUpload={useOwnPhoto}
+                uploaded={run.anchor_source === "uploaded"}
+                credits={run.forecast?.anchor}
+              />
             </section>
+          ) : (
+            <BriefNode brief={run.brief} idea={run.idea} />
           )}
-
+        </CanvasColumn>
+        <CanvasColumn>
+          <ShotNodes shots={run.shots} />
+        </CanvasColumn>
+        <CanvasColumn>
           <DecisionBar
             run={run}
             forecast={forecast}
@@ -211,9 +216,8 @@ function PlanDetails({ run, forecast }: { run: RunOut; forecast: Forecast }) {
             pricing={pricing}
             onRaiseBudget={openBudget}
           />
-        </div>
-        <Storyboard shots={run.shots} />
-      </div>
+        </CanvasColumn>
+      </Canvas>
 
       {/* Everything else, one level deeper: settings, the shots, the prompts and the math. */}
       <details
@@ -307,7 +311,10 @@ function DecisionBar({
   }
 
   return (
-    <section className="verdict" aria-label="Decision">
+    <section className="node verdict" data-node="final" aria-label="Decision">
+      <p className="verdict__total">
+        <span className="num verdict__figure">{formatCredits(forecast.total)}</span> credits
+      </p>
       {editable && (
         <form className="verdict__form" onSubmit={approve}>
           <div id="over-budget" aria-live="polite">
@@ -324,7 +331,6 @@ function DecisionBar({
                   >
                     Raise the budget
                   </a>
-                  
                 </p>
                 <label className="checkbox">
                   <input
@@ -344,14 +350,19 @@ function DecisionBar({
               className="button button--primary"
               disabled={!canApprove}
               aria-busy={approving}
+              aria-label={
+                approving || overBudget
+                  ? undefined
+                  : `Approve, ${formatCredits(forecast.total)} credits`
+              }
               aria-describedby={overBudget ? "over-budget approve-starts" : "approve-starts"}
             >
               {/* Over budget, the run stops at the cap, so that is the amount being approved. */}
               {approving
                 ? "Approving…"
                 : overBudget
-                  ? `Approve · up to ${formatCredits(run.budget)} credits`
-                  : `Approve · ${formatCredits(forecast.total)} credits`}
+                  ? `Approve, up to ${formatCredits(run.budget)}`
+                  : "Approve"}
             </button>
             {/* The next screen shows this step by step, so here it is only spoken. */}
             <p className="visually-hidden" id="approve-starts">
@@ -373,16 +384,15 @@ function DecisionBar({
   );
 }
 
-/** The shots in order, as frames still waiting for a picture. Drafts fills the same frames. */
-function Storyboard({ shots }: { shots: ShotOut[] }) {
+/** The shots in order, each a frame still waiting for its picture. Drafts fills the same nodes. */
+function ShotNodes({ shots }: { shots: ShotOut[] }) {
   return (
-    <ol className="storyboard plan__storyboard" aria-label="Storyboard">
+    <ol className="plan__shots" aria-label="Storyboard">
       {shots.map((shot) => (
-        <li key={shot.id}>
-          <ShotFrame src={null} label={`Shot ${shot.index + 1}`}>
-            <p className="plan__shot">{shot.description}</p>
-            <p className="num">{shot.seconds} s</p>
-          </ShotFrame>
+        <li key={shot.id} className="node plan__shot" data-node={`shot-${shot.index}`}>
+          <span className="plan__shot-number">{shot.index + 1}</span>
+          <span className="plan__shot-text">{shot.description}</span>
+          <span className="num plan__shot-length">{shot.seconds} s</span>
         </li>
       ))}
     </ol>

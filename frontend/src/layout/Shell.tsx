@@ -4,7 +4,6 @@ import { getHealth } from "../api/client";
 import type { Health, RunStatus } from "../api/types";
 import { type StepState, stepStates } from "../lib/stage";
 import { STEPS, type StepSlug } from "../steps";
-import { Ambient } from "./Ambient";
 import "./Shell.css";
 
 /**
@@ -17,7 +16,6 @@ export function Shell() {
   const [runStage, setRunStage] = useState<RunStage | null>(null);
   const demoMode = health?.demo_mode ?? false;
   const realPlanner = health?.real_planner ?? false;
-  const onIdea = useMatch("/") !== null;
 
   useEffect(() => {
     let active = true;
@@ -35,8 +33,6 @@ export function Shell() {
 
   return (
     <div className="shell">
-      {/* The dusk is the front door's; on a run the clips are the only colour. */}
-      {onIdea && <Ambient />}
       <a href="#work" className="skip-link">
         Skip to work area
       </a>

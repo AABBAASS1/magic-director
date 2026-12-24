@@ -19,7 +19,7 @@
   min-height: 44px;
   font-size: var(--text-footnote);
   font-weight: 600;
-  color: var(--color-link);
+  color: var(--color-action);
   cursor: pointer;
 }
 
@@ -46,7 +46,7 @@
 .anchor__pick:has(.anchor__input:focus-visible) {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
-  border-radius: var(--radius-field);
+  border-radius: var(--radius-control);
 }
 
 .anchor__error {

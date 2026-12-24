@@ -1,4 +1,4 @@
-import { type FormEvent, useId, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 import { ApiError } from "../api/client";
 import type { PromptChangeOut, ShotOut } from "../api/types";
 import { errorText, sentence } from "../lib/errors";
@@ -19,6 +19,8 @@ export interface FeedbackBoxProps {
   onCancel: (change: PromptChangeOut) => Promise<void>;
   /** The shot was flagged: its fix is the screen's one primary action. */
   primary?: boolean;
+  /** The other way out of a suggestion, drawn beside Apply: keeping the shot as it is. */
+  beside?: ReactNode;
 }
 
 /** A prompt's words, with the changed ones marked: struck when removed, highlighted when added. */
@@ -89,6 +91,7 @@ export function FeedbackBox({
   onConfirm,
   onCancel,
   primary = false,
+  beside,
 }: FeedbackBoxProps) {
   const inputId = useId();
   const hintId = useId();
@@ -172,7 +175,7 @@ export function FeedbackBox({
           <div className="fb__actions">
             <button
               type="button"
-              className={`button button--small ${primary ? "button--primary" : "button--reroll"}`}
+              className={`button button--small ${primary ? "button--primary" : ""}`}
               disabled={!enabled || busy !== null}
               aria-busy={busy === "confirm"}
               aria-label={`${applyWord}, ${formatCredits(proposal.quote)} credits`}
@@ -184,8 +187,28 @@ export function FeedbackBox({
               }
             >
               {applyWord}
-              <span className="fb__price num">{formatCredits(proposal.quote)}</span>
+              <span className="price num">{formatCredits(proposal.quote)}</span>
             </button>
+            {beside}
+          </div>
+          {error && (
+            <p className="field__error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="fb__more">
+            <details className="fb__full">
+              <summary className="fb__see">See prompt</summary>
+              <p className="fb__why">{proposal.reason}</p>
+              <div className="fb__prompt">
+                <span className="fb__tag">Before</span>
+                <p className="fb__old">{diff && <Marked parts={diff.before} />}</p>
+              </div>
+              <div className="fb__prompt">
+                <span className="fb__tag">After</span>
+                <p className="fb__new">{diff && <Marked parts={diff.after} />}</p>
+              </div>
+            </details>
             <button
               type="button"
               className="text-action fb__cancel"
@@ -200,23 +223,6 @@ export function FeedbackBox({
               Cancel
             </button>
           </div>
-          {error && (
-            <p className="field__error" role="alert">
-              {error}
-            </p>
-          )}
-          <details className="fb__full">
-            <summary className="fb__see">See prompt</summary>
-            <p className="fb__why">{proposal.reason}</p>
-            <div className="fb__prompt">
-              <span className="fb__tag">Before</span>
-              <p className="fb__old">{diff && <Marked parts={diff.before} />}</p>
-            </div>
-            <div className="fb__prompt">
-              <span className="fb__tag">After</span>
-              <p className="fb__new">{diff && <Marked parts={diff.after} />}</p>
-            </div>
-          </details>
         </div>
         <History history={shot.history} />
       </div>

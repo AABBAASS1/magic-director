@@ -1,100 +1,48 @@
-/*
- * The front door, after the owner's reference (2026-12-14): almost no text, one airy
- * headline on the mist and one pill input docked at the bottom; the top bar's step
- * pills are the only map of the steps. Earlier runs sit to the left in large type, like a list of projects.
- */
+/* The front door: the canvas before anything is on it. One node to fill in, and the empty
+   outlines of what it turns into. */
 
 .idea {
-  display: flex;
-  flex-direction: column;
+  display: grid;
   align-items: center;
-  min-height: calc(100vh - var(--topbar-height) - var(--space-32) - var(--space-8));
-}
-
-/* Headline, then the idea box right under it: the box is the hero. */
-.idea__center {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: var(--space-32);
-  flex: 1;
-  width: min(44rem, 100%);
-  padding: var(--space-48) 0 var(--space-32);
-}
-
-/* ---- hero: the problem, in one line ---- */
-
-.idea__hero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-16);
-  text-align: center;
-  animation: rise-in 600ms var(--ease-settle) both;
+  min-height: calc(100svh - var(--topbar-height) - var(--space-48));
 }
 
 .idea__headline {
-  max-width: 16ch;
-  font-size: clamp(2.5rem, 1.6rem + 3vw, 4rem);
-  font-weight: 400;
+  max-width: 12ch;
+  font-size: var(--text-display);
   letter-spacing: -0.035em;
-  line-height: 1;
+  line-height: 1.02;
 }
 
-.idea__lead {
-  max-width: 40ch;
-  font-size: var(--text-body);
-  color: var(--color-ink-muted);
-}
-
-/* ---- the dock: one pill input, sticky at the bottom ---- */
-
-.idea__dock {
+.idea__form {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: var(--space-16);
-  width: 100%;
-  animation: rise-in 600ms 120ms var(--ease-settle) both;
+  gap: var(--space-12);
 }
 
-.idea__pill {
+.idea__box {
   display: flex;
+  flex-direction: column;
   align-items: flex-end;
   gap: var(--space-8);
-  width: 100%;
-  padding: 8px 8px 8px var(--space-24);
-  border-radius: 30px;
-  background: rgba(255, 255, 255, 0.1);
-  -webkit-backdrop-filter: var(--blur-glass);
-  backdrop-filter: var(--blur-glass);
-  box-shadow:
-    inset 0 1px 0 var(--color-glass-edge),
-    0 2px 6px rgba(5, 3, 20, 0.3),
-    0 16px 40px rgba(5, 3, 20, 0.4);
-  transition: box-shadow 200ms var(--ease-settle);
+  padding: var(--space-16);
 }
 
-.idea__pill:focus-within {
-  box-shadow:
-    inset 0 1px 0 var(--color-glass-edge),
-    0 0 0 3px rgba(139, 115, 255, 0.5),
-    0 16px 40px rgba(5, 3, 20, 0.45);
+.idea__box:focus-within {
+  box-shadow: 0 0 0 2px var(--color-action), var(--shadow-node);
 }
 
-/* The box grows with the idea, up to about six lines, then scrolls. */
+/* The box grows with the idea, up to about eight lines, then scrolls. */
 .idea__text {
-  flex: 1;
-  min-width: 0;
-  min-height: 44px;
-  max-height: 10.5rem;
-  padding: 10px 0;
+  width: 100%;
+  min-height: 5.5rem;
+  max-height: 14rem;
+  padding: var(--space-4);
   font: inherit;
-  font-size: var(--text-body);
+  font-size: var(--text-title3);
   line-height: 1.4;
   color: var(--color-ink);
-  background: transparent;
+  background: none;
   border: 0;
   outline: none;
   resize: none;
@@ -105,106 +53,54 @@
   color: var(--color-ink-muted);
 }
 
-.idea__send {
-  flex: none;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 var(--space-16) 0 var(--space-20);
-}
-
-.idea__arrow {
-  width: 15px;
-  height: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.idea__count {
-  font-variant-numeric: tabular-nums;
-}
-
-/* ---- example ideas: glass chips under the box; one click fills it ---- */
-
 .idea__example-list {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-8);
-  margin: 0;
+  gap: 0 var(--space-20);
   padding: 0;
   list-style: none;
 }
 
-/* Quiet text chips: no fill until hovered, so they never compete with the box. */
 .idea__example {
-  display: block;
-  min-height: 36px;
-  padding: var(--space-8) 14px;
+  min-height: 44px;
+  padding: 0;
   font: inherit;
-  font-size: var(--text-footnote);
-  font-weight: 500;
-  line-height: var(--leading-snug);
+  font-size: var(--text-subhead);
   color: var(--color-ink-muted);
-  background: transparent;
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-pill);
+  background: none;
+  border: 0;
   cursor: pointer;
-  transition:
-    background-color 150ms ease-out,
-    color 150ms ease-out,
-    transform var(--duration-press) ease-out;
+  text-decoration: underline;
+  text-decoration-color: var(--color-wire);
+  text-underline-offset: 0.3em;
 }
 
 .idea__example:hover {
   color: var(--color-ink);
-  background: var(--color-fill);
 }
-
-.idea__example:active {
-  transform: scale(0.97);
-}
-
-/* ---- coming soon: the one card, when the idea needs a longer format ---- */
 
 .idea__coming-soon {
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
-  animation: rise-in var(--duration-appear) var(--ease-settle) both;
+  padding: var(--space-24);
 }
 
 .idea__coming-soon-title {
-  font-family: var(--font-display);
-  font-size: var(--text-title2);
-  font-weight: 500;
+  font-size: var(--text-title3);
 }
 
 .idea__suggestion {
-  padding: var(--space-12) var(--space-16);
   font-weight: 600;
-  background: var(--color-fill);
-  border-radius: var(--radius-field);
 }
 
-/* ---- recent runs: one quiet fold under the box ---- */
-
-.recent {
-  width: min(44rem, 100%);
-  padding-bottom: var(--space-32);
-  text-align: center;
-  animation: fade-in 600ms 200ms ease both;
-}
+/* ---- recent runs: one quiet fold ---- */
 
 .recent__summary {
   display: inline-flex;
   align-items: center;
   gap: var(--space-8);
   min-height: 44px;
-  padding: 0 var(--space-12);
-  border-radius: var(--radius-pill);
   color: var(--color-ink-muted);
   cursor: pointer;
   list-style: none;
@@ -216,19 +112,12 @@
 
 .recent__summary:hover {
   color: var(--color-ink);
-  background: var(--color-fill);
 }
 
-.recent__title {
-  font-size: var(--text-footnote);
-  font-weight: 600;
-  letter-spacing: 0;
-  color: inherit;
-}
-
+.recent__title,
 .recent__count {
-  font-size: var(--text-caption);
-  font-weight: 600;
+  font-size: var(--text-subhead);
+  font-weight: 400;
 }
 
 .recent__chevron {
@@ -239,7 +128,6 @@
   stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: transform 200ms var(--ease-settle);
 }
 
 .recent__fold[open] .recent__chevron {
@@ -249,8 +137,6 @@
 .recent__list {
   display: flex;
   flex-direction: column;
-  margin: var(--space-8) 0 0;
-  text-align: left;
   padding: 0;
   list-style: none;
 }
@@ -261,24 +147,14 @@
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-16);
-  padding: var(--space-12);
-  border-radius: var(--radius-field);
-  transition: background-color 150ms ease-out;
-}
-
-.recent__item + .recent__item {
-  box-shadow: inset 0 1px 0 var(--color-hairline);
-}
-
-.recent__item:hover {
-  background: var(--color-fill);
+  padding: var(--space-12) 0;
+  border-top: 1px solid var(--color-hairline);
 }
 
 .recent__idea {
   min-width: 0;
   overflow: hidden;
   font-size: var(--text-subhead);
-  font-weight: 500;
   color: var(--color-ink);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -291,34 +167,10 @@
   inset: 0;
 }
 
-.recent__idea:hover {
-  text-decoration: none;
-}
-
 .recent__meta {
   flex: none;
-  font-size: var(--text-caption);
+  font-size: var(--text-footnote);
   color: var(--color-ink-muted);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .idea__hero,
-  .idea__dock,
-  .recent {
-    animation: fade-in 150ms linear both;
-  }
-
-  .idea__example:active {
-    transform: none;
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .idea__pill {
-    background: var(--color-card-solid);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
 }
 
 @media (max-width: 560px) {
@@ -329,15 +181,5 @@
 
   .recent__idea {
     max-width: 100%;
-  }
-}
-
-@media (max-width: 560px) {
-  .idea__pill {
-    padding-left: var(--space-16);
-  }
-
-  .idea__send {
-    padding: 0 14px;
   }
 }

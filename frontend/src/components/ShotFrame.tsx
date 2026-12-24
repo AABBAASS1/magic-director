@@ -8,19 +8,17 @@ export interface ShotFrameProps {
   label: string;
   /** A light sweeps the frame while this shot renders. */
   rendering?: boolean;
-  /** The shot the check flagged: its frame is outlined. */
-  flagged?: boolean;
   /** Held back, e.g. a draft whose full-quality render has not landed yet. */
   dimmed?: boolean;
   children?: ReactNode;
 }
 
 /**
- * One 9:16 frame of the storyboard: words on Plan, a looping clip on Drafts and Final.
+ * One 9:16 frame on the canvas: a looping clip, or words while there is none.
  * Clips play silently on their own; pressing the frame pauses or plays it. People who ask
  * for less motion get a still frame until they press play.
  */
-export function ShotFrame({ src, label, rendering, flagged, dimmed, children }: ShotFrameProps) {
+export function ShotFrame({ src, label, rendering, dimmed, children }: ShotFrameProps) {
   const video = useRef<HTMLVideoElement>(null);
   const [still] = useState(
     () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
@@ -42,7 +40,6 @@ export function ShotFrame({ src, label, rendering, flagged, dimmed, children }: 
     "frame",
     !src && "frame--empty",
     rendering && "frame--rendering",
-    flagged && "frame--flagged",
     dimmed && "frame--dimmed",
   ]
     .filter(Boolean)

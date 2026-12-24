@@ -1,7 +1,13 @@
+import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { RunOut, ShotOut, ShotStatus } from "../api/types";
 import { MoneyDetail, MoneyLine } from "../components/MoneyStory";
 import { PauseNotice } from "../components/PauseNotice";
+import { BriefNode } from "../components/BriefNode";
+import { Canvas, CanvasColumn, fanWires } from "../components/Canvas";
+import { ShotFrame } from "../components/ShotFrame";
+import { ShowTheMath } from "../components/ShowTheMath";
+import { formatCredits } from "../lib/format";
 import { useRunContext } from "../layout/runContext";
 import "./FinalScreen.css";
 
@@ -17,7 +23,7 @@ const FULL_QUALITY_TEXT: Partial<Record<ShotStatus, string>> = {
  * Step 4: full quality renders, then the finished video.
  *
  * Progress comes from the run that RunLayout re-reads every second while it renders.
- * The tally beside this screen switches its savings to "actual" once the run is done.
+ * The finished video carries its own receipt, so there is no separate export step.
  */
 export function FinalScreen() {
   const { run, refresh } = useRunContext();
@@ -35,8 +41,9 @@ export function FinalScreen() {
     return (
       <div className="screen final">
         <h1 className="screen__title">Your video is ready</h1>
-        <div className="final__body">
+        <RunCanvas run={run}>
           <video
+            data-node="final"
             className="final__video"
             src={run.video_url}
             aria-label="Final video"
@@ -50,31 +57,32 @@ export function FinalScreen() {
               <a className="button button--primary" href={run.video_url} download>
                 Download MP4
               </a>
+              <Link className="text-action" to="/">
+                New video
+              </Link>
             </p>
-            {/* Everything else about the money and the run, one tap deeper. */}
-            <details className="final__receipt">
-              <summary className="final__receipt-summary">
-                Receipt
-                <svg className="final__chevron" viewBox="0 0 12 12" aria-hidden="true">
-                  <path d="M3 4.5 6 7.5l3-3" />
-                </svg>
-              </summary>
-              <div className="final__receipt-body">
-                <p className="final__facts">
-                  {run.shots.length} shots, <span className="num">{seconds}</span> s,{" "}
-                  {run.final_resolution}
-                </p>
-                {run.tally && <MoneyDetail tally={run.tally} shots={run.shots} />}
-                <Receipt shots={run.shots} />
-                <p>
-                  <Link className="final__export" to={`/runs/${run.id}/export`}>
-                    Cost per shot
-                  </Link>
-                </p>
-              </div>
-            </details>
           </div>
-        </div>
+        </RunCanvas>
+        {/* Everything else about the money and the run, one tap deeper. */}
+        <details className="final__receipt">
+          <summary className="final__receipt-summary">
+            Receipt
+            <svg className="final__chevron" viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M3 4.5 6 7.5l3-3" />
+            </svg>
+          </summary>
+          <div className="final__receipt-body">
+            <div>
+              <p className="final__facts">
+                {run.shots.length} shots, <span className="num">{seconds}</span> s,{" "}
+                {run.final_resolution}
+              </p>
+              <CostPerShot shots={run.shots} />
+            </div>
+            {run.tally && <MoneyDetail tally={run.tally} shots={run.shots} />}
+            <Receipt shots={run.shots} />
+          </div>
+        </details>
       </div>
     );
   }
@@ -102,32 +110,22 @@ export function FinalScreen() {
     const done = run.shots.filter((shot) => shot.status === "FINAL_READY").length;
     return (
       <div className="screen final">
-        <header className="final__header">
-          <h1 className="screen__title">Making your final video</h1>
-        </header>
-        <div className="final__progress">
-          <progress
-            className="final__bar"
-            value={done}
-            max={total}
-            aria-label="Full-quality shots ready"
-          />
-          <p className="final__count" role="status">
-            {done} of {total} shots ready
-          </p>
-          <ul className="final__shots" aria-label="Shots">
-          {run.shots.map((shot) => (
-            <li key={shot.id} className="final__shot">
-              <span className="final__shot-name">Shot {shot.index + 1}</span>
-              <span
-                className={`final__shot-state pill${shot.status === "FINAL_READY" ? " pill--green" : shot.status === "FINALIZING" ? " pill--blue" : shot.status === "FAILED" ? " pill--red" : ""}`}
-              >
-                {FULL_QUALITY_TEXT[shot.status] ?? "Waiting for full quality"}
-              </span>
-            </li>
-          ))}
-          </ul>
-        </div>
+        <h1 className="screen__title">Making your final video</h1>
+        <RunCanvas run={run}>
+          <div className="final__making" data-node="final">
+            <ShotFrame src={null} label="Final video" rendering />
+            <progress
+              className="final__bar"
+              value={done}
+              max={total}
+              aria-label="Full-quality shots ready"
+            />
+            <p className="final__count" role="status">
+              {done} of {total}
+              <span className="visually-hidden"> shots ready</span>
+            </p>
+          </div>
+        </RunCanvas>
       </div>
     );
   }
@@ -166,6 +164,82 @@ export function FinalScreen() {
       <p className="screen__lead">Full quality starts once every clip is approved.</p>
     </div>
   );
+}
+
+/** The whole run on the canvas: the brief, its shots, and the final video as `children`. */
+function RunCanvas({ run, children }: { run: RunOut; children: ReactNode }) {
+  const finished = run.status === "FINAL_READY";
+  const wires = fanWires("brief", run.shots.length).map((wire) => {
+    const shot = run.shots.find(({ index }) => wire.from === `shot-${index}`);
+    return shot && !finished && shot.status !== "FINAL_READY"
+      ? { ...wire, kind: "waiting" as const }
+      : wire;
+  });
+  return (
+    <Canvas layout="final" wires={wires}>
+      <CanvasColumn>
+        <BriefNode brief={run.brief} idea={run.idea} />
+      </CanvasColumn>
+      <CanvasColumn>
+        <ol className="final__shots" aria-label="Shots">
+          {run.shots.map((shot) => (
+            <li key={shot.id} data-node={`shot-${shot.index}`}>
+              <ShotFrame
+                src={shot.final_url ?? shot.draft_url}
+                label={`Shot ${shot.index + 1}`}
+                rendering={shot.status === "FINALIZING"}
+                dimmed={!finished && shot.status !== "FINAL_READY"}
+              />
+              <span className="visually-hidden">
+                Shot {shot.index + 1}: {FULL_QUALITY_TEXT[shot.status] ?? "Waiting for full quality"}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </CanvasColumn>
+      <CanvasColumn className="final__body">{children}</CanvasColumn>
+    </Canvas>
+  );
+}
+
+/** What each shot was really charged, and the backend's formula for it, verbatim. */
+function CostPerShot({ shots }: { shots: ShotOut[] }) {
+  return (
+    <>
+      <table className="final__costs" aria-label="Credits by shot">
+        <tbody>
+          {shots.map((shot) => (
+            <tr key={shot.id}>
+              <th scope="row">Shot {shot.index + 1}</th>
+              <td>{rendersText(shot)}</td>
+              <td className="num">{formatCredits(shot.spent)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <ShowTheMath>
+        <ul className="final__formulas">
+          {shots.map((shot) => (
+            <li key={shot.id}>
+              <span className="math__term">Shot {shot.index + 1}</span>{" "}
+              <span>{shot.spent_formula}</span>
+            </li>
+          ))}
+        </ul>
+      </ShowTheMath>
+    </>
+  );
+}
+
+/**
+ * What a shot rendered: a drafted shot's drafts plus its full-quality render; a shot that
+ * skipped the draft only ever rendered at full quality.
+ */
+function rendersText(shot: ShotOut): string {
+  const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+  return shot.policy === "draft"
+    ? `${count(shot.draft_attempts, "draft")}, 1 full quality`
+    : `${shot.draft_attempts} full quality`;
 }
 
 /**

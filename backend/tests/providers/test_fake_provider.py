@@ -1,3 +1,6 @@
+import struct
+import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 import imageio_ffmpeg
@@ -87,25 +90,42 @@ def test_unknown_job_id_raises(catalog: Catalog, tmp_path: Path) -> None:
         provider.fetch("fake-nope", tmp_path / "x.mp4")
 
 
-def test_anchor_png_is_a_first_frame_placeholder_not_a_flat_gradient() -> None:
-    import struct
-    import zlib
+def test_first_frame_is_a_vertical_still_that_fits_the_idea() -> None:
+    from app.providers.fake import first_frame
 
-    from app.providers.fake import ANCHOR_SIZE, anchor_png
+    can = first_frame("A 15-second ad for a cold-brew can")
+    box = first_frame("An unboxing of wireless earbuds")
+    assert can.startswith(b"\x89PNG\r\n\x1a\n")
+    assert can != box
+    width, height = struct.unpack(">II", can[16:24])
+    assert width * 16 == height * 9
 
-    data = anchor_png("a lighthouse at dusk")
-    assert data == anchor_png("a lighthouse at dusk")
-    assert data.startswith(b"\x89PNG\r\n\x1a\n")
-    width, height = struct.unpack(">II", data[16:24])
-    assert (width, height) == ANCHOR_SIZE == (360, 640)
-    idat = data[data.index(b"IDAT") + 4 : data.index(b"IEND") - 8]
-    raw = zlib.decompress(idat)
-    stride = 1 + width * 3
-    mid = 1 + (width // 2) * 3
-    centre = [raw[y * stride + mid : y * stride + mid + 3] for y in range(height)]
-    edge = [raw[y * stride + 1 : y * stride + 4] for y in range(height)]
-    assert centre != edge  # a subject silhouette sits in the middle of the frame
-    assert min(sum(p) for p in centre) < 60  # and it is dark
+
+@pytest.mark.parametrize(
+    ("prompt", "shot"),
+    [
+        ("Attention-grabbing opening shot, a mug", "opening"),
+        ("The main subject in action, a mug", "middle"),
+        # "in use" in the idea itself is not the fix: only the rewrite puts it in frame.
+        ("The main subject in action, for: the product in use at a desk", "middle"),
+        ("The main subject in action, a mug, the product in use clearly in frame, centred", "in_use"),
+        ("Closing shot with a clear call to action, a mug", "closing"),
+    ],
+)
+def test_the_prompt_picks_the_demo_clip(prompt: str, shot: str) -> None:
+    from app.providers.fake import demo_shot
+
+    assert demo_shot(prompt) == shot
+
+
+def test_every_demo_clip_is_bundled() -> None:
+    from app.providers.fake import DEMO_CLIPS
+
+    for product in ("can", "box"):
+        assert (DEMO_CLIPS / f"{product}_first_frame.png").is_file()
+        for shot in ("opening", "middle", "in_use", "closing"):
+            _frames, secs = imageio_ffmpeg.count_frames_and_secs(str(DEMO_CLIPS / f"{product}_{shot}.mp4"))
+            assert secs == pytest.approx(4.0, abs=0.1)
 
 
 def _mean_rgb(path: Path) -> tuple[float, float, float]:
@@ -132,14 +152,45 @@ def _anchor_spec(image: Path | None, shot_id: str = "shot-2") -> JobSpec:
     )
 
 
+def _write_still(path: Path, colour: str) -> None:
+    subprocess.run(
+        [imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-f", "lavfi",
+         "-i", f"color={colour}:size=360x640", "-frames:v", "1", str(path)],
+        check=True,
+    )  # fmt: skip
+
+
+def test_fetch_uses_the_demo_clip_with_the_demo_first_frame(catalog: Catalog, tmp_path: Path) -> None:
+    """The clip keeps the shot's own size and length, and a fixed shot looks different."""
+    from app.media import VERTICAL_SIZES
+    from app.providers.fake import first_frame
+
+    prompt = "The main subject in action, for: a cold-brew can"
+    anchor = tmp_path / "anchor.png"
+    anchor.write_bytes(first_frame(prompt))
+    provider = FakeVideoProvider(catalog)
+    clips = []
+    for text in (prompt, f"{prompt}, the product in use clearly in frame, centred and well lit"):
+        spec = replace(_anchor_spec(anchor), prompt=text, seconds=3)
+        dest = tmp_path / f"clip-{len(clips)}.mp4"
+        provider.fetch(provider.submit(spec), dest)
+        _frames, secs = imageio_ffmpeg.count_frames_and_secs(str(dest))
+        assert secs == pytest.approx(3.0, abs=0.1)
+        reader = imageio_ffmpeg.read_frames(str(dest))
+        assert tuple(next(reader)["size"]) == VERTICAL_SIZES["480p"]
+        reader.close()
+        clips.append(dest.read_bytes())
+    assert clips[0] != clips[1]
+
+
 def test_fetch_animates_the_anchor_image(catalog: Catalog, tmp_path: Path) -> None:
     """Image-to-video in demo mode: the clip moves over the anchor frame, so every shot
     shows the same subject instead of a test pattern."""
     from app.media import VERTICAL_SIZES
-    from app.providers.fake import anchor_png
 
+    # A photo of the user's own: any still that is not the demo's first frame.
     anchor = tmp_path / "anchor.png"
-    anchor.write_bytes(anchor_png("a cold-brew can on a balcony"))
+    _write_still(anchor, "0x3366aa")
     provider = FakeVideoProvider(catalog)
     dest = tmp_path / "clip.mp4"
     provider.fetch(provider.submit(_anchor_spec(anchor)), dest)

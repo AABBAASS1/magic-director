@@ -43,8 +43,8 @@ export function AnchorCard({
 
   if (makingFirstFrame(run) || !run.anchor_url) {
     return (
-      <div className="anchorcard">
-        <div className="anchorcard__frame frame frame--empty frame--rendering" role="status">
+      <div className="node anchorcard" data-node="first-frame">
+        <div className="frame frame--empty frame--rendering" role="status">
           <span className="visually-hidden">Making the first frame…</span>
         </div>
       </div>
@@ -56,31 +56,31 @@ export function AnchorCard({
   const regenerate = anchorCredits(forecast);
 
   return (
-    <div className="anchorcard">
-      <figure className="anchorcard__frame frame">
+    <div className="node anchorcard" data-node="first-frame">
+      <figure className="frame">
         <img className="anchorcard__image" src={run.anchor_url} alt="First frame for your video" />
       </figure>
       <div className="anchorcard__side">
-          <button
-            id="anchor-accept"
-            type="button"
-            className="button button--primary"
-            aria-busy={busy === "accept"}
-            disabled={busy !== null}
-            aria-label={next === null ? "Use this image" : `Use this image, ${formatCredits(next)} credits`}
-            onClick={() => void act("accept")}
-          >
-            {busy === "accept" ? (
-              "Starting…"
-            ) : (
-              <>
-                Use this image
-                {next !== null && (
-                  <span className="price num">{formatCredits(next)}</span>
-                )}
-              </>
-            )}
-          </button>
+        <button
+          id="anchor-accept"
+          type="button"
+          className="button button--primary"
+          aria-busy={busy === "accept"}
+          disabled={busy !== null}
+          aria-label={next === null ? "Use this image" : `Use this image, ${formatCredits(next)} credits`}
+          onClick={() => void act("accept")}
+        >
+          {busy === "accept" ? (
+            "Starting…"
+          ) : (
+            <>
+              Use this image
+              {next !== null && (
+                <span className="price num">{formatCredits(next)}</span>
+              )}
+            </>
+          )}
+        </button>
         {/* One new image is allowed; once it is used the option simply goes. */}
         {run.anchor_can_regenerate && (
           <button
