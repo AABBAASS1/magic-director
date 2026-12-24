@@ -98,29 +98,25 @@ export function IdeaScreen() {
       <div className="idea__center">
         <header className="idea__hero">
           <h1 className="idea__headline">Stop paying for bad generations.</h1>
-          <p className="idea__lead" id="idea-hint">
-            Shorts and UGC ads. See the cost before you spend.
-          </p>
         </header>
 
-        {/* The one control on the page: the idea box, right under the headline. */}
         <form className="idea__dock" onSubmit={onSubmit} noValidate>
-          {/* A real label for screen readers; the placeholder and headline say it on screen. */}
+          {/* A real label for screen readers; the placeholder says it on screen. */}
           <label htmlFor="idea-text" className="visually-hidden">
             What do you want to make?
           </label>
-          <div className="idea__pill">
+          <div className="idea__box">
             <textarea
               id="idea-text"
               className="idea__text"
-              rows={1}
+              rows={2}
               maxLength={MAX_IDEA_CHARS}
               value={idea}
               placeholder="A 15-second Short about…"
               onChange={(event) => changeIdea(event.target.value)}
               onKeyDown={onKeyDown}
               aria-keyshortcuts="Enter"
-              aria-describedby={showCount ? "idea-hint idea-count" : "idea-hint"}
+              aria-describedby={showCount ? "idea-count" : undefined}
             />
             <button
               type="submit"
@@ -130,9 +126,6 @@ export function IdeaScreen() {
               aria-busy={busy}
             >
               {busy ? "Planning…" : "Plan it"}
-              <svg className="idea__arrow" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" />
-              </svg>
             </button>
           </div>
           {showCount && (

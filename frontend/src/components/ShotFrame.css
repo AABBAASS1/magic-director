@@ -1,0 +1,121 @@
+/* ---- the storyboard: one row of 9:16 frames, the same on Plan, Drafts and Final ---- */
+
+.storyboard {
+  /* Tall enough to judge a clip, short enough that its buttons stay in view. */
+  --frame-width: calc(54svh * 9 / 16);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-32) var(--space-24);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.frame {
+  position: relative;
+  width: min(100%, var(--frame-width, 100%));
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  border-radius: var(--radius-frame);
+  background: var(--color-surface);
+}
+
+.frame--empty {
+  box-shadow: inset 0 0 0 1px var(--color-hairline);
+}
+
+.frame--flagged {
+  outline: 2px solid var(--color-reroll);
+  outline-offset: 3px;
+}
+
+.frame__video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.frame--dimmed .frame__video {
+  opacity: 0.35;
+}
+
+.frame__words {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  padding: var(--space-12);
+  font-size: var(--text-subhead);
+  line-height: var(--leading-snug);
+  color: var(--color-ink-muted);
+  overflow-wrap: anywhere;
+}
+
+/* The whole frame is the target; the mark sits in its corner. */
+.frame__toggle {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  padding: var(--space-12);
+  color: #fff;
+  background: none;
+  border: 0;
+  border-radius: inherit;
+  cursor: pointer;
+}
+
+.frame__toggle:focus-visible {
+  outline-offset: -3px;
+}
+
+.frame__toggle svg {
+  width: 28px;
+  height: 28px;
+  padding: 7px;
+  fill: currentColor;
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: var(--radius-control);
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+
+.frame__toggle:hover svg,
+.frame__toggle:focus-visible svg,
+.frame__toggle--paused svg {
+  opacity: 1;
+}
+
+/* No hover to reveal it on touch screens, so the mark stays. */
+@media (hover: none) {
+  .frame__toggle svg {
+    opacity: 0.85;
+  }
+}
+
+.frame--rendering::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent 35%, rgba(255, 255, 255, 0.12) 50%, transparent 65%);
+  background-size: 250% 100%;
+  animation: frame-render 1.8s ease-in-out infinite;
+}
+
+@keyframes frame-render {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -120% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame--rendering::after {
+    animation: none;
+    background: rgba(255, 255, 255, 0.06);
+  }
+}

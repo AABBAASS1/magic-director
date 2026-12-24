@@ -4,6 +4,7 @@ import { anchorCredits, firstRenderCost, makingFirstFrame } from "../lib/anchor"
 import { errorText, sentence } from "../lib/errors";
 import { formatCredits } from "../lib/format";
 import "./AnchorCard.css";
+import "./ShotFrame.css";
 
 /**
  * The checkpoint before any credits go into clips. The first frame is the only thing made
@@ -43,11 +44,8 @@ export function AnchorCard({
   if (makingFirstFrame(run) || !run.anchor_url) {
     return (
       <div className="anchorcard">
-        <div className="anchorcard__frame anchorcard__frame--making" role="status">
-          <span className="anchorcard__making">Making the first frame…</span>
-        </div>
-        <div className="anchorcard__side">
-          <p className="anchorcard__lead">No clip is made until you OK it.</p>
+        <div className="anchorcard__frame frame frame--empty frame--rendering" role="status">
+          <span className="visually-hidden">Making the first frame…</span>
         </div>
       </div>
     );
@@ -59,12 +57,10 @@ export function AnchorCard({
 
   return (
     <div className="anchorcard">
-      <figure className="anchorcard__frame">
+      <figure className="anchorcard__frame frame">
         <img className="anchorcard__image" src={run.anchor_url} alt="First frame for your video" />
       </figure>
       <div className="anchorcard__side">
-        <p className="anchorcard__lead">Every clip starts from this frame.</p>
-        <div className="anchorcard__go">
           <button
             id="anchor-accept"
             type="button"
@@ -80,23 +76,29 @@ export function AnchorCard({
               <>
                 Use this image
                 {next !== null && (
-                  <span className="anchorcard__price num">{formatCredits(next)}</span>
+                  <span className="price num">{formatCredits(next)}</span>
                 )}
               </>
             )}
           </button>
-        </div>
         {/* One new image is allowed; once it is used the option simply goes. */}
         {run.anchor_can_regenerate && (
           <button
             type="button"
-            className="text-action anchorcard__again"
+            className="button"
             aria-busy={busy === "regenerate"}
             aria-label={busy === "regenerate" ? undefined : `Make a new one, ${formatCredits(regenerate)} credits`}
             disabled={busy !== null}
             onClick={() => void act("regenerate")}
           >
-            {busy === "regenerate" ? "Making a new one…" : `Make a new one (${formatCredits(regenerate)})`}
+            {busy === "regenerate" ? (
+              "Making a new one…"
+            ) : (
+              <>
+                Make a new one
+                <span className="price num">{formatCredits(regenerate)}</span>
+              </>
+            )}
           </button>
         )}
         {error && (

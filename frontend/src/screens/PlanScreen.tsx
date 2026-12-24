@@ -15,6 +15,7 @@ import { WHOLE_NUMBER, budgetErrorText, errorText, sentence } from "../lib/error
 import { AnchorChoice } from "../components/AnchorChoice";
 import { BriefChecklist } from "../components/BriefChecklist";
 import { ShotCostBars } from "../components/Charts";
+import { ShotFrame } from "../components/ShotFrame";
 import { firstRenderWords } from "../lib/anchor";
 import { formatCredits, formatRate } from "../lib/format";
 import "./PlanScreen.css";
@@ -80,7 +81,7 @@ export function PlanScreen() {
   if (!run.forecast) {
     return (
       <div className="screen">
-        <h1 className="screen__title">Check the plan and cost</h1>
+        <h1 className="screen__title">No forecast</h1>
         <p>
           This run has no forecast, so nothing can be approved or spent.{" "}
           <Link to="/">Start a new run from an idea</Link>.
@@ -175,43 +176,44 @@ function PlanDetails({ run, forecast }: { run: RunOut; forecast: Forecast }) {
   }
 
   return (
-    <div className="screen screen--wide plan">
-      <header className="plan__header">
-        <h1 className="screen__title">Your plan</h1>
-        {/* The brief's subject says it again, so with a brief the idea is for screen readers only. */}
-        <p className={run.brief ? "screen__lead plan__idea visually-hidden" : "screen__lead plan__idea"}>
-          {run.idea}
-        </p>
-        {!editable && <p className="plan__locked">Approved, so the plan is locked.</p>}
-      </header>
+    <div className="screen plan">
+      <h1 className="visually-hidden">Your plan</h1>
+      {/* The brief's subject says it again, so with a brief the idea is for screen readers only. */}
+      <p className={run.brief ? "visually-hidden" : "plan__idea"}>{run.idea}</p>
+      {!editable && <p className="visually-hidden">Approved, so the plan is locked.</p>}
 
-      {run.brief && (
-        <section className="plan__brief" aria-label="Brief">
-          {/* A saved brief arrives as a new object: remount, so the form starts from it. */}
-          <BriefChecklist
-            key={JSON.stringify(run.brief)}
-            brief={run.brief}
-            editable={editable}
-            onSave={saveBrief}
-          />
-          {editable && (
-            <AnchorChoice
-              onUpload={useOwnPhoto}
-              uploaded={run.anchor_source === "uploaded"}
-              credits={run.forecast?.anchor}
-            />
+      <div className="plan__top">
+        <div className="plan__decide">
+          {run.brief && (
+            <section className="plan__brief" aria-label="Brief">
+              {/* A saved brief arrives as a new object: remount, so the form starts from it. */}
+              <BriefChecklist
+                key={JSON.stringify(run.brief)}
+                brief={run.brief}
+                editable={editable}
+                onSave={saveBrief}
+              />
+              {editable && (
+                <AnchorChoice
+                  onUpload={useOwnPhoto}
+                  uploaded={run.anchor_source === "uploaded"}
+                  credits={run.forecast?.anchor}
+                />
+              )}
+            </section>
           )}
-        </section>
-      )}
 
-      <DecisionBar
-        run={run}
-        forecast={forecast}
-        editable={editable}
-        saving={saving}
-        pricing={pricing}
-        onRaiseBudget={openBudget}
-      />
+          <DecisionBar
+            run={run}
+            forecast={forecast}
+            editable={editable}
+            saving={saving}
+            pricing={pricing}
+            onRaiseBudget={openBudget}
+          />
+        </div>
+        <Storyboard shots={run.shots} />
+      </div>
 
       {/* Everything else, one level deeper: settings, the shots, the prompts and the math. */}
       <details
@@ -322,7 +324,7 @@ function DecisionBar({
                   >
                     Raise the budget
                   </a>
-                  , or approve anyway and stop at the cap.
+                  
                 </p>
                 <label className="checkbox">
                   <input
@@ -351,7 +353,8 @@ function DecisionBar({
                   ? `Approve · up to ${formatCredits(run.budget)} credits`
                   : `Approve · ${formatCredits(forecast.total)} credits`}
             </button>
-            <p className="field__hint" id="approve-starts">
+            {/* The next screen shows this step by step, so here it is only spoken. */}
+            <p className="visually-hidden" id="approve-starts">
               {startsNow(forecast, run.anchor_source === "uploaded" && run.anchor_url !== null)}
             </p>
           </div>
@@ -367,6 +370,22 @@ function DecisionBar({
         {pricingText}
       </p>
     </section>
+  );
+}
+
+/** The shots in order, as frames still waiting for a picture. Drafts fills the same frames. */
+function Storyboard({ shots }: { shots: ShotOut[] }) {
+  return (
+    <ol className="storyboard plan__storyboard" aria-label="Storyboard">
+      {shots.map((shot) => (
+        <li key={shot.id}>
+          <ShotFrame src={null} label={`Shot ${shot.index + 1}`}>
+            <p className="plan__shot">{shot.description}</p>
+            <p className="num">{shot.seconds} s</p>
+          </ShotFrame>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -635,7 +654,7 @@ function CostSection({
               if (event.key === "Enter") event.currentTarget.blur();
             }}
           />
-          <p className="field__hint" id="budget-hint">
+          <p className="visually-hidden" id="budget-hint">
             The hard cap, in credits.
           </p>
           {budgetError && (

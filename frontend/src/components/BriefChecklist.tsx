@@ -174,9 +174,12 @@ function ChipList({
                 }
               }}
             />
-            <button type="button" className="button button--small" disabled={!text.trim()} onClick={add}>
-              Add
-            </button>
+            {/* Enter adds too; the button is for touch, and only once there is text. */}
+            {text.trim() && (
+              <button type="button" className="button button--small" onClick={add}>
+                Add
+              </button>
+            )}
           </div>
         ))}
       </div>
@@ -260,7 +263,7 @@ export function BriefChecklist({ brief, editable, onSave }: BriefChecklistProps)
         max={MUST_SHOW_MAX}
         editable={editable}
         addLabel="Add something it must show"
-        placeholder="Add another"
+        placeholder="Add"
         pending={pendingMust}
         onPending={setPendingMust}
         onChange={setMustShow}
@@ -278,13 +281,14 @@ export function BriefChecklist({ brief, editable, onSave }: BriefChecklistProps)
         max={AVOID_MAX}
         editable={editable}
         addLabel="Add something to avoid"
-        placeholder="Add another"
+        placeholder="Add"
         pending={pendingAvoid}
         onPending={setPendingAvoid}
         onChange={setAvoid}
       />
 
-      {editable && (
+      {/* Nothing to save, nothing to press: the row appears with the first edit. */}
+      {editable && !unchanged && (
         <div className="brief__actions">
           <button
             type="submit"
@@ -295,8 +299,7 @@ export function BriefChecklist({ brief, editable, onSave }: BriefChecklistProps)
           >
             {saving ? "Saving…" : "Save brief"}
           </button>
-          {/* Said only once there is an edit to save. */}
-          {!unchanged && <p className="brief__hint">Free. Re-prices the plan.</p>}
+          <p className="visually-hidden">Free. Re-prices the plan.</p>
         </div>
       )}
       {error && (

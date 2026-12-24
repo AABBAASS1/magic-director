@@ -44,7 +44,7 @@ export function AnchorChoice({
 
   return (
     <div className="anchor">
-      {uploaded && <p className="anchor__text">Starts from your photo. Free.</p>}
+      {uploaded && <p className="anchor__text">Starts from your photo</p>}
       <label className="anchor__pick" htmlFor={inputId} aria-busy={busy}>
         <input
           id={inputId}
@@ -56,13 +56,13 @@ export function AnchorChoice({
           onChange={(event) => void pick(event.target.files?.[0], event.target)}
         />
         <span className="anchor__label">
-          {busy ? "Uploading…" : uploaded ? "Use another photo (free)" : "Use my own photo (free)"}
+          {busy ? "Uploading…" : uploaded ? "Use another photo" : "Start from my own photo"}
         </span>
       </label>
-      {/* The price it replaces, for screen readers; on screen the link says "free". */}
+      {/* The price it replaces, for screen readers; on screen the total says it once it changes. */}
       {!uploaded && (
         <span id={hintId} className="visually-hidden">
-          Instead of a generated first frame for {credits ?? 5} credits.
+          Free, instead of a generated first frame for {credits ?? 5} credits.
         </span>
       )}
       {error && (

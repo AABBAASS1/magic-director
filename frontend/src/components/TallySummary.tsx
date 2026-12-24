@@ -12,9 +12,8 @@ export interface TallySummaryProps {
 }
 
 /**
- * The tally folded to one line: what the run is forecast to cost (or has spent) of the
- * budget, a capsule meter, and Open. The full panel, with the figures and the formulas,
- * only appears when asked for, so a screen has one headline number and one place for math.
+ * The run's credits in one line: a figure, a bar with the cap at its end, and the whole
+ * line opens the full panel, where the other figures and the formulas are.
  */
 export function TallySummary({ tally, budget, monthlyCredits }: TallySummaryProps) {
   const [open, setOpen] = useState(false);
@@ -27,7 +26,7 @@ export function TallySummary({ tally, budget, monthlyCredits }: TallySummaryProp
         <p className="tallysum__line">
           <span className="num tallysum__figure">
             {`${formatCredits(ring.value)} of ${formatCredits(budget)} credits`}
-          </span>
+          </span>{" "}
           <span className="tallysum__label">{ring.label}</span>
         </p>
         <div className="tallysum__meter">
@@ -35,12 +34,15 @@ export function TallySummary({ tally, budget, monthlyCredits }: TallySummaryProp
         </div>
         <button
           type="button"
-          className="button button--small tallysum__toggle"
+          className="tallysum__toggle"
           aria-expanded={open}
           aria-controls={panelId}
+          aria-label={open ? "Close credit details" : "Open credit details"}
           onClick={() => setOpen((was) => !was)}
         >
-          {open ? "Close" : "Open"}
+          <svg viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M3 4.5 6 7.5l3-3" />
+          </svg>
         </button>
       </div>
       <div id={panelId} className="tallysum__panel">

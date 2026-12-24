@@ -12,7 +12,7 @@ function Mark({ kind }: { kind: "seen" | "missing" | "unclear" }) {
 }
 
 /**
- * What the vision check saw in this shot's draft, one chip per brief item the shot covers.
+ * What the vision check saw in this shot's draft, one line per brief item the shot covers.
  * A missing item is the only loud one, and it is tinted in the re-roll purple (the remedy's
  * colour), not alarm red. No verdict is said quietly: "Not checked" never blocks anything.
  */
