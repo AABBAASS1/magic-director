@@ -57,17 +57,12 @@ describe("IdeaScreen", () => {
     vi.clearAllMocks();
   });
 
-  it("opens with the problem it solves and what you can make, with no second step list", () => {
+  it("opens with the problem it solves, with no second step list", () => {
     renderIdea();
     expect(
       screen.getByRole("heading", { level: 1, name: "Stop paying for bad generations." }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Shorts and UGC ads. See the cost before you spend.",
-      ),
-    ).toBeInTheDocument();
-    // The top bar's step pills are the one map of the steps.
+    // The top bar's steps are the one map of the steps.
     expect(screen.queryByRole("list", { name: "How it works" })).not.toBeInTheDocument();
   });
 

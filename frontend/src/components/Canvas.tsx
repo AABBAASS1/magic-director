@@ -1,14 +1,6 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
-import { wirePath } from "../lib/wire";
+import { wirePath, type Wire } from "../lib/wire";
 import "./Canvas.css";
-
-/** A line between two nodes, named by their `data-node`. */
-export interface Wire {
-  from: string;
-  to: string;
-  /** `flagged`: this path needs you. `waiting`: nothing has gone down it yet. */
-  kind?: "flagged" | "waiting";
-}
 
 /**
  * The run as a board: the brief on the left, its shots in the middle, the final video on the
@@ -92,12 +84,4 @@ export function FinalGhost() {
       <span className="ghost ghost--final" data-node="final" aria-hidden="true" />
     </CanvasColumn>
   );
-}
-
-/** The usual fan: one node into every shot, every shot into the final video. */
-export function fanWires(from: string, shots: number, kind?: Wire["kind"]): Wire[] {
-  return Array.from({ length: shots }, (_, index) => [
-    { from, to: `shot-${index}`, kind },
-    { from: `shot-${index}`, to: "final", kind },
-  ]).flat() as Wire[];
 }

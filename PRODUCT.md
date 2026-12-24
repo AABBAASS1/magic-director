@@ -25,7 +25,7 @@ The only Magic Hour agent whose spending is enforced by tested code, not by the 
 
 ## Operating Context
 
-A five-step run: Idea → Plan + cost → Drafts → Final → Export. One persisted Run carries the whole flow. Every screen shows the credits tally (predicted, spent, saved, remaining budget, baseline formula). Demo mode runs with fake providers and no API keys and must be clearly labelled. Runs can pause at the budget cap and resume after an explicit, logged budget raise.
+A four-step run: Idea → Plan → Drafts → Final. One persisted Run carries the whole flow. Every screen shows the credits tally (predicted, spent, saved, remaining budget, baseline formula). Demo mode runs with fake providers and no API keys and must be clearly labelled. Runs can pause at the budget cap and resume after an explicit, logged budget raise.
 
 ## Capabilities and Constraints
 

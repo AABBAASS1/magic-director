@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import "./ShotFrame.css";
 
 export interface ShotFrameProps {
@@ -23,17 +23,16 @@ export function ShotFrame({ src, label, rendering, dimmed, children }: ShotFrame
   const [still] = useState(
     () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
   );
-  const [playing, setPlaying] = useState(!still);
-
-  // A new clip in the same frame (after a redo) starts the way the first one did.
-  useEffect(() => setPlaying(!still), [src, still]);
+  // Remembered per clip: a new one in the same frame (after a redo) starts as the first one did.
+  const [pressed, setPressed] = useState<{ src: string | null; playing: boolean } | null>(null);
+  const playing = pressed?.src === src ? pressed.playing : !still;
 
   function toggle() {
     const clip = video.current;
     if (!clip) return;
     if (playing) clip.pause();
     else void clip.play();
-    setPlaying(!playing);
+    setPressed({ src, playing: !playing });
   }
 
   const className = [

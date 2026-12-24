@@ -2,7 +2,8 @@
 .anchorcard {
   display: flex;
   flex-direction: column;
-  width: min(100%, clamp(15rem, 34svh, 20rem));
+  width: clamp(15rem, 34svh, 20rem);
+  max-width: 100%;
 }
 
 .anchorcard .frame {
@@ -22,4 +23,10 @@
   flex-direction: column;
   gap: var(--space-8);
   padding: var(--space-16);
+}
+
+@media (max-width: 1000px) {
+  .anchorcard {
+    width: 22rem;
+  }
 }

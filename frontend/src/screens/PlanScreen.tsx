@@ -16,7 +16,8 @@ import { AnchorChoice } from "../components/AnchorChoice";
 import { BriefChecklist } from "../components/BriefChecklist";
 import { ShotCostBars } from "../components/Charts";
 import { BriefNode } from "../components/BriefNode";
-import { Canvas, CanvasColumn, fanWires } from "../components/Canvas";
+import { Canvas, CanvasColumn } from "../components/Canvas";
+import { fanWires } from "../lib/wire";
 import { firstRenderWords } from "../lib/anchor";
 import { formatCredits, formatRate } from "../lib/format";
 import "./PlanScreen.css";
@@ -231,7 +232,7 @@ function PlanDetails({ run, forecast }: { run: RunOut; forecast: Forecast }) {
             <path d="M3 4.5 6 7.5l3-3" />
           </svg>
         </summary>
-        <div className="plan__details-body">
+        <div className="node plan__details-body">
           <CostSection run={run} editable={editable} saving={saving} save={save} />
           <ShotsTable shots={run.shots} forecast={forecast} />
           <section className="plan__math" aria-labelledby="plan-math-title">
@@ -351,9 +352,9 @@ function DecisionBar({
               disabled={!canApprove}
               aria-busy={approving}
               aria-label={
-                approving || overBudget
+                approving
                   ? undefined
-                  : `Approve, ${formatCredits(forecast.total)} credits`
+                  : `Approve, ${overBudget ? `up to ${formatCredits(run.budget)}` : formatCredits(forecast.total)} credits`
               }
               aria-describedby={overBudget ? "over-budget approve-starts" : "approve-starts"}
             >

@@ -11,9 +11,10 @@ and only pays for full quality on shots that actually match your idea.
 
 > **Honest status: this is a working concept, not a production integration.**
 > The planner, the budget math, the spend gate and the on-idea check are real, tested code.
-> **Video generation is a fake provider.** Each clip is a slow camera move over the
-> placeholder first frame, which is what you see above. The real Magic Hour API provider was
-> planned as Phase 3 and is not built. Credit prices in the catalog are illustrative, not Magic Hour's real price list.
+> **Video generation is a fake provider.** The clips above are short 3D scenes made for the
+> demo (`scripts/demo-clips`), not AI output, and in demo mode the check's verdict is scripted
+> too. The real Magic Hour API provider was planned as Phase 3 and is not built. Credit prices
+> in the catalog are illustrative, not Magic Hour's real price list.
 
 ## The problem
 
@@ -31,16 +32,16 @@ that plans a whole video and protects your credits while it does.
 |---|---|---|
 | **1. Idea** | One input box. Type an idea, press Enter. | [idea](docs/screenshots/1-idea.jpg) |
 | **2. Plan** | An LLM writes an editable brief (must show, keep out) and 3 shots. Code validates every answer. You see the forecast, retries included, against your budget. Nothing is spent yet. | [plan](docs/screenshots/2-plan.jpg) |
-| **3. First frame** | One cheap anchor image keeps the subject the same across shots. Use it, regenerate it, or upload your own photo for free. | |
-| **4. Drafts + check** | Cheap drafts render, and a storyboard strip shows every shot with its state. A vision model checks frames from each draft against the brief. A shot that misses ("the product in use missing") gets a suggested fix with the prompt diff and a price. Nothing re-renders without your click. | [flagged](docs/screenshots/4-drafts-flagged.jpg), [fix diff](docs/screenshots/5-fix-diff.jpg) |
+| **3. First frame** | One cheap anchor image keeps the subject the same across shots. Use it, regenerate it, or upload your own photo for free. | [first frame](docs/screenshots/3-first-frame.jpg) |
+| **4. Drafts + check** | Cheap drafts render onto a canvas. A shot that is fine runs straight to the final video. A vision model checks frames from each draft against the brief. A shot that misses ("the product in use missing") is drawn large, and its line goes through a suggested fix with a price. Nothing re-renders without your click. | [flagged](docs/screenshots/4-drafts-flagged.jpg), [fixed](docs/screenshots/5-fixed.jpg) |
 | **5. Final** | Full quality only for approved shots, stitched into one MP4, with a receipt that shows the math: spent, forecast, and credits saved versus rendering everything at full quality. | [final](docs/screenshots/7-final.jpg), [receipt](docs/screenshots/8-receipt.jpg) |
 
 <p>
-  <img src="docs/screenshots/2-plan.jpg" width="49%" alt="Plan screen with brief and credit forecast">
-  <img src="docs/screenshots/5-fix-diff.jpg" width="49%" alt="Drafts screen: a shot flagged by the on-brief check, with the suggested prompt fix">
+  <img src="docs/screenshots/2-plan.jpg" width="49%" alt="Plan: the brief, three shots and the price, joined by dotted lines">
+  <img src="docs/screenshots/4-drafts-flagged.jpg" width="49%" alt="Drafts: the shot that misses the brief is large and orange, its line going through the fix">
 </p>
 <p>
-  <img src="docs/screenshots/4-drafts-flagged.jpg" width="49%" alt="Drafts screen: one shot needs a fix">
+  <img src="docs/screenshots/5-fixed.jpg" width="49%" alt="Drafts after the fix: the can now pours, and all three shots run to the final video">
   <img src="docs/screenshots/8-receipt.jpg" width="49%" alt="Final video with the credit receipt">
 </p>
 
@@ -154,10 +155,10 @@ Open `http://localhost:5173` after `npm run dev`, with no keys set.
    item), save, and watch the price update. Approve the budget.
 3. **First frame.** Only the anchor image renders (5 credits). Press "Use this image", or
    regenerate it once, or choose your own photo instead.
-4. **Drafts.** Shot 2 comes back flagged ("the product in use missing") with a suggested fix.
-   Open it, read the old and new prompt with the changes marked, and press Re-roll for the
-   quoted price. The re-rolled shot passes the check. Approve all shots.
-5. **Final.** Full-quality renders for the approved shots, then download the MP4.
+4. **Drafts.** Shot 2 comes back flagged ("the product in use missing"), joined by an orange
+   line to a suggested fix. "See prompt" shows the old and new prompt with the changes
+   marked. Press "Apply fix 192". The new draft passes the check. Press "Make final".
+5. **Final.** Full-quality renders for the approved shots, then download the MP4. Receipt shows where every credit went.
 
 ### Demo numbers
 

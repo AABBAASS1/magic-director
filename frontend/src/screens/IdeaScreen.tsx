@@ -2,7 +2,8 @@ import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, createRun, listRuns } from "../api/client";
 import type { RunOut, RunSummary } from "../api/types";
-import { Canvas, CanvasColumn, FinalGhost, Ghosts, fanWires } from "../components/Canvas";
+import { Canvas, CanvasColumn, FinalGhost, Ghosts } from "../components/Canvas";
+import { fanWires } from "../lib/wire";
 import { STATUS_LABELS } from "../layout/runContext";
 import { formatCredits } from "../lib/format";
 import { runStepPath } from "../steps";

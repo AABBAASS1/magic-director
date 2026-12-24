@@ -92,7 +92,8 @@ def _demo_clip(spec: JobSpec) -> Path | None:
 
 def _demo_clip_input(clip: Path, width: int, height: int, seconds: int) -> list[str]:
     """ffmpeg arguments that fit a bundled clip to the shot's size and length."""
-    graph = f"setpts=PTS*{seconds / DEMO_CLIP_SECONDS:g},fps={FPS},scale={width}:{height}:flags=bicubic,setsar=1"
+    stretch = f"setpts=PTS*{seconds / DEMO_CLIP_SECONDS:g},fps={FPS}"
+    graph = f"{stretch},scale={width}:{height}:flags=bicubic,setsar=1"
     return ["-i", str(clip), "-vf", graph]
 
 

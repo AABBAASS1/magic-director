@@ -238,8 +238,7 @@ export function FeedbackBox({
           disabled={!enabled}
           onClick={() => setOpen(true)}
         >
-          Change
-          <span className="visually-hidden"> shot {shot.index + 1}</span>
+          Change <span className="visually-hidden">shot {shot.index + 1}</span>
         </button>
         {error && (
           <p className="field__error" role="alert">

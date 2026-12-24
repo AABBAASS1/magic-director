@@ -4,7 +4,8 @@ import type { RunOut, ShotOut, ShotStatus } from "../api/types";
 import { MoneyDetail, MoneyLine } from "../components/MoneyStory";
 import { PauseNotice } from "../components/PauseNotice";
 import { BriefNode } from "../components/BriefNode";
-import { Canvas, CanvasColumn, fanWires } from "../components/Canvas";
+import { Canvas, CanvasColumn } from "../components/Canvas";
+import { fanWires } from "../lib/wire";
 import { ShotFrame } from "../components/ShotFrame";
 import { ShowTheMath } from "../components/ShowTheMath";
 import { formatCredits } from "../lib/format";
@@ -71,7 +72,7 @@ export function FinalScreen() {
               <path d="M3 4.5 6 7.5l3-3" />
             </svg>
           </summary>
-          <div className="final__receipt-body">
+          <div className="node final__receipt-body">
             <div>
               <p className="final__facts">
                 {run.shots.length} shots, <span className="num">{seconds}</span> s,{" "}

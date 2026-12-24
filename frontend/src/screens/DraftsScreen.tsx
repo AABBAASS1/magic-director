@@ -17,7 +17,8 @@ import { FeedbackBox } from "../components/FeedbackBox";
 import { OnBriefChips } from "../components/OnBriefChips";
 import { PauseNotice } from "../components/PauseNotice";
 import { BriefNode } from "../components/BriefNode";
-import { Canvas, CanvasColumn, FinalGhost, Ghosts, type Wire, fanWires } from "../components/Canvas";
+import { Canvas, CanvasColumn, FinalGhost, Ghosts } from "../components/Canvas";
+import { type Wire, fanWires } from "../lib/wire";
 import { ShotFrame } from "../components/ShotFrame";
 import { useRunContext } from "../layout/runContext";
 import { makingFirstFrame } from "../lib/anchor";
@@ -197,6 +198,7 @@ function DraftsReview({ run, forecast }: { run: RunOut; forecast: Forecast }) {
                   brief={run.brief}
                   shot={shot}
                   price={prices.get(shot.index)}
+                  rendering={run.status === "DRAFTING"}
                   showActions={reviewing}
                   actionsEnabled={reviewable}
                   onChanged={refresh}
@@ -395,6 +397,7 @@ function ShotNode({
   brief,
   shot,
   price,
+  rendering,
   showActions,
   actionsEnabled,
   onChanged,
@@ -404,6 +407,8 @@ function ShotNode({
   brief: Brief | null;
   shot: ShotOut;
   price: ShotForecast | undefined;
+  /** Clips are still being made in this run. */
+  rendering: boolean;
   /** False once review is over (or paused): then the card is read-only. */
   showActions: boolean;
   actionsEnabled: boolean;
@@ -534,14 +539,16 @@ function ShotNode({
     <>
       <header className="shotnode__head">
         <h2 id={titleId} className="shotnode__title">
-          <span className="visually-hidden">Shot </span>
-          {number}
+          <span className="visually-hidden">Shot</span> {number}
         </h2>
-        {shot.draft_url && <OnBriefChips check={shot.check} covers={shot.covers} brief={brief} />}
-        {isApproved && <CheckMark />}
+        {/* A clip that has just landed is checked a moment later: until then, say nothing. */}
+        {shot.draft_url && (shot.check || !rendering) && (
+          <OnBriefChips check={shot.check} covers={shot.covers} brief={brief} />
+        )}
+        {isApproved && <p className="shotnode__approved">Approved</p>}
       </header>
       <p className="visually-hidden">{shot.description}</p>
-      <p className="visually-hidden">{SHOT_STATUS_TEXT[shot.status]}</p>
+      {!isApproved && <p className="visually-hidden">{SHOT_STATUS_TEXT[shot.status]}</p>}
       <p className="visually-hidden">{drafted ? "Draft" : "Full quality"}</p>
 
       {shot.status === "FAILED" && <p className="shotnode__failed">This render failed.</p>}
@@ -586,14 +593,5 @@ function ShotNode({
       <div className="shotnode__small">{frame}</div>
       <div className="shotnode__body">{body}</div>
     </article>
-  );
-}
-
-/** A small check drawn as two strokes, beside an approved shot's number. */
-function CheckMark() {
-  return (
-    <svg className="shotnode__check" viewBox="0 0 12 12" aria-hidden="true">
-      <path d="M2.5 6.4 4.9 8.7 9.5 3.6" />
-    </svg>
   );
 }

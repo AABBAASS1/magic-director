@@ -43,14 +43,10 @@
   font-weight: 650;
 }
 
-.shotnode__check {
-  width: 20px;
-  height: 20px;
-  fill: none;
-  stroke: var(--color-action);
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.shotnode__approved {
+  font-size: var(--text-subhead);
+  font-weight: 600;
+  color: var(--color-action);
 }
 
 .shotnode__actions {
@@ -139,6 +135,19 @@
 }
 
 @media (max-width: 560px) {
+  .shotnode__body {
+    min-width: 0;
+    padding: var(--space-12);
+  }
+
+  .shotnode__actions {
+    gap: 0 2px;
+  }
+
+  .shotnode__actions .button--small {
+    padding: 0 10px;
+  }
+
   .shotnode,
   .shotnode__body {
     width: 100%;

@@ -7,7 +7,7 @@ import { vi } from "vitest";
 import type { RunOut } from "../api/types";
 import type { RunContext } from "../layout/runContext";
 
-type Step = "plan" | "drafts" | "final" | "export";
+type Step = "plan" | "drafts" | "final";
 
 export function renderStep(step: Step, screen: ReactElement, run: RunOut) {
   const context: RunContext = {
@@ -16,7 +16,7 @@ export function renderStep(step: Step, screen: ReactElement, run: RunOut) {
     monthlyCredits: undefined,
     setMonthlyCredits: vi.fn(),
   };
-  const others = (["plan", "drafts", "final", "export"] as const).filter((slug) => slug !== step);
+  const others = (["plan", "drafts", "final"] as const).filter((slug) => slug !== step);
   const tree = (value: RunContext) => (
     <MemoryRouter initialEntries={[`/runs/${run.id}/${step}`]}>
       <Routes>
