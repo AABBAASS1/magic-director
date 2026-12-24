@@ -38,3 +38,13 @@ COLOUR MEANINGS (one each, retuned for dark; proved by frontend/scripts/contrast
 LABEL: "Concept for Magic Hour" pill in the top bar beside the demo chip. No Magic Hour logo, no claim of being official. Never Higgsfield's name, visuals or copy.
 
 ACCESSIBILITY: reduced transparency swaps glass for solid #1a1731; higher contrast hides the sky and uses solid surfaces with light edges; reduced motion stops the sky.
+
+## Update 2026-12-24: the canvas (owner decision, replaces the dusk mist)
+
+OWN-WORLD: a run drawn as nodes on a light dot grid, picked by the owner from ten mockups. The dusk, the glass, the pills, the orb and Funnel Display are retired. DESIGN.md is the reference; docs/plans/2026-12-24-canvas-ui.md says why.
+
+SIGNATURE: a shot that is fine runs straight to Final; a flagged one is large, outlined in orange, and its line goes through the fix. That is the only coloured line and the only primary button.
+
+SCOPE: four screens (Idea, Plan, Drafts, Final). Export is part of Final's receipt.
+
+COPY: labels and facts only, with a word limit per screen in src/test/wordBudget.test.tsx.

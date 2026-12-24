@@ -153,14 +153,13 @@ describe("nowNext: what is happening now and what you do next", () => {
     expect(nowNext(run, "drafts").next).toEqual({ kind: "go", to: "final", label: "Go to Final" });
   });
 
-  it("FINAL_READY: done; Final and Export already hold the download", () => {
+  it("FINAL_READY: done; Final already holds the download", () => {
     const run = makeRun({ status: "FINAL_READY", tally: makeTally({ closed: true }) });
     expect(nowNext(run, "final")).toEqual({
       activity: "done",
       now: "Done: your video is ready",
       next: { kind: "none", label: "Download your MP4" },
     });
-    expect(nowNext(run, "export").next.kind).toBe("none");
     expect(nowNext(run, "plan").next).toEqual({ kind: "go", to: "final", label: "See your video" });
   });
 
@@ -181,7 +180,6 @@ describe("stepStates: progress in the step nav", () => {
       plan: "upcoming",
       drafts: "upcoming",
       final: "upcoming",
-      export: "upcoming",
     });
   });
 
@@ -191,17 +189,15 @@ describe("stepStates: progress in the step nav", () => {
       plan: "done",
       drafts: "current",
       final: "upcoming",
-      export: "upcoming",
     });
   });
 
-  it("a finished run has every making step done and Export open", () => {
+  it("a finished run has every making step done and Final open", () => {
     expect(stepStates({ status: "FINAL_READY", stage: "final" })).toEqual({
       idea: "done",
       plan: "done",
       drafts: "done",
-      final: "done",
-      export: "current",
+      final: "current",
     });
   });
 

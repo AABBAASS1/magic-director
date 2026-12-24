@@ -35,8 +35,8 @@ describe("FeedbackBox", () => {
     const onPropose = vi.fn(async () => {});
     render(<FeedbackBox shot={shot()} enabled onPropose={onPropose} onConfirm={vi.fn()} onCancel={vi.fn()} />);
 
-    await user.click(screen.getByRole("button", { name: "Ask for a change" }));
-    const send = screen.getByRole("button", { name: "Suggest a change" });
+    await user.click(screen.getByRole("button", { name: /^Change shot/ }));
+    const send = screen.getByRole("button", { name: "Suggest" });
     expect(send).toBeDisabled();
     await user.type(screen.getByRole("textbox", { name: /What should change/ }), "  Make the bottle bigger ");
     expect(screen.getByText(/Free\. Nothing renders until you OK the price/)).toBeInTheDocument();
@@ -46,7 +46,7 @@ describe("FeedbackBox", () => {
 
   it("limits feedback to 500 characters", async () => {
     render(<FeedbackBox shot={shot()} enabled onPropose={vi.fn()} onConfirm={vi.fn()} onCancel={vi.fn()} />);
-    await userEvent.setup().click(screen.getByRole("button", { name: "Ask for a change" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: /^Change shot/ }));
     expect(screen.getByRole("textbox", { name: /What should change/ })).toHaveAttribute("maxlength", "500");
   });
 

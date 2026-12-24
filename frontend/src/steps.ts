@@ -1,12 +1,11 @@
 import type { RunStatus } from "./api/types";
 
-/** The five steps of a run, in order. The slug is the URL segment under /runs/:id/. */
+/** The four steps of a run, in order. The slug is the URL segment under /runs/:id/. */
 export const STEPS = [
   { slug: "idea", label: "Idea" },
   { slug: "plan", label: "Plan" },
   { slug: "drafts", label: "Drafts" },
   { slug: "final", label: "Final" },
-  { slug: "export", label: "Export" },
 ] as const;
 
 export type StepSlug = (typeof STEPS)[number]["slug"];
@@ -25,7 +24,6 @@ const STEP_FOR_STATUS: Record<RunStatus, StepSlug> = {
   PAUSED_BUDGET: "drafts",
   FAILED: "drafts",
   FINALIZING: "final",
-  // A finished run opens on Final, where its video plays; Export is one click on.
   FINAL_READY: "final",
 };
 

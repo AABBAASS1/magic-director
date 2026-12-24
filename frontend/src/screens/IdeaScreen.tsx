@@ -2,6 +2,8 @@ import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, createRun, listRuns } from "../api/client";
 import type { RunOut, RunSummary } from "../api/types";
+import { Canvas, CanvasColumn, FinalGhost, Ghosts } from "../components/Canvas";
+import { fanWires } from "../lib/wire";
 import { STATUS_LABELS } from "../layout/runContext";
 import { formatCredits } from "../lib/format";
 import { runStepPath } from "../steps";
@@ -95,112 +97,106 @@ export function IdeaScreen() {
 
   return (
     <div className="idea">
-      <div className="idea__center">
-        <header className="idea__hero">
+      <Canvas layout="idea" wires={fanWires("idea", 3, "waiting")}>
+        <CanvasColumn>
           <h1 className="idea__headline">Stop paying for bad generations.</h1>
-          <p className="idea__lead" id="idea-hint">
-            Shorts and UGC ads. See the cost before you spend.
-          </p>
-        </header>
 
-        {/* The one control on the page: the idea box, right under the headline. */}
-        <form className="idea__dock" onSubmit={onSubmit} noValidate>
-          {/* A real label for screen readers; the placeholder and headline say it on screen. */}
-          <label htmlFor="idea-text" className="visually-hidden">
-            What do you want to make?
-          </label>
-          <div className="idea__pill">
-            <textarea
-              id="idea-text"
-              className="idea__text"
-              rows={1}
-              maxLength={MAX_IDEA_CHARS}
-              value={idea}
-              placeholder="A 15-second Short about…"
-              onChange={(event) => changeIdea(event.target.value)}
-              onKeyDown={onKeyDown}
-              aria-keyshortcuts="Enter"
-              aria-describedby={showCount ? "idea-hint idea-count" : "idea-hint"}
-            />
-            <button
-              type="submit"
-              // While a suggestion is on screen, it is the main way on; this steps back.
-              className={`idea__send ${comingSoon ? "button" : "button button--primary"}`}
-              disabled={!canSubmit}
-              aria-busy={busy}
-            >
-              {busy ? "Planning…" : "Plan it"}
-              <svg className="idea__arrow" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" />
-              </svg>
-            </button>
-          </div>
-          {showCount && (
-            <span className="field__hint idea__count" id="idea-count">
-              <span className="num">{idea.length.toLocaleString("en-US")}</span> of 4,000 characters
-            </span>
-          )}
-          <ul className="idea__example-list" aria-label="Example ideas">
-            {EXAMPLE_IDEAS.map((example) => (
-              <li key={example.label}>
-                <button
-                  type="button"
-                  className="idea__example"
-                  aria-label={`Use example: ${example.idea}`}
-                  title={example.idea}
-                  onClick={() => changeIdea(example.idea)}
-                >
-                  {example.label}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </form>
-
-        {error && (
-          <p className="screen__error" role="alert">
-            The idea was not planned: {error}
-          </p>
-        )}
-
-        {comingSoon && (
-          <section className="card idea__coming-soon" aria-labelledby="coming-soon-title">
-            <h2
-              id="coming-soon-title"
-              className="idea__coming-soon-title"
-              tabIndex={-1}
-              ref={comingSoonHeading}
-            >
-              That format is coming soon
-            </h2>
-            <p>
-              Imagine Engine makes Shorts for now, and &ldquo;{comingSoon.idea}&rdquo; needs a
-              longer format.
-              {comingSoon.suggestion ? " Here is a Short it can make today:" : ""}
-            </p>
-            {comingSoon.suggestion ? (
-              <>
-                <p className="idea__suggestion">{comingSoon.suggestion}</p>
-                <div>
+          <form className="idea__form" onSubmit={onSubmit} noValidate>
+            {/* A real label for screen readers; the placeholder says it on screen. */}
+            <label htmlFor="idea-text" className="visually-hidden">
+              What do you want to make?
+            </label>
+            <div className="node idea__box" data-node="idea">
+              <textarea
+                id="idea-text"
+                className="idea__text"
+                rows={3}
+                maxLength={MAX_IDEA_CHARS}
+                value={idea}
+                placeholder="A 15-second Short about…"
+                onChange={(event) => changeIdea(event.target.value)}
+                onKeyDown={onKeyDown}
+                aria-keyshortcuts="Enter"
+                aria-describedby={showCount ? "idea-count" : undefined}
+              />
+              <button
+                type="submit"
+                // While a suggestion is on screen, it is the main way on; this steps back.
+                className={`idea__send ${comingSoon ? "button" : "button button--primary"}`}
+                disabled={!canSubmit}
+                aria-busy={busy}
+              >
+                {busy ? "Planning…" : "Plan it"}
+              </button>
+            </div>
+            {showCount && (
+              <span className="field__hint idea__count" id="idea-count">
+                <span className="num">{idea.length.toLocaleString("en-US")}</span> of 4,000 characters
+              </span>
+            )}
+            <ul className="idea__example-list" aria-label="Example ideas">
+              {EXAMPLE_IDEAS.map((example) => (
+                <li key={example.label}>
                   <button
                     type="button"
-                    className="button button--primary"
-                    disabled={busy}
-                    aria-busy={busy}
-                    onClick={() => void plan(comingSoon.suggestion ?? "")}
+                    className="idea__example"
+                    aria-label={`Use example: ${example.idea}`}
+                    title={example.idea}
+                    onClick={() => changeIdea(example.idea)}
                   >
-                    Make this Short instead
+                    {example.label}
                   </button>
-                </div>
-              </>
-            ) : (
-              <p>No Short suggestion came back; edit the idea and plan it again.</p>
-            )}
-          </section>
-        )}
-      </div>
+                </li>
+              ))}
+            </ul>
+          </form>
 
-      <RecentRuns />
+          {error && (
+            <p className="screen__error" role="alert">
+              The idea was not planned: {error}
+            </p>
+          )}
+
+          {comingSoon && (
+            <section className="node idea__coming-soon" aria-labelledby="coming-soon-title">
+              <h2
+                id="coming-soon-title"
+                className="idea__coming-soon-title"
+                tabIndex={-1}
+                ref={comingSoonHeading}
+              >
+                That format is coming soon
+              </h2>
+              <p>
+                Imagine Engine makes Shorts for now, and &ldquo;{comingSoon.idea}&rdquo; needs a
+                longer format.
+                {comingSoon.suggestion ? " Here is a Short it can make today:" : ""}
+              </p>
+              {comingSoon.suggestion ? (
+                <>
+                  <p className="idea__suggestion">{comingSoon.suggestion}</p>
+                  <div>
+                    <button
+                      type="button"
+                      className="button button--primary"
+                      disabled={busy}
+                      aria-busy={busy}
+                      onClick={() => void plan(comingSoon.suggestion ?? "")}
+                    >
+                      Make this Short instead
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <p>No Short suggestion came back; edit the idea and plan it again.</p>
+              )}
+            </section>
+          )}
+          <RecentRuns />
+        </CanvasColumn>
+        <Ghosts shots={3} />
+        <FinalGhost />
+      </Canvas>
     </div>
   );
 }

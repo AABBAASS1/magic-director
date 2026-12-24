@@ -1,4 +1,4 @@
-import { type FormEvent, useId, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 import { ApiError } from "../api/client";
 import type { PromptChangeOut, ShotOut } from "../api/types";
 import { errorText, sentence } from "../lib/errors";
@@ -19,6 +19,8 @@ export interface FeedbackBoxProps {
   onCancel: (change: PromptChangeOut) => Promise<void>;
   /** The shot was flagged: its fix is the screen's one primary action. */
   primary?: boolean;
+  /** The other way out of a suggestion, drawn beside Apply: keeping the shot as it is. */
+  beside?: ReactNode;
 }
 
 /** A prompt's words, with the changed ones marked: struck when removed, highlighted when added. */
@@ -61,12 +63,12 @@ function changedRuns(parts: DiffPart[], kind: "added" | "removed"): string {
     .join(" … ");
 }
 
-/** Applied and cancelled rewrites in one quiet line each. */
+/** Applied and cancelled rewrites, spoken here; the receipt shows them once the video is done. */
 function History({ history }: { history: PromptChangeOut[] }) {
   const done = history.filter((change) => change.status !== "proposed");
   if (done.length === 0) return null;
   return (
-    <ul className="fb__history" aria-label="Earlier changes to this shot">
+    <ul className="visually-hidden" aria-label="Earlier changes to this shot">
       {done.map((change) => (
         <li key={change.id}>
           {change.status === "applied" ? "Changed" : "Kept the old prompt"}:{" "}
@@ -89,11 +91,12 @@ export function FeedbackBox({
   onConfirm,
   onCancel,
   primary = false,
+  beside,
 }: FeedbackBoxProps) {
   const inputId = useId();
   const hintId = useId();
   const [text, setText] = useState("");
-  // The box starts as one quiet link, so a row of shots is not a row of empty fields.
+  // The box starts as one quiet button, so a row of shots is not a row of empty fields.
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<"propose" | "confirm" | "cancel" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -145,32 +148,20 @@ export function FeedbackBox({
     return (
       <div className="fb">
         <div className="fb__proposal" role="group" aria-label="Suggested change">
-          <h3 className="fb__title">
+          <h3 className={proposal.source === "check" ? "visually-hidden" : "fb__title"}>
             {proposal.source === "check" ? "Suggested fix" : `You asked: ${proposal.feedback}`}
           </h3>
           {/* Only the changed words by default; the whole prompt is one tap deeper. */}
           {added && (
             <p className="fb__change">
-              <span className="fb__tag">Adds</span> <ins>{added}</ins>
+              <span className="visually-hidden">Adds</span> <ins>{added}</ins>
             </p>
           )}
           {removed && (
             <p className="fb__change">
-              <span className="fb__tag">Drops</span> <del>{removed}</del>
+              <span className="visually-hidden">Drops</span> <del>{removed}</del>
             </p>
           )}
-          <details className="fb__full">
-            <summary className="fb__see">See prompt</summary>
-            <p className="fb__why">{proposal.reason}</p>
-            <div className="fb__prompt">
-              <span className="fb__tag">Before</span>
-              <p className="fb__old">{diff && <Marked parts={diff.before} />}</p>
-            </div>
-            <div className="fb__prompt">
-              <span className="fb__tag">After</span>
-              <p className="fb__new">{diff && <Marked parts={diff.after} />}</p>
-            </div>
-          </details>
           {priceMoved && (
             <p className="field__hint fb__moved" role="alert">
               The price changed to {formatCredits(proposal.quote)}. Press {applyWord} again.
@@ -184,7 +175,7 @@ export function FeedbackBox({
           <div className="fb__actions">
             <button
               type="button"
-              className={`button button--small ${primary ? "button--primary" : "button--reroll"}`}
+              className={`button button--small ${primary ? "button--primary" : ""}`}
               disabled={!enabled || busy !== null}
               aria-busy={busy === "confirm"}
               aria-label={`${applyWord}, ${formatCredits(proposal.quote)} credits`}
@@ -196,8 +187,28 @@ export function FeedbackBox({
               }
             >
               {applyWord}
-              <span className="fb__price num">{formatCredits(proposal.quote)}</span>
+              <span className="price num">{formatCredits(proposal.quote)}</span>
             </button>
+            {beside}
+          </div>
+          {error && (
+            <p className="field__error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="fb__more">
+            <details className="fb__full">
+              <summary className="fb__see">See prompt</summary>
+              <p className="fb__why">{proposal.reason}</p>
+              <div className="fb__prompt">
+                <span className="fb__tag">Before</span>
+                <p className="fb__old">{diff && <Marked parts={diff.before} />}</p>
+              </div>
+              <div className="fb__prompt">
+                <span className="fb__tag">After</span>
+                <p className="fb__new">{diff && <Marked parts={diff.after} />}</p>
+              </div>
+            </details>
             <button
               type="button"
               className="text-action fb__cancel"
@@ -212,11 +223,6 @@ export function FeedbackBox({
               Cancel
             </button>
           </div>
-          {error && (
-            <p className="field__error" role="alert">
-              {error}
-            </p>
-          )}
         </div>
         <History history={shot.history} />
       </div>
@@ -226,16 +232,14 @@ export function FeedbackBox({
   if (!open) {
     return (
       <div className="fb">
-        <div>
-          <button
-            type="button"
-            className="text-action fb__open"
-            disabled={!enabled}
-            onClick={() => setOpen(true)}
-          >
-            Ask for a change
-          </button>
-        </div>
+        <button
+          type="button"
+          className="button button--small button--quiet"
+          disabled={!enabled}
+          onClick={() => setOpen(true)}
+        >
+          Change <span className="visually-hidden">shot {shot.index + 1}</span>
+        </button>
         {error && (
           <p className="field__error" role="alert">
             {error}
@@ -247,9 +251,9 @@ export function FeedbackBox({
   }
 
   return (
-    <div className="fb">
+    <div className="fb fb--open">
       <form className="fb__form" onSubmit={propose}>
-        <label className="fb__label" htmlFor={inputId}>
+        <label className="visually-hidden" htmlFor={inputId}>
           What should change?
         </label>
         <div className="fb__row">
@@ -259,7 +263,7 @@ export function FeedbackBox({
             type="text"
             value={text}
             maxLength={FEEDBACK_MAX}
-            placeholder="Make the bottle bigger"
+            placeholder="What should change?"
             disabled={!enabled || busy !== null}
             aria-describedby={hintId}
             // oxlint-disable-next-line jsx-a11y/no-autofocus -- focus follows the press that opened it
@@ -272,13 +276,13 @@ export function FeedbackBox({
             disabled={!enabled || trimmed === "" || busy !== null}
             aria-busy={busy === "propose"}
           >
-            {busy === "propose" ? "Thinking…" : "Suggest a change"}
+            {busy === "propose" ? "Thinking…" : "Suggest"}
           </button>
           <button type="button" className="text-action" disabled={busy !== null} onClick={() => setOpen(false)}>
             Close
           </button>
         </div>
-        <p className="field__hint" id={hintId}>
+        <p className="visually-hidden" id={hintId}>
           Free. Nothing renders until you OK the price.
         </p>
       </form>

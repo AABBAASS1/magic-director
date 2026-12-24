@@ -71,7 +71,7 @@ def test_upload_at_exactly_the_limit_is_accepted() -> None:
 # ---- the fake provider ----------------------------------------------------------------
 
 
-def test_fake_provider_anchor_is_a_real_360x640_png(catalog: Catalog, tmp_path: Path) -> None:
+def test_fake_provider_anchor_is_a_real_9_16_png(catalog: Catalog, tmp_path: Path) -> None:
     provider = FakeVideoProvider(catalog)
     spec = JobSpec(shot_id=ANCHOR_SHOT_ID, kind=JobKind.ANCHOR, model="z-image-turbo",
                    resolution="640px", seconds=0, prompt="a bottle")
@@ -79,7 +79,7 @@ def test_fake_provider_anchor_is_a_real_360x640_png(catalog: Catalog, tmp_path: 
     path = provider.fetch(provider.submit(spec), tmp_path / "anchor.png")
     data = path.read_bytes()
     assert data.startswith(b"\x89PNG\r\n\x1a\n")
-    assert struct.unpack(">II", data[16:24]) == (360, 640)
+    assert struct.unpack(">II", data[16:24]) == (540, 960)
     assert validate_upload(data, max_mb=10) == "png"
 
 

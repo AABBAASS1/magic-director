@@ -1,23 +1,14 @@
+/* The first frame, large enough to judge, with what it unlocks underneath. */
 .anchorcard {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-24) var(--space-48);
+  flex-direction: column;
+  width: clamp(15rem, 34svh, 20rem);
+  max-width: 100%;
 }
 
-/* The 9:16 first frame, as large as the view allows without scrolling past its buttons. */
-.anchorcard__frame {
-  position: relative;
-  display: grid;
-  place-items: center;
-  height: min(27rem, 50svh);
-  aspect-ratio: 9 / 16;
-  max-width: 100%;
+.anchorcard .frame {
   margin: 0;
-  overflow: hidden;
-  border-radius: var(--radius-frame);
-  background: radial-gradient(circle at 30% 20%, #2a2548, #120f24 70%);
-  box-shadow: inset 0 0 0 1px var(--color-hairline), var(--shadow-frame);
+  border-radius: var(--radius-node) var(--radius-node) 0 0;
 }
 
 .anchorcard__image {
@@ -27,99 +18,15 @@
   object-fit: cover;
 }
 
-.anchorcard__frame--making::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    100deg,
-    transparent 30%,
-    color-mix(in srgb, var(--color-drafts) 40%, transparent) 50%,
-    transparent 70%
-  );
-  background-size: 250% 100%;
-  animation: anchor-making 1.6s var(--ease-settle) infinite;
-}
-
-@keyframes anchor-making {
-  from {
-    background-position: 120% 0;
-  }
-  to {
-    background-position: -120% 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .anchorcard__frame--making::after {
-    animation: none;
-    background: color-mix(in srgb, var(--color-drafts) 18%, transparent);
-  }
-}
-
-.anchorcard__making {
-  position: relative;
-  z-index: 1;
-  padding: 0 var(--space-16);
-  text-align: center;
-  font-size: var(--text-subhead);
-  font-weight: 600;
-  color: var(--color-ink-muted);
-}
-
 .anchorcard__side {
   display: flex;
-  flex: 1 1 17rem;
   flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-24);
-  max-width: 24rem;
-  min-width: 0;
-}
-
-.anchorcard__lead {
-  font-size: var(--text-body);
-  line-height: var(--leading-body);
-  color: var(--color-ink-muted);
-}
-
-.anchorcard__go {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
   gap: var(--space-8);
+  padding: var(--space-16);
 }
 
-/* The one other choice: a quiet text action under the primary. */
-.anchorcard__again {
-  margin-top: calc(var(--space-12) * -1);
-  font-size: var(--text-footnote);
-}
-
-.anchorcard__price {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 9px;
-  margin-left: var(--space-8);
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.24);
-  font-weight: 700;
-}
-
-@media (max-width: 560px) {
+@media (max-width: 1000px) {
   .anchorcard {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .anchorcard__frame {
-    height: min(30rem, 56svh);
-    align-self: center;
-  }
-
-  .anchorcard__side,
-  .anchorcard__go .button {
-    max-width: none;
-    width: 100%;
+    width: 22rem;
   }
 }

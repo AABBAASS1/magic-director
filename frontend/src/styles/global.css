@@ -1,7 +1,4 @@
-/*
- * Funnel type, a moving mist behind frosted glass, rounded pill controls
- * (.impeccable/surfaces/frontend-src-app-tsx.md, owner instruction of 2026-12-14).
- */
+/* The board, the controls and the type every screen shares (tokens in tokens.css). */
 
 *,
 *::before,
@@ -25,11 +22,10 @@ body {
   font-optical-sizing: auto;
   font-size: var(--text-body);
   line-height: var(--leading-body);
-  letter-spacing: -0.012em;
-  caret-color: var(--color-violet);
+  caret-color: var(--color-action);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  background-color: var(--color-canvas);
+  background: var(--color-canvas) radial-gradient(circle, var(--color-dot) 1.2px, transparent 1.6px) 0 0 / 26px 26px;
 }
 
 h1,
@@ -49,16 +45,9 @@ h3 {
   text-wrap: balance;
 }
 
-/* Size-specific tracking: large type tightens, small type opens up. */
 h1 {
-  font-family: var(--font-display);
-  font-weight: 500;
-  letter-spacing: -0.025em;
-  line-height: 1.08;
-}
-
-h2 {
-  letter-spacing: -0.01em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 p {
@@ -66,8 +55,8 @@ p {
 }
 
 ::selection {
-  background: rgba(139, 115, 255, 0.4);
-  color: var(--color-ink);
+  background: var(--color-action);
+  color: #fff;
 }
 
 :focus-visible {
@@ -76,7 +65,7 @@ p {
 }
 
 a {
-  color: var(--color-link);
+  color: var(--color-action);
   text-decoration: none;
 }
 
@@ -102,81 +91,22 @@ a:hover {
   border: 0;
 }
 
-/* ---- material card: the one surface level; never one inside another ---- */
-
-.card {
-  background: var(--color-card);
-  -webkit-backdrop-filter: var(--blur-glass);
-  backdrop-filter: var(--blur-glass);
-  border-radius: var(--radius-card);
-  /* A lit top edge, so glass reads as glass on the dark sky. */
-  box-shadow: inset 0 1px 0 var(--color-glass-edge), var(--shadow-card);
-  padding: var(--space-24);
-}
-
-/* Things arrive: a short rise and fade, critically damped. */
-.rise {
-  animation: rise-in var(--duration-appear) var(--ease-settle) both;
-}
-
-@keyframes rise-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-}
-
-/* A small rounded label: status, demo, over budget. */
+/* A short label in a table or a form: plain coloured words, no box around them. */
 .pill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  padding: 3px 10px;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-caption);
+  font-size: var(--text-footnote);
   font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: 0;
-  white-space: nowrap;
-  color: var(--color-ink);
-  background: var(--color-glass);
-}
-
-/* A neutral verdict on glass: light on a raised pill, so blue keeps meaning full quality. */
-.pill--neutral {
-  color: var(--color-ink);
-  background: var(--color-raised);
 }
 
 .pill--blue {
-  color: var(--color-blue-text);
-  background: var(--color-fq-tint);
+  color: var(--color-full-quality);
 }
 
 .pill--teal {
-  color: var(--color-teal-text);
-  background: var(--color-teal-tint);
-}
-
-.pill--green {
-  color: var(--color-saved-text);
-  background: var(--color-saved-tint);
+  color: var(--color-drafts);
 }
 
 .pill--red {
   color: var(--color-cap-text);
-  background: var(--color-cap-tint);
-}
-
-.pill--purple {
-  color: var(--color-reroll-text);
-  background: var(--color-reroll-tint);
 }
 
 /* A coloured dot that keys a hue to its meaning. */
@@ -189,97 +119,96 @@ a:hover {
 }
 
 .dot--drafts {
-  background: var(--fill-drafts);
+  background: var(--color-drafts);
 }
 
 .dot--full-quality {
-  background: var(--fill-full-quality);
+  background: var(--color-full-quality);
 }
 
 .dot--reroll {
-  background: var(--fill-reroll);
+  background: var(--color-reroll);
 }
 
 .dot--saved {
-  background: var(--fill-saved);
+  background: var(--color-saved);
 }
 
-/* ---- buttons: pills ---- */
+/* ---- buttons ---- */
 
 .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-8);
-  min-height: 44px;
+  min-height: 48px;
   padding: 0 var(--space-20);
   font: inherit;
-  font-size: var(--text-subhead);
+  font-size: var(--text-callout);
   font-weight: 600;
-  letter-spacing: -0.01em;
   line-height: var(--leading-tight);
-  /* Light violet for text on the violet tint (see scripts/contrast.mjs). */
-  color: var(--color-link);
-  background: var(--color-action-tint);
+  color: var(--color-ink);
+  background: var(--color-fill);
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   cursor: pointer;
   text-decoration: none;
-  transition:
-    background-color 150ms ease-out,
-    box-shadow 150ms ease-out,
-    transform var(--duration-press) ease-out;
+  white-space: nowrap;
+  transition: background-color 150ms ease-out;
 }
 
 .button:hover {
-  background: var(--color-action-tint-strong);
+  background: var(--color-fill-strong);
   text-decoration: none;
 }
 
-/* Feedback on pointer-down: the control gives a little under the press. */
-.button:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
-/* The one primary per screen: a lit violet pill with a soft coloured shadow. */
+/* The one primary per screen. */
 .button--primary {
-  min-height: 50px;
-  padding: 0 var(--space-24);
-  font-size: var(--text-callout);
   color: var(--color-on-fill);
-  background: var(--fill-primary);
-  box-shadow: var(--shadow-primary);
+  background: var(--color-action);
 }
 
 .button--primary:hover {
-  background: var(--fill-primary-hover);
+  background: var(--color-action-hover);
 }
 
 .button--small {
-  min-height: 34px;
-  padding: 0 var(--space-12);
-  font-size: var(--text-footnote);
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: var(--text-subhead);
+}
+
+/* The other choices beside a button: words only. */
+.button--quiet {
+  padding: 0 var(--space-8);
+  color: var(--color-ink-muted);
+  background: none;
+}
+
+.button--quiet:hover {
+  color: var(--color-ink);
 }
 
 .button:disabled,
 .button:disabled:hover {
-  color: rgba(244, 242, 255, 0.5);
+  color: var(--color-ink-muted);
   background: var(--color-fill);
-  box-shadow: none;
   cursor: not-allowed;
 }
 
-/* Not yet: a quiet glass pill with readable muted text, not a greyed-out violet one. */
-.button--primary:disabled,
-.button--primary:disabled:hover {
-  color: var(--color-ink-muted);
-  background: var(--color-fill);
-  box-shadow: none;
-  opacity: 1;
+.button--quiet:disabled,
+.button--quiet:disabled:hover {
+  background: none;
 }
 
 .button[aria-busy="true"] {
   cursor: progress;
+}
+
+/* What pressing the button costs, in credits. */
+.price {
+  font-weight: 500;
+  opacity: 0.85;
 }
 
 .text-action {
@@ -290,10 +219,15 @@ a:hover {
   font: inherit;
   font-size: var(--text-subhead);
   font-weight: 600;
-  color: var(--color-link);
+  color: var(--color-action);
   background: none;
   border: 0;
   cursor: pointer;
+}
+
+.text-action:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 /* ---- "Show the math": a rounded row with a turning chevron ---- */
@@ -303,7 +237,7 @@ a:hover {
   line-height: var(--leading-snug);
   letter-spacing: 0;
   color: var(--color-ink-muted);
-  border-radius: var(--radius-field);
+  border-radius: var(--radius-control);
 }
 
 .math__summary {
@@ -316,9 +250,9 @@ a:hover {
   font-size: var(--text-subhead);
   font-weight: 600;
   letter-spacing: -0.01em;
-  color: var(--color-link);
+  color: var(--color-action);
   background: var(--color-fill);
-  border-radius: var(--radius-field);
+  border-radius: var(--radius-control);
   cursor: pointer;
   list-style: none;
   user-select: none;
@@ -441,7 +375,7 @@ a:hover {
   color: var(--color-ink);
   background: var(--color-fill);
   border: 0;
-  border-radius: var(--radius-field);
+  border-radius: var(--radius-control);
   outline: none;
   transition:
     background-color 150ms ease-out,
@@ -458,19 +392,19 @@ a:hover {
   background: var(--color-fill-strong);
 }
 
-/* Focus: the field lifts to a solid dusk surface with a violet ring. */
+/* Focus: the field turns white with a green ring. */
 .input:focus-visible,
 .select:focus-visible,
 .textarea:focus-visible,
 .input:focus,
 .textarea:focus {
-  background: var(--color-card-solid);
-  box-shadow: 0 0 0 3px rgba(139, 115, 255, 0.55);
+  background: var(--color-node);
+  box-shadow: 0 0 0 2px var(--color-action);
 }
 
 .input::placeholder,
 .textarea::placeholder {
-  color: rgba(189, 184, 220, 0.8);
+  color: var(--color-ink-muted);
 }
 
 .input:disabled,
@@ -483,7 +417,7 @@ a:hover {
 
 .input[aria-invalid="true"] {
   background: var(--color-cap-tint);
-  box-shadow: 0 0 0 2px rgba(255, 97, 89, 0.7);
+  box-shadow: 0 0 0 2px var(--color-cap);
 }
 
 .textarea {
@@ -505,7 +439,7 @@ a:hover {
   width: 20px;
   height: 20px;
   margin: 0;
-  accent-color: var(--color-violet);
+  accent-color: var(--color-action);
 }
 
 /* ---- segmented control: radios in a rounded track, the choice a raised glass pill ---- */
@@ -552,8 +486,8 @@ a:hover {
 }
 
 .segmented__option input:checked + .segmented__label {
-  background: var(--color-raised);
-  box-shadow: inset 0 1px 0 var(--color-glass-edge), 0 2px 8px rgba(5, 3, 20, 0.4);
+  background: var(--color-node);
+  box-shadow: 0 1px 2px rgba(60, 50, 30, 0.2);
 }
 
 .segmented__option input:active:not(:disabled) + .segmented__label {
@@ -585,23 +519,23 @@ a:hover {
 }
 
 .swatch--drafts {
-  background: var(--fill-drafts);
+  background: var(--color-drafts);
 }
 
 .swatch--full-quality {
-  background: var(--fill-full-quality);
+  background: var(--color-full-quality);
 }
 
 .swatch--spent {
-  background: var(--fill-spent);
+  background: var(--color-spent);
 }
 
 .swatch--saved {
-  background: var(--fill-saved);
+  background: var(--color-saved);
 }
 
 .swatch--reroll {
-  background: var(--fill-reroll);
+  background: var(--color-reroll);
 }
 
 /* ---- reduced motion, transparency and higher contrast ---- */
@@ -624,25 +558,10 @@ a:hover {
     transition: opacity 150ms linear, content-visibility 150ms allow-discrete;
   }
 
-  .rise {
-    animation: fade-in 150ms linear both;
-  }
-
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .card {
-    background: var(--color-card-solid);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
 }
 
 @media (prefers-contrast: more) {
-  .card {
-    background: var(--color-card-solid);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+  .node {
     box-shadow: 0 0 0 1px var(--color-ink);
   }
 

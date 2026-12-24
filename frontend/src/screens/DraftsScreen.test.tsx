@@ -82,24 +82,15 @@ function pausedRun(overrides: Partial<RunOut> = {}): RunOut {
   });
 }
 
-const RENDER_FULL = /^Make the final video/;
+const RENDER_FULL = /^Make final, [0-9,]+ credits$/;
+
+/** Every button but the frames' own pause and play. */
+const actionButtons = () =>
+  screen.queryAllByRole("button").filter((button) => !button.classList.contains("frame__toggle"));
 
 describe("DraftsScreen", () => {
   afterEach(() => {
     vi.clearAllMocks();
-  });
-
-  it("shows every shot as a storyboard strip whose tiles jump to their cards", () => {
-    renderStep("drafts", <DraftsScreen />, draftsRun(["DRAFT_READY", "DRAFT_READY", "DRAFTING"]));
-
-    const strip = screen.getByRole("list", { name: "Shots at a glance" });
-    expect(within(strip).getAllByRole("listitem")).toHaveLength(3);
-    const link = within(strip).getByRole("link", { name: /Shot 2/ });
-    expect(link).toHaveAttribute("href", "#shot-1");
-    // The tile's target exists: the card's list item carries that id.
-    expect(document.getElementById("shot-1")).toContainElement(
-      screen.getByRole("heading", { name: "Shot 2" }),
-    );
   });
 
   it("render full quality disabled until all approved", async () => {
@@ -131,7 +122,7 @@ describe("DraftsScreen", () => {
       }),
     );
     expect(
-      screen.getByRole("button", { name: "Make the final video, 700 credits" }),
+      screen.getByRole("button", { name: "Make final, 700 credits" }),
     ).toBeInTheDocument();
   });
 
@@ -154,7 +145,7 @@ describe("DraftsScreen", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: "Approve all 2 and make the final video, 720 credits",
+        name: "Make final, approving all 2, 720 credits",
       }),
     );
     expect(approveShotMock.mock.calls).toEqual([
@@ -169,7 +160,7 @@ describe("DraftsScreen", () => {
     renderStep("drafts", <DraftsScreen />, draftsRun(["APPROVED", "DRAFT_READY", "DRAFT_READY"]));
 
     const approveRest = screen.getByRole("button", {
-      name: "Approve all 2 and make the final video, 720 credits",
+      name: "Make final, approving all 2, 720 credits",
     });
     expect(approveRest).toHaveClass("button--primary");
     expect(approveRest).toBeEnabled();
@@ -188,10 +179,10 @@ describe("DraftsScreen", () => {
   it("once every shot is approved, Render full quality is the primary", () => {
     renderStep("drafts", <DraftsScreen />, draftsRun(["APPROVED", "APPROVED", "APPROVED"]));
 
-    expect(screen.getByRole("button", { name: "Make the final video, 720 credits" })).toHaveClass(
+    expect(screen.getByRole("button", { name: "Make final, 720 credits" })).toHaveClass(
       "button--primary",
     );
-    expect(screen.queryByRole("button", { name: /^Approve all/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /approving all/ })).not.toBeInTheDocument();
   });
 
   it("after approving a shot, focus moves to the next Approve and the change is announced", async () => {
@@ -227,8 +218,8 @@ describe("DraftsScreen", () => {
       <DraftsScreen />,
       draftsRun(["DRAFT_READY", "DRAFTING", "PENDING"], { status: "DRAFTING" }),
     );
-    // Once, under the title, not on every card.
-    expect(screen.getByText("1 of 3 ready. Review opens when all are done.")).toBeInTheDocument();
+    // Once, by the final video, not on every card.
+    expect(screen.getByText("1 of 3 ready")).toBeInTheDocument();
   });
 
   it("a finished run shows no shot actions, only where to go", () => {
@@ -237,17 +228,17 @@ describe("DraftsScreen", () => {
       <DraftsScreen />,
       draftsRun(["FINAL_READY", "FINAL_READY", "FINAL_READY"], { status: "FINAL_READY" }),
     );
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(actionButtons()).toHaveLength(0);
     expect(screen.getByRole("link", { name: "See your video" })).toHaveAttribute("href", "/runs/run-1/final");
   });
 
-  it("while full quality renders, the bar says so", () => {
+  it("while full quality renders, the final node says so", () => {
     renderStep(
       "drafts",
       <DraftsScreen />,
       draftsRun(["FINALIZING", "FINAL_READY", "APPROVED"], { status: "FINALIZING" }),
     );
-    expect(screen.getByText("All approved. Making the final video.")).toBeInTheDocument();
+    expect(screen.getByText("Making the final video")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Redo/ })).not.toBeInTheDocument();
   });
 
@@ -276,7 +267,8 @@ describe("DraftsScreen", () => {
     const video = within(cards[1]).getByLabelText("Shot 2 draft");
     expect(video.tagName).toBe("VIDEO");
     expect(video).toHaveAttribute("src", "/api/media/run-1/shot-1.mp4");
-    expect(video).toHaveAttribute("controls");
+    expect(video).toHaveAttribute("loop");
+    expect(within(cards[1]).getByRole("button", { name: "Pause Shot 2 draft" })).toBeEnabled();
     expect(video).toHaveAttribute("playsinline");
     expect((video as HTMLVideoElement).muted).toBe(true);
     // The model is on the Plan; the review card keeps only what changes here.
@@ -284,7 +276,7 @@ describe("DraftsScreen", () => {
 
     expect(within(cards[0]).getByText("Ready for review")).toBeInTheDocument();
     expect(within(cards[2]).getByText("Waiting to render")).toBeInTheDocument();
-    expect(within(cards[2]).queryByRole("button", { name: /Approve/ })).toBeDisabled();
+    expect(within(cards[2]).getByRole("button", { name: /Approve/ })).toBeDisabled();
   });
 
   it("prices each regenerate from the forecast: the draft, or full quality when skipped", () => {
@@ -309,22 +301,21 @@ describe("DraftsScreen", () => {
     expect(context.refresh).toHaveBeenCalledTimes(2);
   });
 
-  it("disables every shot action while the run is rendering drafts", () => {
+  it("offers no shot action while the run is rendering drafts", () => {
     renderStep(
       "drafts",
       <DraftsScreen />,
       draftsRun(["DRAFT_READY", "DRAFTING", "PENDING"], { status: "DRAFTING" }),
     );
-    for (const button of screen.getAllByRole("button", { name: /^(Approve|Redo)/ })) {
-      expect(button).toBeDisabled();
-    }
+    expect(actionButtons()).toHaveLength(0);
     expect(screen.getByText("Rendering…")).toBeInTheDocument();
   });
 
   it("an approved shot shows Approved and offers no Redo", () => {
     renderStep("drafts", <DraftsScreen />, draftsRun(["APPROVED", "DRAFT_READY", "DRAFT_READY"]));
     const card = screen.getAllByRole("article")[0];
-    expect(within(card).getByRole("button", { name: "Shot 1 approved" })).toBeDisabled();
+    expect(within(card).getByText("Approved")).toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: /Approve/ })).not.toBeInTheDocument();
     // Approved is final for review: no Redo beside it.
     expect(within(card).queryByRole("button", { name: /^Redo/ })).not.toBeInTheDocument();
   });
@@ -337,7 +328,7 @@ describe("DraftsScreen", () => {
     const card = screen.getAllByRole("article")[1];
 
     expect(within(card).getByText(/This render failed/)).toBeInTheDocument();
-    expect(within(card).getByRole("button", { name: "Approve shot 2" })).toBeDisabled();
+    expect(within(card).queryByRole("button", { name: /Approve/ })).not.toBeInTheDocument();
     await user.click(within(card).getByRole("button", { name: "Redo shot 2, 192 credits" }));
     expect(rejectShotMock).toHaveBeenCalledWith("run-1", "shot-1");
   });
@@ -503,7 +494,7 @@ describe("DraftsScreen", () => {
     );
     expect(screen.getByRole("heading", { name: "This run failed" })).toBeInTheDocument();
     // Nothing more can be spent, so no priced button is left standing.
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(actionButtons()).toHaveLength(0);
   });
 
   it("before approval it says nothing is made yet", async () => {
@@ -618,17 +609,16 @@ describe("DraftsScreen: on-brief chips and feedback", () => {
 
   it("a flagged shot says what is missing, on its own card", () => {
     renderStep("drafts", <DraftsScreen />, flaggedRun());
-    // Flagged shots come first.
-    const card = screen.getAllByRole("article")[0];
+    const card = screen.getAllByRole("article")[1];
     expect(within(card).getByRole("heading", { name: "Shot 2" })).toBeInTheDocument();
     expect(within(card).getByText("The lighthouse at night missing")).toBeInTheDocument();
     // Unflagged, unchecked shots stay quiet.
-    expect(within(screen.getAllByRole("article")[1]).getByText("Not checked")).toBeInTheDocument();
+    expect(within(screen.getAllByRole("article")[0]).getByText("Not checked")).toBeInTheDocument();
   });
 
   it("feedback shows old and new prompt and the price before spending", () => {
     renderStep("drafts", <DraftsScreen />, flaggedRun({ proposal: makeProposal({ source: "check" }) }));
-    const card = screen.getAllByRole("article")[0];
+    const card = screen.getAllByRole("article")[1];
     expect(card).toHaveTextContent(/The lighthouse fills the frame at night/);
     expect(within(card).getByRole("button", { name: "Apply fix, 192 credits" })).toBeInTheDocument();
     expect(confirmFeedbackMock).not.toHaveBeenCalled();
@@ -636,22 +626,22 @@ describe("DraftsScreen: on-brief chips and feedback", () => {
 
   it("an open proposal hides Redo, so Apply is the one way to re-render", () => {
     renderStep("drafts", <DraftsScreen />, flaggedRun({ proposal: makeProposal({ source: "check" }) }));
-    const card = screen.getAllByRole("article")[0];
+    const card = screen.getAllByRole("article")[1];
     expect(within(card).queryByRole("button", { name: /^Redo/ })).not.toBeInTheDocument();
-    expect(within(card).getByRole("button", { name: /^Approve shot 2/ })).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Keep it, approve shot 2" })).toBeInTheDocument();
     // The other shots keep theirs.
-    expect(within(screen.getAllByRole("article")[1]).getByRole("button", { name: /^Redo/ })).toBeInTheDocument();
+    expect(within(screen.getAllByRole("article")[0]).getByRole("button", { name: /^Redo/ })).toBeInTheDocument();
   });
 
   it("proposing feedback sends the text and re-reads the run", async () => {
     proposeFeedbackMock.mockResolvedValueOnce(makeProposal());
     const user = userEvent.setup();
     const context = renderStep("drafts", <DraftsScreen />, flaggedRun());
-    const card = screen.getAllByRole("article")[0];
+    const card = screen.getAllByRole("article")[1];
 
-    await user.click(within(card).getByRole("button", { name: "Ask for a change" }));
+    await user.click(within(card).getByRole("button", { name: /^Change shot/ }));
     await user.type(within(card).getByRole("textbox", { name: /What should change/ }), "Make the lighthouse bigger");
-    await user.click(within(card).getByRole("button", { name: "Suggest a change" }));
+    await user.click(within(card).getByRole("button", { name: "Suggest" }));
     expect(proposeFeedbackMock).toHaveBeenCalledWith("run-1", "shot-1", "Make the lighthouse bigger");
     expect(context.refresh).toHaveBeenCalled();
   });
@@ -685,16 +675,16 @@ describe("DraftsScreen: on-brief chips and feedback", () => {
     const card = screen.getAllByRole("article")[1];
     expect(within(card).getByRole("heading", { name: "Shot 2" })).toBeInTheDocument();
     expect(within(card).queryByRole("button", { name: /^Apply/ })).not.toBeInTheDocument();
-    expect(within(card).queryByRole("button", { name: "Ask for a change" })).not.toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: /^Change shot/ })).not.toBeInTheDocument();
     // The ready shots still can.
-    expect(within(screen.getAllByRole("article")[0]).getByRole("button", { name: "Ask for a change" })).toBeEnabled();
+    expect(within(screen.getAllByRole("article")[0]).getByRole("button", { name: /^Change shot/ })).toBeEnabled();
   });
 
   it("a failed shot is regenerated, not given feedback (it has no draft to comment on)", () => {
     const run = draftsRun(["DRAFT_READY", "FAILED", "DRAFT_READY"], { brief: makeBrief() });
     renderStep("drafts", <DraftsScreen />, run);
     const card = screen.getAllByRole("article")[1];
-    expect(within(card).queryByRole("button", { name: "Ask for a change" })).not.toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: /^Change shot/ })).not.toBeInTheDocument();
     expect(within(card).getByRole("button", { name: /^Redo/ })).toBeInTheDocument();
   });
 
@@ -707,14 +697,16 @@ describe("DraftsScreen: on-brief chips and feedback", () => {
     expect(context.refresh).toHaveBeenCalled();
   });
 
-  it("puts flagged shots first, the rest in shot order", () => {
+  it("keeps the story's order, with each flagged shot drawn large beside its fix", () => {
     const run = flaggedRun();
     run.shots[2] = { ...run.shots[2], covers: ["m1", "m2"], check: makeCheck() };
     renderStep("drafts", <DraftsScreen />, run);
     const titles = screen.getAllByRole("article").map(
       (card) => within(card).getByRole("heading").textContent,
     );
-    expect(titles).toEqual(["Shot 2", "Shot 3", "Shot 1"]);
+    expect(titles).toEqual(["Shot 1", "Shot 2", "Shot 3"]);
+    const flagged = screen.getAllByRole("article").map((card) => card.classList.contains("shotnode--flagged"));
+    expect(flagged).toEqual([false, true, true]);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("2 shots need a fix");
   });
 
@@ -725,9 +717,9 @@ describe("DraftsScreen: on-brief chips and feedback", () => {
       .filter((button) => button.classList.contains("button--primary"));
     expect(primaries).toHaveLength(1);
     expect(primaries[0]).toHaveAccessibleName("Apply fix, 192 credits");
-    const approveAll = screen.getByRole("button", { name: /^Approve all 3/ });
+    const approveAll = screen.getByRole("button", { name: /^Approve all as is/ });
     expect(approveAll).not.toHaveClass("button--primary");
-    expect(approveAll).toHaveTextContent("Approve all as they are");
+    expect(approveAll).toHaveTextContent("Approve all as is");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("One shot needs a fix");
   });
 
@@ -740,15 +732,12 @@ describe("DraftsScreen: on-brief chips and feedback", () => {
     expect(primaries[0]).toHaveAccessibleName("Redo shot 2, 192 credits");
   });
 
-  it("with nothing flagged, Approve all · make final is the primary at the top", () => {
+  it("with nothing flagged, Make final is the primary", () => {
     renderStep("drafts", <DraftsScreen />, draftsRun(["DRAFT_READY", "DRAFT_READY", "DRAFT_READY"]));
     const approveAll = screen.getByRole("button", {
-      name: "Approve all 3 and make the final video, 720 credits",
+      name: "Make final, approving all 3, 720 credits",
     });
     expect(approveAll).toHaveClass("button--primary");
-    expect(approveAll).toHaveTextContent("Approve all · make final720");
-    // It comes before the first shot.
-    const firstShot = screen.getAllByRole("article")[0];
-    expect(approveAll.compareDocumentPosition(firstShot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(approveAll).toHaveTextContent("Make final720");
   });
 });

@@ -141,7 +141,7 @@ export function nowNext(run: RunOut, here: StepSlug): NowNext {
         activity: "done",
         now: "Done: your video is ready",
         next:
-          here === "final" || here === "export"
+          here === "final"
             ? { kind: "none", label: "Download your MP4" }
             : { kind: "go", to: "final", label: "See your video" },
       };
@@ -157,16 +157,13 @@ export function nowNext(run: RunOut, here: StepSlug): NowNext {
 export type StepState = "done" | "current" | "upcoming";
 
 /**
- * Progress for the step nav. Before any run, Idea is the current step. A finished run has
- * every making step done and Export as the one step still open.
+ * Progress for the step nav. Before any run, Idea is the current step.
  */
 export function stepStates(
   run: { status: RunStatus; stage: StepSlug } | null,
 ): Record<StepSlug, StepState> {
   const currentIndex = run
-    ? run.status === "FINAL_READY"
-      ? STEPS.findIndex((step) => step.slug === "export")
-      : STEPS.findIndex((step) => step.slug === run.stage)
+    ? STEPS.findIndex((step) => step.slug === run.stage)
     : 0;
   const states = {} as Record<StepSlug, StepState>;
   STEPS.forEach((step, index) => {

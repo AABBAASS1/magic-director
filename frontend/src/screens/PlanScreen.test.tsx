@@ -61,7 +61,7 @@ function renderPlan(run: RunOut, context: Partial<RunContext> = {}) {
   return Object.assign(value, { showRun });
 }
 
-const APPROVE = /^Approve · (up to )?[0-9,]+ credits$/;
+const APPROVE = /^Approve, (up to )?[0-9,]+ credits$/;
 
 describe("PlanScreen", () => {
   afterEach(() => {
@@ -91,11 +91,11 @@ describe("PlanScreen", () => {
     expect(screen.queryByText("Show the math")).not.toBeInTheDocument();
   });
 
-  it("the brief and Approve are all that is open: no total repeated beside the button", () => {
+  it("the brief and Approve are all that is open: the total stands beside the button once", () => {
     renderPlan(plannedRun({ brief: makeBrief() }));
     const bar = screen.getByRole("region", { name: "Decision" });
     expect(within(bar).getByRole("button", { name: APPROVE })).toBeVisible();
-    // The total is on the button (and in the tally line); not a third time.
+    expect(within(bar).getAllByText("1,872")).toHaveLength(1);
     expect(bar).not.toHaveTextContent(/of 2,500 budget/);
   });
 
@@ -268,7 +268,7 @@ describe("PlanScreen", () => {
     renderPlan(plannedRun({ budget: 2500 }));
 
     expect(
-      screen.getByRole("button", { name: "Approve · 1,872 credits" }),
+      screen.getByRole("button", { name: "Approve, 1,872 credits" }),
     ).toBeInTheDocument();
     // From forecast.shots: shot 2 drafts first, shots 1 and 3 skip the draft.
     expect(screen.getByText("Starts now: 1 draft, 2 full-quality renders.")).toBeInTheDocument();
@@ -327,13 +327,13 @@ describe("PlanScreen", () => {
     renderPlan(plannedRun({ budget: 1500 }));
 
     expect(
-      screen.getByRole("button", { name: "Approve · up to 1,500 credits" }),
+      screen.getByRole("button", { name: "Approve, up to 1,500 credits" }),
     ).toBeInTheDocument();
   });
 
   it("announces an over-budget forecast and ties it to Approve", () => {
     renderPlan(plannedRun({ budget: 1500 }));
-    const panel = screen.getByText(/approve anyway and stop at the cap/).closest("[aria-live]");
+    const panel = screen.getByText(/Approve anyway, the cap still applies/).closest("[aria-live]");
     expect(panel).toHaveAttribute("aria-live", "polite");
 
     const approve = screen.getByRole("button", { name: APPROVE });
@@ -495,7 +495,7 @@ describe("PlanScreen", () => {
     const view = renderPlan(plannedRun({ brief: makeBrief() }));
 
     await user.upload(
-      screen.getByLabelText("Use my own photo (free)"),
+      screen.getByLabelText("Start from my own photo"),
       new File([new Uint8Array(10)], "me.png", { type: "image/png" }),
     );
 
@@ -510,13 +510,13 @@ describe("PlanScreen", () => {
 
   it("offers an upload of your own photo for the anchor while planned, not after", () => {
     renderPlan(plannedRun({ brief: makeBrief() }));
-    expect(screen.getByLabelText("Use my own photo (free)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Start from my own photo")).toBeInTheDocument();
   });
 
   it("locks the brief once approved", () => {
     renderPlan(plannedRun({ brief: makeBrief(), status: "DRAFTING" }));
     expect(screen.queryByRole("button", { name: "Save brief" })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Use my own photo (free)")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Start from my own photo")).not.toBeInTheDocument();
   });
 });
 

@@ -1,8 +1,9 @@
+/* What the check saw: a tick for each thing that is there, words for one that is not. */
 .chips {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-4) var(--space-8);
-  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -11,20 +12,14 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 28px;
-  padding: 0 var(--space-12) 0 10px;
-  border-radius: var(--radius-pill);
-  background: var(--color-fill);
-  font-size: var(--text-footnote);
-  font-weight: 600;
-  letter-spacing: 0;
+  font-size: var(--text-subhead);
   color: var(--color-ink-muted);
 }
 
 .chip__mark {
-  width: 11px;
-  height: 11px;
   flex: none;
+  width: 18px;
+  height: 18px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.7;
@@ -33,17 +28,15 @@
 }
 
 .chip--seen .chip__mark {
-  stroke: var(--color-saved-text);
+  stroke: var(--color-action);
 }
 
-/* Missing is the one chip that asks for a look: the re-roll purple, with a full tint. */
 .chip--missing {
-  background: var(--color-reroll-tint);
-  color: var(--color-reroll-text);
+  font-weight: 650;
+  color: var(--color-flag);
 }
 
 .chips__quiet {
-  font-size: var(--text-footnote);
-  letter-spacing: 0;
+  font-size: var(--text-subhead);
   color: var(--color-ink-muted);
 }

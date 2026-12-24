@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import type { Tally } from "../api/types";
 import { formatCredits } from "../lib/format";
 import { ringFigure } from "./chartMath";
-import { BudgetMeter, TallyPanel } from "./TallyPanel";
+import { TallyPanel } from "./TallyPanel";
 import "./TallySummary.css";
 
 export interface TallySummaryProps {
@@ -12,9 +12,8 @@ export interface TallySummaryProps {
 }
 
 /**
- * The tally folded to one line: what the run is forecast to cost (or has spent) of the
- * budget, a capsule meter, and Open. The full panel, with the figures and the formulas,
- * only appears when asked for, so a screen has one headline number and one place for math.
+ * The run's credits in one line: "773 of 2,500 credits". Pressing it opens the full panel,
+ * where the meter, the other figures and the formulas are.
  */
 export function TallySummary({ tally, budget, monthlyCredits }: TallySummaryProps) {
   const [open, setOpen] = useState(false);
@@ -24,23 +23,18 @@ export function TallySummary({ tally, budget, monthlyCredits }: TallySummaryProp
   return (
     <div className="tallysum">
       <div className="tallysum__row">
-        <p className="tallysum__line">
-          <span className="num tallysum__figure">
-            {`${formatCredits(ring.value)} of ${formatCredits(budget)} credits`}
-          </span>
-          <span className="tallysum__label">{ring.label}</span>
-        </p>
-        <div className="tallysum__meter">
-          <BudgetMeter tally={tally} budget={budget} legend={false} caption={false} />
-        </div>
         <button
           type="button"
-          className="button button--small tallysum__toggle"
+          className="tallysum__toggle"
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setOpen((was) => !was)}
         >
-          {open ? "Close" : "Open"}
+          <span className="num">{`${formatCredits(ring.value)} of ${formatCredits(budget)} credits`}</span>
+          <span className="visually-hidden">{ring.label}, details</span>
+          <svg viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M3 4.5 6 7.5l3-3" />
+          </svg>
         </button>
       </div>
       <div id={panelId} className="tallysum__panel">

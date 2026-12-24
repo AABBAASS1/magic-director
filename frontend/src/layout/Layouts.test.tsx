@@ -109,13 +109,13 @@ describe("Shell and IdeaLayout", () => {
     );
   }
 
-  it("the demo chip says what demo means, in words", async () => {
+  it("the top bar says what demo means, in words", async () => {
     renderIdeaPage();
-    const chip = await screen.findByText("Demo: nothing is charged");
-    expect(chip.closest(".topbar__demo")).not.toBeNull();
+    const about = (await screen.findByText(", nothing is charged")).closest("p");
+    expect(about).toHaveTextContent("Concept for Magic Hour · demo, nothing is charged");
   });
 
-  it("with a real planner key the chip says the planner is real and the videos are not", async () => {
+  it("with a real planner key only the videos are called a demo", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -133,30 +133,41 @@ describe("Shell and IdeaLayout", () => {
         </Routes>
       </MemoryRouter>,
     );
-    expect(await screen.findByText("Real planner, demo videos")).toBeInTheDocument();
+    const about = (await screen.findByText(", nothing is charged")).closest("p");
+    expect(about).toHaveTextContent("Concept for Magic Hour · demo videos, nothing is charged");
+  });
+
+  it("says when credits are real", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ status: "ok", demo_mode: false, default_budget: 500 })),
+    );
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route element={<Shell />}>
+            <Route index element={<p>idea screen</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText(/real credits/)).toHaveTextContent(
+      "Concept for Magic Hour · real credits",
+    );
   });
 
   it("test_concept_label_in_top_bar: says it is a concept for Magic Hour, claims nothing official", () => {
     renderIdeaPage();
     const label = screen.getByText("Concept for Magic Hour");
     expect(label.closest("header.topbar")).not.toBeNull();
-    expect(label).toHaveClass("pill");
-    // No Magic Hour logo: the only image-like thing in the bar is the Imagine Engine mark.
-    expect(document.querySelector("header.topbar img")).toBeNull();
+    // No Magic Hour logo, or any other image.
+    expect(document.querySelector("header.topbar img, header.topbar svg")).toBeNull();
   });
 
   it("keeps the front door to one task: no tally rail until a run exists", () => {
     renderIdeaPage();
     expect(screen.getByRole("main")).toHaveClass("workspace__main");
     expect(screen.queryByRole("complementary", { name: "Credits tally" })).not.toBeInTheDocument();
-  });
-
-  it("paints the moving mist behind every screen, hidden from assistive tech", () => {
-    renderIdeaPage();
-    const ambient = document.querySelector(".ambient");
-    expect(ambient).toHaveAttribute("aria-hidden", "true");
-    // Nothing is being made on the front door, so the work light stays off.
-    expect(ambient).not.toHaveClass("ambient--working");
   });
 
   it("offers a skip link to the work area", () => {
@@ -166,7 +177,7 @@ describe("Shell and IdeaLayout", () => {
     expect(document.getElementById("work")).toBe(screen.getByRole("main"));
   });
 
-  it("the step nav shows progress: done steps checked, the run's step now, later ones dimmed", async () => {
+  it("the step nav shows progress: done steps, the run's step now, later ones quiet", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
@@ -193,7 +204,6 @@ describe("Shell and IdeaLayout", () => {
     const plan = within(nav).getByRole("link", { name: "Plan, done" });
     expect(plan).toHaveAttribute("aria-current", "page");
     expect(plan).toHaveClass("steps__item--done");
-    expect(plan.querySelector(".steps__check")).not.toBeNull();
     expect(within(nav).getByRole("link", { name: "Final" })).toHaveClass("steps__item--upcoming");
   });
 
@@ -228,7 +238,7 @@ describe("Shell and IdeaLayout", () => {
     expect(go).toHaveClass("button--primary");
   });
 
-  it("a finished run checks every making step and dims none", async () => {
+  it("a finished run leaves no step quiet", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
@@ -238,20 +248,20 @@ describe("Shell and IdeaLayout", () => {
       ),
     );
     render(
-      <MemoryRouter initialEntries={["/runs/run-1/export"]}>
+      <MemoryRouter initialEntries={["/runs/run-1/final"]}>
         <Routes>
           <Route element={<Shell />}>
             <Route path="runs/:id" element={<RunLayout />}>
-              <Route path="export" element={<p>export screen</p>} />
+              <Route path="final" element={<p>final screen</p>} />
             </Route>
           </Route>
         </Routes>
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText("export screen")).toBeInTheDocument();
+    expect(await screen.findByText("final screen")).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Run steps" });
-    expect(await within(nav).findByRole("link", { name: "Final, done" })).toBeInTheDocument();
+    expect(await within(nav).findByRole("link", { name: /^Final/ })).toBeInTheDocument();
     expect(nav.querySelector(".steps__item--upcoming")).toBeNull();
   });
 });
@@ -278,7 +288,7 @@ describe("RunLayout tally", () => {
     await screen.findByText("1,872 of 2,500 credits");
     const tally = screen.getByRole("complementary", { name: "Credits tally" });
     expect(within(tally).queryByText("Show the math")).not.toBeInTheDocument();
-    fireEvent.click(within(tally).getByRole("button", { name: "Open" }));
+    fireEvent.click(within(tally).getByRole("button", { name: /^1,872 of 2,500 credits/ }));
     expect(within(tally).getByText("Show the math")).toBeInTheDocument();
   });
 });

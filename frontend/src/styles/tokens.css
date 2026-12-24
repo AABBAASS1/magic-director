@@ -1,93 +1,50 @@
 /*
- * Design tokens for "dusk mist" (owner decision, 2026-12-14): the look sits next to Magic Hour's
- * own app. A near-black violet ground under a slow indigo and violet sky with a warm horizon
- * glow, frosted glass on top, violet primary actions, white type. Every credit hue is tuned
- * for the dark ground (text >= 4.5:1, fills and meters >= 3:1 against the glass over canvas;
- * checked by scripts/contrast.mjs). Blue still means only full quality.
+ * Design tokens for the canvas (owner's pick, 2026-12-24): a light board with a dot grid, white
+ * nodes, thin grey lines. Colour is scarce on purpose, so the clips carry it: green for the one
+ * action on a screen, orange only for the shot that needs you. The credit hues are for the
+ * charts in the details. Checked by scripts/contrast.mjs (text >= 4.5:1, marks >= 3:1).
  */
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  /* Canvas and materials */
-  --color-canvas: #0d0b1a;
-  --color-card: rgba(255, 255, 255, 0.07);
-  --blur-glass: saturate(150%) blur(28px) brightness(0.55);
-  /* The solid stand-in for glass (reduced transparency, higher contrast, focused fields). */
-  --color-card-solid: #1a1731;
-  --color-glass: rgba(255, 255, 255, 0.09);
-  /* The lit top edge that makes glass read as a material on a dark ground. */
-  --color-glass-edge: rgba(255, 255, 255, 0.16);
-  --color-hairline: rgba(255, 255, 255, 0.12);
-  --color-ink: #f4f2ff;
-  /* Secondary text: tinted from the violet ground, not grey. */
-  --color-ink-muted: #bdb8dc;
-  /* Tertiary labels (column heads, steps not reached). */
-  --color-ink-faint: #bab4da;
+  /* The board and what sits on it */
+  --color-canvas: #f1f0ea;
+  --color-dot: #d2cfc3;
+  --color-wire: #a8a292;
+  --color-node: #ffffff;
+  --color-ink: #1f1e1a;
+  --color-ink-muted: #615d51;
+  --color-hairline: #dedbd0;
   --color-on-fill: #ffffff;
-  /* A raised pill on glass: the chosen segment, a neutral verdict. */
-  --color-raised: rgba(255, 255, 255, 0.16);
 
-  /* One meaning each, retuned for dark */
-  --color-full-quality: #4da3ff; /* full quality only */
-  --color-drafts: #3cc8de;
-  --color-reroll: #d98bf5;
-  --color-saved: #4ade80;
-  --color-reserved: #ffd24a; /* fill only */
-  --color-cap: #ff6159; /* cap, overrun and errors */
-  --color-forecast: #a6a1cc;
-  --color-headroom: rgba(255, 255, 255, 0.08);
+  /* The two colours that mean something on the canvas */
+  --color-action: #1d6648;
+  --color-action-hover: #164f38;
+  --color-flag: #c8430e;
 
-  /* The primary action's own violet (not a credit meaning) */
-  --color-violet: #8b73ff;
+  /* Quiet fills: a secondary button, a field */
+  --color-fill: #ebe9e1;
+  --color-fill-strong: #dfdcd1;
+  --color-focus: #1d6648;
 
-  /* Text versions of the hues, lightened for the dark ground */
-  --color-link: #c9bfff;
-  --color-blue-text: #a4d0ff;
-  --color-teal-text: #86e4f1;
-  --color-reroll-text: #efc2fc;
-  --color-cap-text: #ffaaa4;
-  --color-saved-text: #6eeaa0;
+  /* Credit hues, one meaning each */
+  --color-full-quality: #2a62c4; /* full quality only */
+  --color-drafts: #0f7683;
+  --color-reroll: #c8430e;
+  --color-saved: #1d6648;
+  --color-reserved: #a37200;
+  --color-cap: #b3261e; /* cap, overrun and errors */
+  --color-spent: #1f1e1a;
+  --color-forecast: #8b8575;
+  --color-headroom: #e2dfd5;
+  --color-cap-text: #a5221b;
+  --color-cap-tint: #fbe9e6;
 
-  /* Gradient fills: a lighter top-left to the hue, so bars read as lit material */
-  --fill-full-quality: linear-gradient(135deg, #7dbcff, #4da3ff);
-  /* Drafts stay a flat teal: a teal gradient reads as decoration, not data. */
-  --fill-drafts: #3cc8de;
-  --fill-reroll: linear-gradient(135deg, #e8b0fb, #d98bf5);
-  --fill-saved: linear-gradient(135deg, #7ff0a8, #4ade80);
-  --fill-reserved: linear-gradient(135deg, #ffe27a, #ffd24a);
-  --fill-cap: linear-gradient(135deg, #ff8a83, #ff6159);
-  --fill-spent: linear-gradient(135deg, #ffffff, #cfc9f5);
-  --fill-forecast: linear-gradient(135deg, #bab5dc, #a6a1cc);
+  --shadow-node: 0 1px 2px rgba(60, 50, 30, 0.14), 0 8px 22px rgba(60, 50, 30, 0.08);
 
-  /* Tints for messages */
-  --color-cap-tint: rgba(255, 97, 89, 0.16);
-  --color-action-tint: rgba(139, 115, 255, 0.16);
-  --color-action-tint-strong: rgba(139, 115, 255, 0.26);
-  --color-fill: rgba(255, 255, 255, 0.08);
-  --color-fill-strong: rgba(255, 255, 255, 0.14);
-
-  /* Focus: a light violet ring that reads on every surface */
-  --color-fq-tint: rgba(77, 163, 255, 0.16);
-  --color-teal-tint: rgba(60, 200, 222, 0.16);
-  --color-saved-tint: rgba(74, 222, 128, 0.15);
-  --color-reroll-tint: rgba(217, 139, 245, 0.16);
-  --color-focus: rgba(184, 169, 255, 0.85);
-
-  /* Primary control: violet, lit from above */
-  --fill-primary: linear-gradient(180deg, #7157ec, #5233d4);
-  --fill-primary-hover: linear-gradient(180deg, #7459ee, #5a3adb);
-  --shadow-primary: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 1px 2px rgba(5, 3, 20, 0.5),
-    0 6px 14px rgba(5, 3, 20, 0.45);
-
-  /* Depth: on a dark ground shadows deepen and the lit top edge does the lifting */
-  --shadow-card: 0 1px 2px rgba(5, 3, 20, 0.4), 0 12px 32px rgba(5, 3, 20, 0.35);
-  --shadow-raised: 0 1px 2px rgba(5, 3, 20, 0.5), 0 4px 14px rgba(5, 3, 20, 0.4);
-  --shadow-frame: 0 2px 6px rgba(5, 3, 20, 0.5), 0 14px 32px rgba(5, 3, 20, 0.55);
-
-  /* Type: Funnel Display for the few big lines, Funnel Sans for the rest (styles/fonts.css) */
-  --font-display: "Funnel Display", "Funnel Sans", system-ui, sans-serif;
-  --font-sans: "Funnel Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --text-display: clamp(2.5rem, 1.4rem + 3.6vw, 4.25rem); /* 40 to 68 */
+  /* Type: one family, Hanken Grotesk (styles/fonts.css) */
+  --font-sans: "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --text-display: clamp(2.25rem, 1.5rem + 2vw, 3.25rem);
   --text-large-title: 2.125rem; /* 34 */
   --text-title2: 1.375rem; /* 22 */
   --text-title3: 1.25rem; /* 20 */
@@ -109,27 +66,19 @@
   --space-24: 1.5rem;
   --space-32: 2rem;
   --space-48: 3rem;
+  --page-edge: clamp(1rem, 2.6vw, 2.25rem);
 
-  /* Radii: continuous, larger surfaces rounder */
-  --radius-card: 28px;
-  --radius-frame: 16px;
-  --radius-field: 12px;
-  --radius-pill: 999px;
+  /* Radii: small, and the same on everything of a kind */
+  --radius-node: 10px;
+  --radius-frame: 8px;
+  --radius-control: 7px;
+  --radius-pill: 999px; /* meters only */
 
   /* Motion: critically damped (no overshoot) and a short press */
   --ease-settle: cubic-bezier(0.2, 0.8, 0.2, 1);
   --duration-press: 100ms;
-  --duration-appear: 300ms;
   --duration-bar: 600ms;
 
   /* Layout */
-  --rail-width: 340px;
-  --topbar-height: 60px;
-}
-
-/* The top bar wraps to two rows on narrow screens (layout/Shell.css). */
-@media (max-width: 720px) {
-  :root {
-    --topbar-height: 100px;
-  }
+  --topbar-height: 64px;
 }

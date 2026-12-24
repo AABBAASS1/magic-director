@@ -1,12 +1,5 @@
-/* ---- two columns: the work and the sticky tally card ---- */
-
 .workspace {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-24);
-  max-width: 1040px;
-  margin: 0 auto;
-  padding: var(--space-8) var(--space-24) var(--space-48);
+  padding: 0 var(--page-edge) var(--space-24);
 }
 
 .workspace__main {
@@ -14,39 +7,38 @@
   flex-direction: column;
   gap: var(--space-24);
   min-width: 0;
+  outline: none;
 }
 
-/* The tally: one slim glass line above the work, opened on request. */
+/* The credits line sits in the top bar's right corner; its details drop down over the board. */
 .workspace__rail {
-  padding: var(--space-12) var(--space-20);
-  border-radius: var(--radius-pill);
-}
-
-.workspace__rail:has(.tallysum__panel:not(:empty)) {
-  padding-block: var(--space-12) var(--space-24);
-  border-radius: var(--radius-card);
-}
-
-@media (max-width: 900px) {
-  .workspace {
-    padding: var(--space-8) var(--space-16) var(--space-48);
-  }
+  position: absolute;
+  top: 0;
+  right: var(--page-edge);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
 }
 
 .rail-message {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
+  align-items: center;
+  min-height: var(--topbar-height);
   font-size: var(--text-subhead);
   color: var(--color-ink-muted);
 }
 
-.rail-message__title {
-  font-family: var(--font-display);
-  font-size: var(--text-title3);
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  color: var(--color-ink);
+@media (max-width: 1000px) {
+  .workspace__rail {
+    position: static;
+    align-items: stretch;
+    margin-bottom: var(--space-8);
+  }
+
+  .rail-message {
+    min-height: 44px;
+  }
 }
 
 /* ---- step screens ---- */
@@ -54,69 +46,21 @@
 .screen {
   display: flex;
   flex-direction: column;
-  gap: var(--space-20);
+  gap: var(--space-24);
   min-width: 0;
 }
 
-.screen > .card,
-.screen > section,
-.screen > header {
-  animation: rise-in var(--duration-appear) var(--ease-settle) both;
-}
-
-/* The cards of a screen arrive one after another, 40ms apart. */
-.screen > :nth-child(2) {
-  animation-delay: 40ms;
-}
-
-.screen > :nth-child(3) {
-  animation-delay: 80ms;
-}
-
-.screen > :nth-child(4) {
-  animation-delay: 120ms;
-}
-
-.screen > :nth-child(n + 5) {
-  animation-delay: 160ms;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .screen > .card,
-  .screen > section,
-  .screen > header {
-    animation: fade-in 150ms linear both;
-    animation-delay: 0ms;
-  }
-}
-
 .screen--solo {
-  margin: var(--space-48) auto;
-  padding: 0 var(--space-24);
+  padding: var(--space-48) var(--page-edge);
 }
 
-/* Screen title: Funnel Display, light and large, so each screen opens with one calm line. */
 .screen__title {
-  font-family: var(--font-display);
-  font-size: clamp(2rem, 1.5rem + 1.6vw, 2.75rem);
-  font-weight: 500;
-  letter-spacing: -0.025em;
-  line-height: 1.08;
+  font-size: var(--text-title2);
 }
 
 .screen__lead {
   max-width: 62ch;
-  font-size: var(--text-body);
   color: var(--color-ink-muted);
-  overflow-wrap: anywhere;
-}
-
-/* A section title inside a card (title 2: 22px semibold). */
-.card__title {
-  font-family: var(--font-display);
-  font-size: var(--text-title2);
-  font-weight: 650;
-  letter-spacing: -0.01em;
 }
 
 .screen__error {
@@ -125,7 +69,7 @@
   line-height: var(--leading-snug);
   color: var(--color-cap-text);
   background: var(--color-cap-tint);
-  border-radius: var(--radius-field);
+  border-radius: var(--radius-control);
 }
 
 .lost-contact {
@@ -139,49 +83,7 @@
   flex: 1 1 24ch;
 }
 
-.lost-contact__retry {
-  flex: none;
-  min-height: 44px;
-  padding: 0 var(--space-20);
-  font: inherit;
-  font-size: var(--text-subhead);
-  font-weight: 600;
-  color: var(--color-link);
-  background: var(--color-action-tint);
-  border: 0;
-  border-radius: var(--radius-pill);
-  cursor: pointer;
-}
-
-.lost-contact__retry:hover {
-  background: var(--color-action-tint-strong);
-}
-
-/* No rail (the front door): one centred column, the full height of the window. */
-.workspace--solo {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "main";
-  padding-top: var(--space-8);
-  padding-bottom: 0;
-}
-
 /* Looking at another step than the run's: one way back to where the work is. */
 .elsewhere {
   display: flex;
-  justify-content: flex-end;
-}
-
-/* On wide screens the link sits level with the page's headline, not above it. */
-@media (min-width: 720px) {
-  .elsewhere {
-    position: relative;
-    z-index: 1;
-    height: 0;
-    margin: 0;
-    overflow: visible;
-  }
-
-  .elsewhere__go {
-    margin-top: 2px;
-  }
 }

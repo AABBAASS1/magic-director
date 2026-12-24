@@ -12,7 +12,7 @@ from app.catalog.catalog import Catalog
 from app.config import Settings
 from app.main import create_app
 from app.precheck import report
-from app.providers.fake import FakeVideoProvider, anchor_png
+from app.providers.fake import FakeVideoProvider, first_frame
 from app.providers.magic_hour import MagicHourProvider
 
 
@@ -92,7 +92,7 @@ def test_a_whole_video_through_the_real_provider(real_settings: Settings, tiny_c
             return httpx.Response(200, json={
                 "status": "complete", "credits_charged": 5 if still else 96,
                 "downloads": [{"url": f"https://cdn.test/{'a.png' if still else 'a.mp4'}"}]})
-        return httpx.Response(200, content=tiny_clip.read_bytes() if path == "/a.mp4" else anchor_png("x"))
+        return httpx.Response(200, content=tiny_clip.read_bytes() if path == "/a.mp4" else first_frame("x"))
 
     app = create_app(real_settings)
     app.state.gate._provider._http = httpx.Client(transport=httpx.MockTransport(handler))

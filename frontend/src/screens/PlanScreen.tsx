@@ -15,6 +15,9 @@ import { WHOLE_NUMBER, budgetErrorText, errorText, sentence } from "../lib/error
 import { AnchorChoice } from "../components/AnchorChoice";
 import { BriefChecklist } from "../components/BriefChecklist";
 import { ShotCostBars } from "../components/Charts";
+import { BriefNode } from "../components/BriefNode";
+import { Canvas, CanvasColumn } from "../components/Canvas";
+import { fanWires } from "../lib/wire";
 import { firstRenderWords } from "../lib/anchor";
 import { formatCredits, formatRate } from "../lib/format";
 import "./PlanScreen.css";
@@ -80,7 +83,7 @@ export function PlanScreen() {
   if (!run.forecast) {
     return (
       <div className="screen">
-        <h1 className="screen__title">Check the plan and cost</h1>
+        <h1 className="screen__title">No forecast</h1>
         <p>
           This run has no forecast, so nothing can be approved or spent.{" "}
           <Link to="/">Start a new run from an idea</Link>.
@@ -175,43 +178,47 @@ function PlanDetails({ run, forecast }: { run: RunOut; forecast: Forecast }) {
   }
 
   return (
-    <div className="screen screen--wide plan">
-      <header className="plan__header">
-        <h1 className="screen__title">Your plan</h1>
-        {/* The brief's subject says it again, so with a brief the idea is for screen readers only. */}
-        <p className={run.brief ? "screen__lead plan__idea visually-hidden" : "screen__lead plan__idea"}>
-          {run.idea}
-        </p>
-        {!editable && <p className="plan__locked">Approved, so the plan is locked.</p>}
-      </header>
+    <div className="screen plan">
+      <h1 className="screen__title">Your plan</h1>
+      {/* The brief says it again on screen, so the idea in full is for screen readers only. */}
+      <p className="visually-hidden">{run.idea}</p>
+      {!editable && <p className="visually-hidden">Approved, so the plan is locked.</p>}
 
-      {run.brief && (
-        <section className="plan__brief" aria-label="Brief">
-          {/* A saved brief arrives as a new object: remount, so the form starts from it. */}
-          <BriefChecklist
-            key={JSON.stringify(run.brief)}
-            brief={run.brief}
-            editable={editable}
-            onSave={saveBrief}
-          />
-          {editable && (
-            <AnchorChoice
-              onUpload={useOwnPhoto}
-              uploaded={run.anchor_source === "uploaded"}
-              credits={run.forecast?.anchor}
-            />
+      <Canvas layout="plan" wires={fanWires("brief", run.shots.length, editable ? "waiting" : undefined)}>
+        <CanvasColumn>
+          {run.brief && editable ? (
+            <section className="node plan__brief" data-node="brief" aria-label="Brief">
+              {/* A saved brief arrives as a new object: remount, so the form starts from it. */}
+              <BriefChecklist
+                key={JSON.stringify(run.brief)}
+                brief={run.brief}
+                editable
+                onSave={saveBrief}
+              />
+              <AnchorChoice
+                onUpload={useOwnPhoto}
+                uploaded={run.anchor_source === "uploaded"}
+                credits={run.forecast?.anchor}
+              />
+            </section>
+          ) : (
+            <BriefNode brief={run.brief} idea={run.idea} />
           )}
-        </section>
-      )}
-
-      <DecisionBar
-        run={run}
-        forecast={forecast}
-        editable={editable}
-        saving={saving}
-        pricing={pricing}
-        onRaiseBudget={openBudget}
-      />
+        </CanvasColumn>
+        <CanvasColumn>
+          <ShotNodes shots={run.shots} />
+        </CanvasColumn>
+        <CanvasColumn>
+          <DecisionBar
+            run={run}
+            forecast={forecast}
+            editable={editable}
+            saving={saving}
+            pricing={pricing}
+            onRaiseBudget={openBudget}
+          />
+        </CanvasColumn>
+      </Canvas>
 
       {/* Everything else, one level deeper: settings, the shots, the prompts and the math. */}
       <details
@@ -225,7 +232,7 @@ function PlanDetails({ run, forecast }: { run: RunOut; forecast: Forecast }) {
             <path d="M3 4.5 6 7.5l3-3" />
           </svg>
         </summary>
-        <div className="plan__details-body">
+        <div className="node plan__details-body">
           <CostSection run={run} editable={editable} saving={saving} save={save} />
           <ShotsTable shots={run.shots} forecast={forecast} />
           <section className="plan__math" aria-labelledby="plan-math-title">
@@ -305,7 +312,10 @@ function DecisionBar({
   }
 
   return (
-    <section className="verdict" aria-label="Decision">
+    <section className="node verdict" data-node="final" aria-label="Decision">
+      <p className="verdict__total">
+        <span className="num verdict__figure">{formatCredits(forecast.total)}</span> credits
+      </p>
       {editable && (
         <form className="verdict__form" onSubmit={approve}>
           <div id="over-budget" aria-live="polite">
@@ -322,7 +332,6 @@ function DecisionBar({
                   >
                     Raise the budget
                   </a>
-                  , or approve anyway and stop at the cap.
                 </p>
                 <label className="checkbox">
                   <input
@@ -342,16 +351,22 @@ function DecisionBar({
               className="button button--primary"
               disabled={!canApprove}
               aria-busy={approving}
+              aria-label={
+                approving
+                  ? undefined
+                  : `Approve, ${overBudget ? `up to ${formatCredits(run.budget)}` : formatCredits(forecast.total)} credits`
+              }
               aria-describedby={overBudget ? "over-budget approve-starts" : "approve-starts"}
             >
               {/* Over budget, the run stops at the cap, so that is the amount being approved. */}
               {approving
                 ? "Approving…"
                 : overBudget
-                  ? `Approve · up to ${formatCredits(run.budget)} credits`
-                  : `Approve · ${formatCredits(forecast.total)} credits`}
+                  ? `Approve, up to ${formatCredits(run.budget)}`
+                  : "Approve"}
             </button>
-            <p className="field__hint" id="approve-starts">
+            {/* The next screen shows this step by step, so here it is only spoken. */}
+            <p className="visually-hidden" id="approve-starts">
               {startsNow(forecast, run.anchor_source === "uploaded" && run.anchor_url !== null)}
             </p>
           </div>
@@ -367,6 +382,21 @@ function DecisionBar({
         {pricingText}
       </p>
     </section>
+  );
+}
+
+/** The shots in order, each a frame still waiting for its picture. Drafts fills the same nodes. */
+function ShotNodes({ shots }: { shots: ShotOut[] }) {
+  return (
+    <ol className="plan__shots" aria-label="Storyboard">
+      {shots.map((shot) => (
+        <li key={shot.id} className="node plan__shot" data-node={`shot-${shot.index}`}>
+          <span className="plan__shot-number">{shot.index + 1}</span>
+          <span className="plan__shot-text">{shot.description}</span>
+          <span className="num plan__shot-length">{shot.seconds} s</span>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -635,7 +665,7 @@ function CostSection({
               if (event.key === "Enter") event.currentTarget.blur();
             }}
           />
-          <p className="field__hint" id="budget-hint">
+          <p className="visually-hidden" id="budget-hint">
             The hard cap, in credits.
           </p>
           {budgetError && (
