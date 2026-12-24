@@ -2,7 +2,6 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Shell } from "./layout/Shell";
 import { IdeaLayout, RunLayout } from "./layout/Layouts";
 import { DraftsScreen } from "./screens/DraftsScreen";
-import { ExportScreen } from "./screens/ExportScreen";
 import { FinalScreen } from "./screens/FinalScreen";
 import { IdeaScreen } from "./screens/IdeaScreen";
 import { NotFoundScreen } from "./screens/NotFoundScreen";
@@ -25,7 +24,8 @@ export default function App() {
             <Route path="plan" element={<PlanScreen />} />
             <Route path="drafts" element={<DraftsScreen />} />
             <Route path="final" element={<FinalScreen />} />
-            <Route path="export" element={<ExportScreen />} />
+            {/* Export was its own step once; old links still land on the video. */}
+            <Route path="export" element={<Navigate to="../final" replace />} />
           </Route>
           <Route path="*" element={<NotFoundScreen />} />
         </Route>

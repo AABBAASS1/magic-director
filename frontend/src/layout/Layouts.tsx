@@ -9,15 +9,12 @@ import type { RunContext } from "./runContext";
 import type { ShellContext } from "./Shell";
 import "./Layouts.css";
 
-/**
- * One calm column: the tally folded to a single line on top (it opens for the detail),
- * then the step's work, so each step's one primary action is in the first view.
- */
+/** One column: the credits line on top (it opens for the detail), then the step's work. */
 function Workspace({ rail, children }: { rail?: ReactNode; children: ReactNode }) {
   return (
     <div className={rail ? "workspace" : "workspace workspace--solo"}>
       {rail && (
-        <aside className="workspace__rail card rise" aria-label="Credits tally">
+        <aside className="workspace__rail" aria-label="Credits tally">
           {rail}
         </aside>
       )}

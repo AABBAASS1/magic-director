@@ -1,340 +1,169 @@
-.drafts__header {
+/* ---- the shots: small cards when they are fine, a large frame and its fix when flagged ---- */
+
+.shots-col {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-24);
+  padding: 0;
+  list-style: none;
 }
 
-/* The one status line: how many are approved, or ready while they render. */
-.drafts__status {
+.shotnode {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.shotnode__small {
+  flex: none;
+  width: 5.25rem;
+}
+
+.shotnode__small .frame {
+  border-radius: var(--radius-node) 0 0 var(--radius-node);
+}
+
+.shotnode__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-width: 11rem;
+  padding: var(--space-16) var(--space-20);
+}
+
+.shotnode__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.shotnode__title {
+  font-size: var(--text-title2);
+  font-weight: 650;
+}
+
+.shotnode__approved {
   font-size: var(--text-subhead);
   font-weight: 600;
+  color: var(--color-action);
+}
+
+.shotnode__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+}
+
+.shotnode__failed {
+  color: var(--color-cap-text);
+}
+
+.shotnode--flagged {
+  gap: clamp(1.5rem, 4vw, 4rem);
+  width: 100%;
+}
+
+.shotnode__big {
+  flex: none;
+  width: clamp(11rem, 23svh, 16rem);
+  border-radius: var(--radius-frame);
+  outline: 3px solid var(--color-flag);
+  outline-offset: 4px;
+}
+
+.shotnode__fix {
+  display: flex;
+  flex: 0 1 20rem;
+  flex-direction: column;
+  gap: var(--space-16);
+  min-width: 0;
+  padding: var(--space-24);
+}
+
+/* ---- the final video, still to come ---- */
+
+.finalnode {
+  align-items: center;
+  gap: var(--space-12);
+  text-align: center;
+}
+
+.finalnode__frame {
+  display: grid;
+  place-items: center;
+  font-weight: 600;
   color: var(--color-ink-muted);
-  font-variant-numeric: tabular-nums;
+}
+
+.finalnode__status {
+  font-size: var(--text-subhead);
+  color: var(--color-ink-muted);
+}
+
+.finalize {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-8);
 }
 
 .drafts__failed {
   display: flex;
   flex-direction: column;
-  gap: var(--space-8);
-  padding: var(--space-16) var(--space-20);
-  font-size: var(--text-subhead);
-  background: var(--color-cap-tint);
-  border-radius: var(--radius-field);
+  gap: var(--space-4);
 }
 
 .drafts__failed-title {
   font-size: var(--text-title2);
-  font-weight: 650;
   color: var(--color-cap-text);
 }
 
-/* ---- the decision: render full quality ---- */
-
-.finalize {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-12) var(--space-20);
-}
-
-/* The price inside the pill, set off by a lighter capsule. */
-.finalize__price {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 9px;
-  margin-left: var(--space-4);
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.24);
-  font-weight: 700;
-}
-
-.finalize__button:not(.button--primary) .finalize__price {
-  background: rgba(255, 255, 255, 0.1);
-}
-
-/* Narrow screens: the decision stays in reach under the glass top bar while shots scroll. */
-@media (max-width: 900px) {
-  .finalize {
-    position: sticky;
-    top: calc(var(--topbar-height) + var(--space-8));
-    z-index: 5;
+@media (max-width: 1000px) {
+  .finalnode {
+    align-items: stretch;
   }
 
-  .finalize__button {
-    flex: 1 1 100%;
-    box-shadow: var(--shadow-raised);
+  .finalnode__frame {
+    display: none;
   }
 
-  .finalize__button:not(.button--primary) {
-    background: rgba(26, 23, 49, 0.86);
-    -webkit-backdrop-filter: saturate(150%) blur(24px);
-    backdrop-filter: saturate(150%) blur(24px);
-  }
-
-  @media (prefers-reduced-transparency: reduce) {
-    .finalize__button:not(.button--primary) {
-      background: var(--color-card-solid);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
+  .finalize .button {
+    width: 100%;
   }
 }
 
-.finalize__error {
-  flex: 1 1 100%;
-}
-
-/* ---- the shots: a contact sheet of rounded cards ---- */
-
-.takes {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.takes__item {
-  min-width: 0;
-}
-
-/* Shots sit on the sky, divided by hairlines; no box around each. */
-.takes__item + .takes__item {
-  border-top: 1px solid var(--color-hairline);
-}
-
-/* One row per shot: the 9:16 frame on the left, everything you decide on the right. */
-.take {
-  display: grid;
-  grid-template-columns: 10rem minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-24);
-  padding: var(--space-24) 0;
-}
-
-/* The flagged shot is the one surface on the screen: a soft re-roll tint with a full hairline. */
-.take--flagged {
-  margin-bottom: var(--space-16);
-  padding: var(--space-20);
-  border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--color-reroll) 9%, var(--color-card));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-reroll) 40%, transparent);
-}
-
-.takes__item:has(.take--flagged) + .takes__item {
-  border-top: 0;
-}
-
-.take__body {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-12);
-  padding-top: var(--space-4);
-  min-width: 0;
-}
-
-.take__body > * {
-  max-width: 100%;
-}
-
-.take__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-4) var(--space-12);
-}
-
-.take__title {
-  font-size: var(--text-title3);
-  font-weight: 700;
-  letter-spacing: -0.015em;
-}
-
-.take__kind {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--text-footnote);
-  font-weight: 600;
-  letter-spacing: 0;
-  color: var(--color-ink-muted);
-}
-
-/* A 9:16 frame: rounded, deep shadow, dark like a screen until a render arrives. */
-.take__frame {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 100%;
-  aspect-ratio: 9 / 16;
-  overflow: hidden;
-  border-radius: var(--radius-frame);
-  background: radial-gradient(circle at 30% 20%, #2a2548, #120f24 70%);
-  box-shadow: inset 0 0 0 1px var(--color-hairline), var(--shadow-frame);
-}
-
-/* No render yet: the frame sits recessed, not raised, until there is something to show. */
-.take__frame--empty {
-  background: var(--color-fill);
-  box-shadow: inset 0 1px 3px rgba(5, 3, 20, 0.5);
-}
-
-.take__frame--empty .take__empty {
-  color: var(--color-ink-muted);
-}
-
-.take__video {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  background: #0a0818;
-}
-
-.take__empty {
-  font-size: var(--text-footnote);
-  font-weight: 600;
-  color: var(--color-ink-muted);
-}
-
-/* While a shot renders, a soft light in its hue sweeps across the frame. */
-.take__frame--rendering::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    100deg,
-    transparent 30%,
-    color-mix(in srgb, var(--render-hue) 45%, transparent) 50%,
-    transparent 70%
-  );
-  background-size: 250% 100%;
-  animation: take-render 1.6s var(--ease-settle) infinite;
-}
-
-.take__frame--drafts {
-  --render-hue: var(--color-drafts);
-}
-
-.take__frame--full-quality {
-  --render-hue: var(--color-full-quality);
-}
-
-@keyframes take-render {
-  from {
-    background-position: 120% 0;
-  }
-  to {
-    background-position: -120% 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .take__frame--rendering::after {
-    animation: none;
-    background: color-mix(in srgb, var(--render-hue) 25%, transparent);
-  }
-}
-
-/* What the shot is, in one quiet line under its number. */
-.take__description {
-  margin-top: calc(var(--space-8) * -1);
-  overflow: hidden;
-  font-size: var(--text-footnote);
-  line-height: var(--leading-snug);
-  color: var(--color-ink-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.take__check {
-  width: 12px;
-  height: 12px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.take__hint {
-  font-size: var(--text-footnote);
-  line-height: var(--leading-snug);
-  letter-spacing: 0;
-  color: var(--color-ink-muted);
-}
-
-.take__failed {
-  font-size: var(--text-subhead);
-  line-height: var(--leading-snug);
-  color: var(--color-cap-text);
-}
-
-.take__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-  padding-top: var(--space-4);
-}
-
-.take__actions .button {
-  padding: 0 var(--space-16);
-}
-
-/* Regenerate is a re-roll: tinted in the re-roll purple. */
-.button--reroll {
-  color: var(--color-reroll-text);
-  background: var(--color-reroll-tint);
-}
-
-.button--reroll:hover {
-  background: rgba(217, 139, 245, 0.26);
-}
-
-.take__price {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 7px;
-  border-radius: var(--radius-pill);
-  background: rgba(217, 139, 245, 0.2);
-  font-size: var(--text-footnote);
-  font-weight: 700;
-}
-
-.button:disabled .take__price {
-  background: transparent;
-}
-
-.button--primary .take__price {
-  background: rgba(255, 255, 255, 0.24);
-}
-
-.fb,
-.chips {
-  width: 100%;
-}
-
-.drafts--anchor {
-  gap: var(--space-32);
-}
-
-@media (max-width: 640px) {
-  .take {
-    grid-template-columns: 7.5rem minmax(0, 1fr);
-    gap: var(--space-16);
+@media (max-width: 560px) {
+  .shotnode__body {
+    min-width: 0;
+    padding: var(--space-12);
   }
 
-  .take--flagged {
-    padding: var(--space-16);
+  .shotnode__actions {
+    gap: 0 2px;
   }
 
-  .take__description {
-    white-space: normal;
+  .shotnode__actions .button--small {
+    padding: 0 10px;
   }
-}
 
-/* A strip tile jumps here: stop below the glass top bar, not under it. */
-.takes__item {
-  scroll-margin-top: calc(var(--topbar-height) + var(--space-16));
+  .shotnode,
+  .shotnode__body {
+    width: 100%;
+  }
+
+  .shotnode--flagged {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-24);
+  }
+
+  .shotnode__big {
+    align-self: center;
+  }
+
+  .shotnode__fix {
+    flex: none;
+  }
 }

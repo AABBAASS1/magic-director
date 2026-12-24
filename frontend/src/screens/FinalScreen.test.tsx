@@ -88,15 +88,14 @@ describe("FinalScreen", () => {
     expect(screen.getByText(/^Spent/).closest("p")).toHaveTextContent("Spent 1,680·Saved 336");
     await userEvent.setup().click(screen.getByText("Receipt"));
     expect(screen.getByText(ACTUAL_FORMULA)).toBeVisible();
-    // The download lives here, where the video is; Export is the itemised receipt.
     expect(screen.getByRole("link", { name: "Download MP4" })).toHaveAttribute(
       "href",
       "/api/runs/run-1/video",
     );
-    expect(screen.getByRole("link", { name: "Cost per shot" })).toHaveAttribute(
-      "href",
-      "/runs/run-1/export",
-    );
+    // What each shot cost is in the receipt, not on a screen of its own.
+    const costs = screen.getByRole("table", { name: "Credits by shot" });
+    expect(within(costs).getAllByRole("row")).toHaveLength(3);
+    expect(costs).toBeVisible();
   });
 
   it("tells the money story in one plain sentence and one checkable subtraction", () => {
@@ -125,7 +124,7 @@ describe("FinalScreen", () => {
     expect(screen.getByText(/^Spent/).closest("p")).toBeVisible();
     expect(screen.getByText(/baseline \(actual\) −/)).not.toBeVisible();
     expect(screen.getByText(/Without drafts, every render/)).not.toBeVisible();
-    expect(screen.queryByText("Show the math")).not.toBeInTheDocument();
+    expect(screen.getByText("Show the math")).not.toBeVisible();
 
     await userEvent.setup().click(screen.getByText("Receipt"));
     expect(screen.getByText(/baseline \(actual\) −/)).toBeVisible();
@@ -189,11 +188,10 @@ describe("FinalScreen", () => {
     // Each shot says where it is; the drafted one is the render in progress.
     const list = screen.getByRole("list", { name: "Shots" });
     expect(within(list).getAllByRole("listitem")[1]).toHaveTextContent(
-      "Shot 2Rendering full quality",
+      "Shot 2: Rendering full quality",
     );
-    expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("Shot 1Full quality ready");
+    expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("Shot 1: Full quality ready");
     expect(screen.queryByLabelText("Final video")).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Continue to export" })).not.toBeInTheDocument();
   });
 
   it("a failed run says so and links back to Drafts", () => {

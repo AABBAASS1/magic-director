@@ -12,9 +12,9 @@ function Mark({ kind }: { kind: "seen" | "missing" | "unclear" }) {
 }
 
 /**
- * What the vision check saw in this shot's draft, one chip per brief item the shot covers.
- * A missing item is the only loud one, and it is tinted in the re-roll purple (the remedy's
- * colour), not alarm red. No verdict is said quietly: "Not checked" never blocks anything.
+ * What the vision check saw in this shot's draft, one mark per brief item the shot covers.
+ * A seen item is only a tick (its name is spoken, and shown on hover); a missing one says so
+ * in words, in the flag's orange. No verdict is said quietly: "Not checked" never blocks anything.
  */
 export function OnBriefChips({
   check,
@@ -41,12 +41,18 @@ export function OnBriefChips({
   return (
     <ul className="chips" aria-label="On-brief check">
       {items.map((item) => (
-        <li key={item.id} className={`chip chip--${item.state}`} title={item.note || undefined}>
+        <li
+          key={item.id}
+          className={`chip chip--${item.state}`}
+          title={item.state === "seen" ? nameOf(item.id) : item.note || undefined}
+        >
           <Mark kind={item.state} />
           {item.state === "seen" && <span className="visually-hidden">Seen:</span>}
           {item.state === "missing" && <span className="visually-hidden">Missing:</span>}
           {item.state === "unclear" && <span className="visually-hidden">Unclear:</span>}
-          {item.state === "missing" ? `${nameOf(item.id)} missing` : nameOf(item.id)}
+          <span className={item.state === "seen" ? "visually-hidden" : undefined}>
+            {item.state === "missing" ? `${nameOf(item.id)} missing` : nameOf(item.id)}
+          </span>
         </li>
       ))}
       {check.avoid_seen.map((item) => (

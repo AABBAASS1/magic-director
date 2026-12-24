@@ -1,60 +1,58 @@
-.tallysum {
-  display: flex;
-  flex-direction: column;
-}
-
 .tallysum__row {
-  display: grid;
-  grid-template-columns: auto minmax(6rem, 1fr) auto;
-  align-items: center;
-  gap: var(--space-16);
-}
-
-.tallysum__line {
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: var(--topbar-height);
+}
+
+/* The whole line opens the details. */
+.tallysum__toggle {
+  display: inline-flex;
+  align-items: center;
   gap: var(--space-8);
-  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  font: inherit;
+  font-size: var(--text-subhead);
+  color: var(--color-ink);
+  background: none;
+  border: 0;
+  cursor: pointer;
 }
 
-.tallysum__figure {
-  font-size: var(--text-callout);
-  font-weight: 650;
+.tallysum__toggle svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.tallysum__label {
-  font-size: var(--text-footnote);
-  letter-spacing: 0;
-  color: var(--color-ink-muted);
-}
-
-/* The capsule is the quiet part of the line: thinner than the full panel's. */
-.tallysum__meter .meter__frame {
-  padding-block: 4px;
-}
-
-.tallysum__meter .meter__track {
-  height: 8px;
-}
-
-.tallysum__meter .meter__cap {
-  top: -4px;
-  bottom: -4px;
+.tallysum__toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
 }
 
 .tallysum__panel:not(:empty) {
-  margin-top: var(--space-20);
-  padding-top: var(--space-20);
-  background: linear-gradient(var(--color-hairline), var(--color-hairline)) 0 0 / 100% 1px no-repeat;
+  width: 24rem;
+  max-width: 100%;
+  max-height: calc(100svh - var(--topbar-height) - var(--space-16));
+  overflow: auto;
+  padding: var(--space-24);
+  background: var(--color-node);
+  border-radius: var(--radius-node);
+  box-shadow: var(--shadow-node);
 }
 
-@media (max-width: 560px) {
+@media (max-width: 1000px) {
   .tallysum__row {
-    grid-template-columns: minmax(0, 1fr) auto;
+    justify-content: flex-start;
+    min-height: 44px;
   }
 
-  .tallysum__meter {
-    grid-column: 1 / -1;
-    grid-row: 2;
+  .tallysum__panel:not(:empty) {
+    width: auto;
+    max-height: none;
   }
 }

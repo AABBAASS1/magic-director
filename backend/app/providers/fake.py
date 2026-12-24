@@ -1,7 +1,6 @@
 """Free, offline provider for tests and demo mode. Renders real MP4s with the bundled ffmpeg."""
 
 import os
-import struct
 import subprocess
 import tempfile
 import zlib
@@ -15,7 +14,9 @@ from app.job_kind import JobKind
 from app.media import VERTICAL_SIZES
 from app.providers.base import JobSpec, JobStatus
 
-ANCHOR_SIZE = (360, 640)  # the fake anchor still: 9:16, small enough to write instantly
+# Clips of a fictional product, rendered by scripts/demo-clips. Not real provider output.
+DEMO_CLIPS = Path(__file__).parent / "demo_clips"
+DEMO_CLIP_SECONDS = 4
 PATTERNS = ("testsrc2", "smptebars", "rgbtestsrc", "mandelbrot")
 FPS = 24
 
@@ -52,63 +53,48 @@ def _anchor_video_input(image: str, width: int, height: int, seconds: int, shot_
     return ["-loop", "1", "-i", image, "-vf", graph]
 
 
-def _png_chunk(kind: bytes, payload: bytes) -> bytes:
-    body = kind + payload
-    return struct.pack(">I", len(payload)) + body + struct.pack(">I", zlib.crc32(body))
+def demo_product(prompt: str) -> str:
+    """Which demo set an idea gets: the cold-brew can, or a plain box for everything else."""
+    lowered = prompt.lower()
+    return "can" if "cold brew" in lowered or "cold-brew" in lowered else "box"
 
 
-def _lerp(a: tuple[int, int, int], b: tuple[int, int, int], mix: float) -> tuple[int, int, int]:
-    return (
-        round(a[0] + (b[0] - a[0]) * mix),
-        round(a[1] + (b[1] - a[1]) * mix),
-        round(a[2] + (b[2] - a[2]) * mix),
-    )
+def demo_shot(prompt: str) -> str:
+    """Which demo clip a shot's prompt gets. The scripted planner's words pick it, so the
+    middle shot only shows the product in use once a fix asks for it."""
+    lowered = prompt.lower()
+    if "the product in use clearly in frame" in lowered:
+        return "in_use"
+    if "opening shot" in lowered:
+        return "opening"
+    if "closing shot" in lowered:
+        return "closing"
+    return "middle"
 
 
-def anchor_png(prompt: str) -> bytes:
-    """A real 360x640 PNG that reads as a first-frame placeholder: a dusk sky, a soft
-    glowing horizon band and a dark subject silhouette (head and body) standing on the
-    ground. The prompt shifts the sky hue and the subject's position, so the same prompt
-    always gives the same picture.
+def first_frame(prompt: str) -> bytes:
+    """The demo's first frame for this idea: a rendered still, bundled with the app."""
+    return (DEMO_CLIPS / f"{demo_product(prompt)}_first_frame.png").read_bytes()
 
-    Standard library only (zlib + struct). crc32, not hash(): str hash changes per process.
-    """
-    width, height = ANCHOR_SIZE
-    seed = zlib.crc32(prompt.encode())
-    sky_top = (28 + seed % 24, 24 + (seed >> 8) % 20, 78 + (seed >> 16) % 40)
-    sky_low = (196, 112 + (seed >> 4) % 30, 140 + (seed >> 12) % 40)
-    glow = (252, 196, 150)
-    ground = (22, 18, 40)
-    ink = (10, 8, 22)  # the subject silhouette
-    horizon = round(height * 0.62)
-    band = round(height * 0.05)
-    cx = width // 2 + (seed >> 20) % 41 - 20  # subject centre, nudged by the prompt
-    head_y, head_r = round(height * 0.40), round(width * 0.085)
-    body_top, body_half = head_y + head_r + 4, round(width * 0.16)
-    rows = bytearray()
-    for y in range(height):
-        if y < horizon - band:
-            base = _lerp(sky_top, sky_low, y / (horizon - band))
-        elif y < horizon:  # the soft band: sky warms into a glow right at the horizon
-            base = _lerp(sky_low, glow, (y - (horizon - band)) / band)
-        else:  # ground fades from the glow's reflection into the dark
-            base = _lerp(glow, ground, min(1.0, (y - horizon) / (band * 2)))
-        row = bytearray()
-        for x in range(width):
-            dx = x - cx
-            in_head = dx * dx + (y - head_y) ** 2 <= head_r * head_r
-            # Shoulders round off at the top: the body is a block that narrows upward.
-            narrow = max(0, (body_top + 18 - y)) if y < body_top + 18 else 0
-            in_body = body_top <= y < horizon + band and abs(dx) <= body_half - narrow
-            row += bytes(ink if in_head or in_body else base)
-        rows += b"\x00" + row  # filter type 0, then the row's pixels
-    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)  # 8-bit RGB
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + _png_chunk(b"IHDR", header)
-        + _png_chunk(b"IDAT", zlib.compress(bytes(rows)))
-        + _png_chunk(b"IEND", b"")
-    )
+
+def _demo_clip(spec: JobSpec) -> Path | None:
+    """The bundled clip for this shot, if its anchor is one of the demo's own first frames.
+    With the user's own photo there is no clip of it, so the photo itself is animated."""
+    if spec.image_path is None or not Path(spec.image_path).is_file():
+        return None
+    anchor = Path(spec.image_path).read_bytes()
+    for still in DEMO_CLIPS.glob("*_first_frame.png"):
+        if still.read_bytes() == anchor:
+            product = still.name.removesuffix("_first_frame.png")
+            return DEMO_CLIPS / f"{product}_{demo_shot(spec.prompt)}.mp4"
+    return None
+
+
+def _demo_clip_input(clip: Path, width: int, height: int, seconds: int) -> list[str]:
+    """ffmpeg arguments that fit a bundled clip to the shot's size and length."""
+    stretch = f"setpts=PTS*{seconds / DEMO_CLIP_SECONDS:g},fps={FPS}"
+    graph = f"{stretch},scale={width}:{height}:flags=bicubic,setsar=1"
+    return ["-i", str(clip), "-vf", graph]
 
 
 class FakeVideoProvider:
@@ -146,16 +132,19 @@ class FakeVideoProvider:
         spec = self._jobs[provider_job_id]  # KeyError for unknown ids
         dest.parent.mkdir(parents=True, exist_ok=True)
         if spec.kind == JobKind.ANCHOR:
-            dest.write_bytes(anchor_png(spec.prompt))
+            dest.write_bytes(first_frame(spec.prompt))
             return dest
         width, height = VERTICAL_SIZES[spec.resolution]
         # Render to a temp file beside dest, then rename, so dest is never half-written.
         fd, tmp_name = tempfile.mkstemp(dir=dest.parent, suffix=".mp4")
         os.close(fd)
         try:
-            # Image-to-video: animate the anchor frame, so every shot shows the same subject.
-            # Without a usable anchor (legacy runs, tests) fall back to a test pattern.
-            if spec.image_path and Path(spec.image_path).is_file():
+            # The demo's own first frame has clips to go with it. The user's photo is animated
+            # instead, so every shot shows it. Without a usable anchor (legacy runs, tests)
+            # fall back to a test pattern.
+            if clip := _demo_clip(spec):
+                source = _demo_clip_input(clip, width, height, spec.seconds)
+            elif spec.image_path and Path(spec.image_path).is_file():
                 source = _anchor_video_input(spec.image_path, width, height, spec.seconds, spec.shot_id)
             else:
                 source = [

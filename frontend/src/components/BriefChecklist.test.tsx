@@ -64,7 +64,7 @@ describe("BriefChecklist", () => {
     await user.click(screen.getByRole("button", { name: "Edit The glowing seed" }));
     const field = screen.getByRole("textbox", { name: "Must show item 1" });
     await user.clear(field);
-    await user.type(field, "  A tiny seed  ");
+    await user.type(field, "  A tiny seed  {Enter}");
     await user.click(screen.getByRole("button", { name: "Save brief" }));
     expect(onSave.mock.calls[0][0].must_show[0]).toEqual({ id: "m1", text: "A tiny seed" });
   });
@@ -114,10 +114,11 @@ describe("BriefChecklist", () => {
     const onSave = vi.fn(async (_brief: Brief) => {});
     render(<BriefChecklist brief={makeBrief()} editable onSave={onSave} />);
 
-    expect(screen.getByRole("button", { name: "Save brief" })).toBeDisabled();
+    // Nothing changed yet, so there is nothing to save.
+    expect(screen.queryByRole("button", { name: "Save brief" })).not.toBeInTheDocument();
     await user.type(screen.getByRole("textbox", { name: "Add something it must show" }), "A red door");
     await user.type(screen.getByRole("textbox", { name: "Add something to avoid" }), "Crowds");
-    // Typing alone is a change: Save wakes up, no Add press needed.
+    // Typing alone is a change: Save appears, no Add press needed.
     await user.click(screen.getByRole("button", { name: "Save brief" }));
 
     const saved = onSave.mock.calls[0][0];
