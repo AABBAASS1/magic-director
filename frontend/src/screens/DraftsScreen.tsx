@@ -16,6 +16,7 @@ import { AnchorCard } from "../components/AnchorCard";
 import { FeedbackBox } from "../components/FeedbackBox";
 import { OnBriefChips } from "../components/OnBriefChips";
 import { PauseNotice } from "../components/PauseNotice";
+import { ShotStrip } from "../components/ShotStrip";
 import { useRunContext } from "../layout/runContext";
 import { makingFirstFrame } from "../lib/anchor";
 import { errorText, sentence } from "../lib/errors";
@@ -156,6 +157,8 @@ function DraftsReview({ run, forecast }: { run: RunOut; forecast: Forecast }) {
         <p className="drafts__status">{draftsStatus(run)}</p>
       </header>
 
+      <ShotStrip shots={run.shots} />
+
       {run.status === "PAUSED_BUDGET" && <PauseNotice run={run} onResumed={resumed} />}
       {run.status === "FAILED" && (
         <section className="drafts__failed" aria-labelledby="run-failed-title">
@@ -175,7 +178,7 @@ function DraftsReview({ run, forecast }: { run: RunOut; forecast: Forecast }) {
 
       <ol className="takes" aria-label="Shots">
         {ordered.map((shot) => (
-          <li key={shot.id} className="takes__item">
+          <li key={shot.id} id={`shot-${shot.index}`} className="takes__item">
             <ShotCard
               runId={run.id}
               brief={run.brief}

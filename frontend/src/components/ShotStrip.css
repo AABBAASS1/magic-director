@@ -1,0 +1,111 @@
+/* The storyboard row on the Drafts step: small 9:16 tiles, story order, state underneath. */
+.strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 6.5rem));
+  gap: var(--space-16);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.strip__link {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--radius-frame);
+}
+
+.strip__link:hover {
+  text-decoration: none;
+}
+
+.strip__link:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 4px;
+}
+
+.strip__frame {
+  position: relative;
+  display: block;
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  border-radius: var(--radius-frame);
+  background: var(--color-fill);
+  box-shadow: inset 0 0 0 1px var(--color-hairline);
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.strip__link:hover .strip__frame {
+  transform: translateY(-2px);
+}
+
+.strip__video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.strip__title {
+  margin-top: var(--space-4);
+  font-size: var(--text-subhead);
+  font-weight: 650;
+}
+
+.strip__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-footnote);
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+
+.strip__state::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.strip__item--ok .strip__state,
+.strip__item--done .strip__state {
+  color: var(--color-saved-text);
+}
+
+.strip__item--fix .strip__state {
+  color: var(--color-cap-text);
+}
+
+.strip__item--busy .strip__state {
+  color: var(--color-teal-text);
+}
+
+/* The shot that needs you gets the ring, so the eye lands there first. */
+.strip__item--fix .strip__frame {
+  box-shadow: 0 0 0 2px var(--color-cap), 0 8px 28px rgba(255, 97, 89, 0.25);
+}
+
+.strip__item--busy .strip__frame {
+  background: linear-gradient(110deg, var(--color-fill) 30%, var(--color-fill-strong) 50%, var(--color-fill) 70%);
+  background-size: 200% 100%;
+  animation: strip-shimmer 1.4s linear infinite;
+}
+
+@keyframes strip-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .strip__frame {
+    transition: none;
+  }
+  .strip__item--busy .strip__frame {
+    animation: none;
+  }
+}
