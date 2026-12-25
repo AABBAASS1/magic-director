@@ -9,8 +9,14 @@ import { formatCredits } from "./format";
  * (shot statuses, the pause's `needed`, the approved resolution); this only counts and words.
  */
 
+/** The planner failed, so there is no plan, no drafts and nothing spent. */
+export function planFailed(run: Pick<RunOut, "status" | "forecast">): boolean {
+  return run.status === "FAILED" && !run.forecast;
+}
+
 /** The step where the run's work is now. A pause during full quality sits on Final. */
-export function stageOf(run: Pick<RunOut, "status" | "pause">): StepSlug {
+export function stageOf(run: Pick<RunOut, "status" | "pause" | "forecast">): StepSlug {
+  if (planFailed(run)) return "plan";
   if (run.status === "PAUSED_BUDGET" && run.pause?.stage === "full_quality") return "final";
   return runStepSlug(run.status);
 }
@@ -146,6 +152,13 @@ export function nowNext(run: RunOut, here: StepSlug): NowNext {
             : { kind: "go", to: "final", label: "See your video" },
       };
     case "FAILED":
+      if (planFailed(run)) {
+        return {
+          activity: "stopped",
+          now: "The plan didn't work. Nothing was spent",
+          next: here === "plan" ? { kind: "none", label: "Try again" } : goToStage,
+        };
+      }
       return {
         activity: "stopped",
         now: "Stopped: this run failed. Nothing more is spent",

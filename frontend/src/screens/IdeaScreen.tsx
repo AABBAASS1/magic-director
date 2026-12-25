@@ -33,10 +33,13 @@ interface ComingSoon {
  *
  * An idea outside v1 (a documentary, a podcast) comes back COMING_SOON with a Short the
  * planner suggests instead; one click plans that suggestion.
+ *
+ * `failed` is the same board after the planner failed: why, and the idea still in the box
+ * to change or send again.
  */
-export function IdeaScreen() {
+export function IdeaScreen({ failed }: { failed?: { idea: string; reason: string } }) {
   const navigate = useNavigate();
-  const [idea, setIdea] = useState("");
+  const [idea, setIdea] = useState(failed?.idea ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [comingSoon, setComingSoon] = useState<ComingSoon | null>(null);
@@ -99,7 +102,14 @@ export function IdeaScreen() {
     <div className="idea">
       <Canvas layout="idea" wires={fanWires("idea", 3, "waiting")}>
         <CanvasColumn>
-          <h1 className="idea__headline">Stop paying for bad generations.</h1>
+          <h1 className="idea__headline">
+            {failed ? "The plan didn't work" : "Stop paying for bad generations."}
+          </h1>
+          {failed && (
+            <p className="screen__error" role="alert">
+              {failed.reason}
+            </p>
+          )}
 
           <form className="idea__form" onSubmit={onSubmit} noValidate>
             {/* A real label for screen readers; the placeholder says it on screen. */}
@@ -126,7 +136,7 @@ export function IdeaScreen() {
                 disabled={!canSubmit}
                 aria-busy={busy}
               >
-                {busy ? "Planning…" : "Plan it"}
+                {busy ? "Planning…" : failed ? "Try again" : "Plan it"}
               </button>
             </div>
             {showCount && (
@@ -134,21 +144,23 @@ export function IdeaScreen() {
                 <span className="num">{idea.length.toLocaleString("en-US")}</span> of 4,000 characters
               </span>
             )}
-            <ul className="idea__example-list" aria-label="Example ideas">
-              {EXAMPLE_IDEAS.map((example) => (
-                <li key={example.label}>
-                  <button
-                    type="button"
-                    className="idea__example"
-                    aria-label={`Use example: ${example.idea}`}
-                    title={example.idea}
-                    onClick={() => changeIdea(example.idea)}
-                  >
-                    {example.label}
-                  </button>
-                </li>
-              ))}
-            </ul>
+            {!failed && (
+              <ul className="idea__example-list" aria-label="Example ideas">
+                {EXAMPLE_IDEAS.map((example) => (
+                  <li key={example.label}>
+                    <button
+                      type="button"
+                      className="idea__example"
+                      aria-label={`Use example: ${example.idea}`}
+                      title={example.idea}
+                      onClick={() => changeIdea(example.idea)}
+                    >
+                      {example.label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </form>
 
           {error && (
@@ -192,9 +204,9 @@ export function IdeaScreen() {
               )}
             </section>
           )}
-          <RecentRuns />
+          {!failed && <RecentRuns />}
         </CanvasColumn>
-        <Ghosts shots={3} />
+        <Ghosts shots={3} busy={busy} />
         <FinalGhost />
       </Canvas>
     </div>

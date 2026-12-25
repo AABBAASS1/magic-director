@@ -20,6 +20,8 @@ import { Canvas, CanvasColumn } from "../components/Canvas";
 import { fanWires } from "../lib/wire";
 import { firstRenderWords } from "../lib/anchor";
 import { formatCredits, formatRate } from "../lib/format";
+import { planFailed } from "../lib/stage";
+import { IdeaScreen } from "./IdeaScreen";
 import "./PlanScreen.css";
 
 const RESOLUTIONS: FinalResolution[] = ["480p", "720p", "1080p"];
@@ -66,18 +68,10 @@ export function PlanScreen() {
     );
   }
 
-  if (run.status === "FAILED" && !run.forecast) {
-    return (
-      <div className="screen">
-        <h1 className="screen__title">The plan didn't work</h1>
-        <p className="screen__error" role="alert">
-          {run.failure_reason ?? "The planner stopped before it made a plan."}
-        </p>
-        <p>
-          Nothing was spent. <Link to="/">Try another idea</Link>
-        </p>
-      </div>
-    );
+  if (planFailed(run)) {
+    const reason = run.failure_reason ?? "The planner stopped before it made a plan.";
+    // The key clears "Planning…" when trying again leads to another failed run.
+    return <IdeaScreen key={run.id} failed={{ idea: run.idea, reason }} />;
   }
 
   if (!run.forecast) {

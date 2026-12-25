@@ -40,11 +40,11 @@ class Settings(BaseSettings):
 
     # OpenRouter. A blank key means demo mode: the fake LLM answers.
     openrouter_api_key: SecretStr = SecretStr("")
-    # Placeholder model ids: check they still exist on OpenRouter before real use.
+    # OpenRouter retires models: `npm run precheck` says when one of these is gone.
     planner_model: str = "deepseek/deepseek-chat"
     small_job_model: str = "deepseek/deepseek-chat"
     fallback_model: str = "anthropic/claude-sonnet-4.5"
-    vision_model: str = "google/gemini-2.5-flash"
+    vision_model: str = "google/gemini-3.5-flash-lite"
     vision_fallback_model: str = "openai/gpt-4o-mini"
     anchor_max_upload_mb: int = 10
 
@@ -68,10 +68,10 @@ class Settings(BaseSettings):
     def video_model_ids(self) -> list[str]:
         return [name.strip() for name in self.video_models.split(",") if name.strip()]
 
-    @field_validator("database_url", "media_dir", mode="before")
+    @field_validator("*", mode="before")
     @classmethod
     def blank_means_default(cls, value: Any, info: Any) -> Any:
-        """A blank `DATABASE_URL=` line in .env should use the default, not fail."""
+        """A blank line in .env (`PLANNER_MODEL=`) means the default, as .env.example says."""
         if isinstance(value, str) and value.strip() == "":
             return cls.model_fields[info.field_name].default
         return value

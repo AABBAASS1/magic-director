@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, approveRun, editBrief, updatePlan, uploadAnchor } from "../api/client";
+import { ApiError, approveRun, createRun, editBrief, updatePlan, uploadAnchor } from "../api/client";
 import type { RunOut } from "../api/types";
 import type { RunContext } from "../layout/runContext";
 import {
@@ -23,6 +23,7 @@ vi.mock("../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/client")>()),
   updatePlan: vi.fn(),
   approveRun: vi.fn(),
+  createRun: vi.fn(),
   editBrief: vi.fn(),
   uploadAnchor: vi.fn(),
 }));
@@ -52,6 +53,7 @@ function renderPlan(run: RunOut, context: Partial<RunContext> = {}) {
           <Route path="plan" element={<PlanScreen />} />
           <Route path="drafts" element={<p>drafts screen</p>} />
         </Route>
+        <Route path="/runs/run-2/plan" element={<p>new plan</p>} />
       </Routes>
     </MemoryRouter>
   );
@@ -521,11 +523,39 @@ describe("PlanScreen", () => {
 });
 
 describe("a run the planner could not plan", () => {
-  it("says why, in the backend's words, and offers a fresh start", () => {
-    const reason =
-      "The planner could not make a valid plan. OpenRouter didn't accept the API key. Check OPENROUTER_API_KEY in .env.";
-    renderPlan(makeRun({ status: "FAILED", forecast: null, shots: [], failure_reason: reason }));
-    expect(screen.getByRole("alert")).toHaveTextContent("OPENROUTER_API_KEY");
-    expect(screen.getByRole("link", { name: /try another idea/i })).toHaveAttribute("href", "/");
+  const reason =
+    "OpenRouter didn't accept the API key. Check OPENROUTER_API_KEY in .env.";
+  const failedPlan = makeRun({
+    status: "FAILED",
+    idea: "an ad for my tea company",
+    forecast: null,
+    tally: null,
+    shots: [],
+    failure_reason: reason,
+  });
+
+  it("says why, in the backend's words, and keeps the idea ready to try again", () => {
+    renderPlan(failedPlan);
+    expect(screen.getByRole("heading", { level: 1, name: "The plan didn't work" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(reason);
+    expect(screen.getByLabelText("What do you want to make?")).toHaveValue("an ad for my tea company");
+    expect(screen.queryByRole("list", { name: "Example ideas" })).not.toBeInTheDocument();
+  });
+
+  it("Try again plans the same idea as a new run and opens it", async () => {
+    vi.mocked(createRun).mockResolvedValue(makeRun({ id: "run-2" }));
+    renderPlan(failedPlan);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Try again" }));
+    expect(createRun).toHaveBeenCalledWith("an ad for my tea company");
+    expect(await screen.findByText("new plan")).toBeInTheDocument();
+  });
+
+  it("is ready again when the next run fails too", async () => {
+    vi.mocked(createRun).mockReturnValue(new Promise(() => {}));
+    const { showRun } = renderPlan(failedPlan);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.getByRole("button", { name: "Planning…" })).toBeDisabled();
+    showRun({ ...failedPlan, id: "run-3" });
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
   });
 });

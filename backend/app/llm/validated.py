@@ -1,8 +1,9 @@
 """validated_call: every LLM answer is checked before anything trusts it.
 
 Order: primary, primary again with the bad answer and the error fed back, then the fallback
-model with the same corrective messages. One `LlmCall` row is committed per attempt, so the
-log survives even when `LlmFailed` is raised. Nothing here touches credits.
+model with the same corrective messages. A refused key or balance stops it at once. One
+`LlmCall` row is committed per attempt, so the log survives even when `LlmFailed` is raised.
+Nothing here touches credits.
 """
 
 from collections.abc import Callable
@@ -10,7 +11,13 @@ from collections.abc import Callable
 from pydantic import BaseModel, ValidationError
 from sqlmodel import Session
 
-from app.llm.client import LlmClient, LlmMessage, LlmReply, LlmUnavailable
+from app.llm.client import (
+    LlmAccountRefused,
+    LlmClient,
+    LlmMessage,
+    LlmReply,
+    LlmUnavailable,
+)
 from app.runs.models import LlmCall
 
 ERROR_FOR_MODEL_MAX = 2000
@@ -47,6 +54,8 @@ def validated_call[T: BaseModel](
         except LlmUnavailable as exc:
             last_error = str(exc)
             _log(session, run_id, purpose, model, None, False, is_fallback, last_error)
+            if isinstance(exc, LlmAccountRefused):
+                break
             continue
         try:
             result = schema.model_validate_json(reply.content)

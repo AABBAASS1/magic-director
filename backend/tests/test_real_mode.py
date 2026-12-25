@@ -11,7 +11,7 @@ from app.__main__ import startup_lines
 from app.catalog.catalog import Catalog
 from app.config import Settings
 from app.main import create_app
-from app.precheck import report
+from app.precheck import planner_report, report
 from app.providers.fake import FakeVideoProvider, first_frame
 from app.providers.magic_hour import MagicHourProvider
 
@@ -156,3 +156,66 @@ def test_precheck_warns_about_auto_reload_and_a_low_balance(real_settings: Setti
     text = _precheck(real_settings, _account("active", 100))
     assert "Auto Reload is active" in text
     assert "not enough" in text
+
+
+KEY_OK = {"data": {"limit_remaining": None, "is_free_tier": False}}
+
+
+def _openrouter(settings: Settings, key: httpx.Response, gone: str = "", blind: str = "",
+                ) -> tuple[list[str], bool]:
+    """The planner check against a mocked OpenRouter that no longer serves `gone` and whose
+    `blind` model takes text only."""
+    ids = {settings.planner_model, settings.small_job_model, settings.fallback_model,
+           settings.vision_model, settings.vision_fallback_model} - {gone}
+    models = [{"id": name, "supported_parameters": ["structured_outputs"],
+               "architecture": {"input_modalities": ["text"] if name == blind else ["text", "image"]}}
+              for name in ids]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"  # free calls only: never a completion
+        return key if request.url.path == "/api/v1/key" else httpx.Response(200, json={"data": models})
+
+    keyed = settings.model_copy(update={"openrouter_api_key": SecretStr("sk-or-secret")})
+    lines, ok = planner_report(keyed, httpx.Client(transport=httpx.MockTransport(handler)))
+    assert "sk-or-secret" not in "\n".join(lines)
+    return lines, ok
+
+
+def test_precheck_passes_a_working_planner(real_settings: Settings) -> None:
+    lines, ok = _openrouter(real_settings, httpx.Response(200, json=KEY_OK))
+    assert ok and len(lines) == 1 and real_settings.planner_model in lines[0]
+
+
+def test_precheck_stops_on_a_refused_openrouter_key(real_settings: Settings) -> None:
+    refused = httpx.Response(401, json={"error": {"message": "User not found."}})
+    lines, ok = _openrouter(real_settings, refused)
+    assert not ok and "OPENROUTER_API_KEY" in lines[0]
+
+
+def test_precheck_stops_on_a_key_with_nothing_left(real_settings: Settings) -> None:
+    spent = httpx.Response(200, json={"data": {"limit_remaining": 0, "is_free_tier": False}})
+    lines, ok = _openrouter(real_settings, spent)
+    assert not ok and "limit" in lines[0]
+
+
+def test_precheck_names_a_model_openrouter_dropped(real_settings: Settings) -> None:
+    lines, ok = _openrouter(real_settings, httpx.Response(200, json=KEY_OK),
+                            gone=real_settings.vision_model)
+    text = "\n".join(lines)
+    assert not ok and "VISION_MODEL" in text and real_settings.vision_model in text
+
+
+def test_precheck_names_a_vision_model_that_cannot_see(real_settings: Settings) -> None:
+    lines, ok = _openrouter(real_settings, httpx.Response(200, json=KEY_OK),
+                            blind=real_settings.vision_model)
+    assert not ok and "images" in "\n".join(lines)
+
+
+def test_precheck_without_an_openrouter_key_uses_the_built_in_plan(real_settings: Settings) -> None:
+    lines, ok = planner_report(real_settings, httpx.Client())
+    assert ok and "built-in" in lines[0]
+
+
+def test_precheck_survives_openrouter_being_down(real_settings: Settings) -> None:
+    lines, ok = _openrouter(real_settings, httpx.Response(503, text="down"))
+    assert not ok and "503" in lines[0]

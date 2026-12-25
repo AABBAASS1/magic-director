@@ -148,7 +148,8 @@ Video stays fake even when you add an OpenRouter key (see "Using OpenRouter" bel
 
 1. Put these in `.env`: `MAGIC_HOUR_API_KEY=...`, `HOST=127.0.0.1`, `DEFAULT_BUDGET=500`,
    `DEFAULT_FINAL_RESOLUTION=480p`.
-2. `npm run precheck` shows your balance and the live price of a 3-shot video. It spends nothing.
+2. `npm run precheck` shows your balance and the live price of a 3-shot video, and
+   checks your OpenRouter key and models if you set them. It spends nothing.
 3. `DEMO_MODE=false npm run dev`, then use the app as usual. The first credit is spent when
    you approve the plan, and a run can never commit more than its budget.
 
@@ -226,11 +227,12 @@ instead of the fake ones. Blank key means demo mode: **nothing is sent anywhere*
 | `PLANNER_MODEL` | Brief and shot plan | `deepseek/deepseek-chat` |
 | `SMALL_JOB_MODEL` | Cheap jobs (routing, rewrites) | `deepseek/deepseek-chat` |
 | `FALLBACK_MODEL` | Used when the first model's answers fail validation twice | `anthropic/claude-sonnet-4.5` |
-| `VISION_MODEL` | The on-brief check of each draft | `google/gemini-2.5-flash` |
+| `VISION_MODEL` | The on-brief check of each draft | `google/gemini-3.5-flash-lite` |
 | `VISION_FALLBACK_MODEL` | Fallback for the vision check | `openai/gpt-4o-mini` |
 | `ANCHOR_MAX_UPLOAD_MB` | Largest uploaded anchor photo (PNG or JPEG) | `10` |
 
-The model ids are placeholders: check they still exist on OpenRouter before real use.
+OpenRouter retires models over time. `npm run precheck` tells you if your key or one of these
+models no longer works.
 
 **Exactly what is sent to OpenRouter:**
 

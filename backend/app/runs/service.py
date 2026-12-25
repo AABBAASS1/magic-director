@@ -438,7 +438,7 @@ class RunService:
             # No brief, no plan, no Job rows: nothing was ever submitted, so 0 credits.
             logger.warning("Planner failed for run %s: %s", run.id, error, exc_info=True)
             run.status = RunStatus.FAILED
-            run.pause_reason = f"{FAILED_PLANNER_REASON}. {explain_llm_failure(error)}"
+            run.pause_reason = explain_llm_failure(error)  # the screen's title says the plan failed
             self.session.add(run)
             self.session.commit()
             self.session.refresh(run)

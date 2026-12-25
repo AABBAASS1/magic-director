@@ -20,7 +20,7 @@ from app.planning.openrouter import OpenRouterPlanner
 from app.planning.schema import Brief, PlanResult
 from app.providers.fake import FakeVideoProvider
 from app.runs.models import Job, LlmCall, Run, RunStatus, ShotRow
-from app.runs.service import FAILED_PLANNER_REASON, InvalidState, RunService
+from app.runs.service import InvalidState, RunService
 from app.spend.gate import SpendGate
 from tests.api.test_runs_api import approve_run, make_run, wait_for_drafts
 
@@ -269,8 +269,7 @@ def test_planner_failure_fails_run_with_zero_credits(session: Session, settings:
     run = service.create_run(IDEA, None)
     assert run.status == RunStatus.FAILED
     assert run.pause_reason is not None
-    assert run.pause_reason.startswith(FAILED_PLANNER_REASON + ". ")
-    assert "didn't fit the plan" in run.pause_reason  # says why, in words
+    assert "didn't fit" in run.pause_reason
     assert run.plan_json is None and run.brief_json is None
     assert session.exec(select(Job)).all() == []
     assert session.exec(select(ShotRow)).all() == []

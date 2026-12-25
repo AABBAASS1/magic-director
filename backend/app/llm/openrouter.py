@@ -9,7 +9,7 @@ from typing import Any
 
 import httpx
 
-from app.llm.client import LlmMessage, LlmReply, LlmUnavailable
+from app.llm.client import LlmAccountRefused, LlmMessage, LlmReply, LlmUnavailable
 
 URL = "https://openrouter.ai/api/v1/chat/completions"
 TIMEOUT_SECONDS = 60.0
@@ -50,7 +50,8 @@ class OpenRouterClient:
                 failure = f"HTTP {status}"
                 continue
             if status >= 400:
-                raise LlmUnavailable(
+                refusal = LlmAccountRefused if status in (401, 402) else LlmUnavailable
+                raise refusal(
                     f"OpenRouter rejected the request for {payload['model']}: HTTP {status}"
                     + self._said(response)
                 )

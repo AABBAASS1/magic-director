@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 from app.config import Settings
-from app.llm.client import LlmUnavailable
+from app.llm.client import LlmAccountRefused, LlmUnavailable
 from app.llm.openrouter import OpenRouterClient
 from app.llm.scripted import ScriptedClient
 
@@ -102,6 +102,14 @@ def test_client_error_is_not_retried() -> None:
     with pytest.raises(LlmUnavailable):
         client.complete("m", MESSAGES, None)
     assert len(seen) == 1
+
+
+@pytest.mark.parametrize(("status", "account_wide"), [(401, True), (402, True), (404, False)])
+def test_only_key_and_balance_refusals_are_account_wide(status: int, account_wide: bool) -> None:
+    client, _ = counting([httpx.Response(status)])
+    with pytest.raises(LlmUnavailable) as caught:
+        client.complete("m", MESSAGES, None)
+    assert isinstance(caught.value, LlmAccountRefused) is account_wide
 
 
 def test_malformed_success_body_is_unavailable() -> None:
