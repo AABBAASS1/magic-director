@@ -6,6 +6,7 @@ import { PauseNotice } from "../components/PauseNotice";
 import { BriefNode } from "../components/BriefNode";
 import { Canvas, CanvasColumn } from "../components/Canvas";
 import { fanWires } from "../lib/wire";
+import { Progress } from "../components/Progress";
 import { ShotFrame } from "../components/ShotFrame";
 import { ShowTheMath } from "../components/ShowTheMath";
 import { formatCredits } from "../lib/format";
@@ -112,15 +113,10 @@ export function FinalScreen() {
     return (
       <div className="screen final">
         <h1 className="screen__title">Making your final video</h1>
+        {run.progress && <Progress percent={run.progress.percent} label="Progress" />}
         <RunCanvas run={run}>
           <div className="final__making" data-node="final">
-            <ShotFrame src={null} label="Final video" rendering />
-            <progress
-              className="final__bar"
-              value={done}
-              max={total}
-              aria-label="Full-quality shots ready"
-            />
+            <ShotFrame src={null} poster={run.shots[0]?.still_url} label="Final video" rendering />
             <p className="final__count" role="status">
               {done} of {total}
               <span className="visually-hidden"> shots ready</span>

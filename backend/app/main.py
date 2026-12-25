@@ -144,6 +144,8 @@ def create_app(settings: Settings) -> FastAPI:
         planner = FakePlanner(key_model=catalog.models[0].id, simple_model=catalog.models[-1].id)
     app.state.planner = planner
     app.state.gate = SpendGate(_video_provider(app, settings, catalog))
+    # When each idea now being planned was sent, by run id; only for its progress estimate.
+    app.state.planning = {}
     # Also one per app: it keeps each run down to one render task at a time.
     app.state.scheduler = RenderScheduler()
 

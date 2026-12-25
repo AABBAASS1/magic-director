@@ -20,7 +20,7 @@ from uuid import uuid4
 import httpx
 from pydantic import BaseModel
 
-from app.job_kind import JobKind
+from app.job_kind import IMAGE_KINDS, JobKind
 from app.providers.base import JobSpec, JobState, JobStatus, ProviderRejected
 
 BASE_URL = "https://api.magichour.ai"
@@ -64,9 +64,10 @@ class MagicHourProvider:
 
         No price means no job, so every failure is a ProviderRejected: nothing was submitted.
         """
-        if spec.kind == JobKind.ANCHOR:
+        if spec.kind in IMAGE_KINDS:
+            tool = "ai-image-editor" if spec.kind == JobKind.STILL else "ai-image-generator"
             body = self._free_get("/v1/estimate/image", {
-                "tool": "ai-image-generator", "model": spec.model,
+                "tool": tool, "model": spec.model,
                 "resolution": spec.resolution, "image_count": 1})
         else:
             body = self._free_get("/v1/estimate/video", {
@@ -98,7 +99,13 @@ class MagicHourProvider:
                 "name": PROJECT_NAME, "model": spec.model, "resolution": spec.resolution,
                 "image_count": 1, "aspect_ratio": spec.aspect, "style": {"prompt": spec.prompt}})
         if spec.image_path is None:
-            raise ProviderRejected("Image-to-video needs a first frame, and this shot has none")
+            raise ProviderRejected("This shot has no first frame to start from")
+        if spec.kind == JobKind.STILL:
+            return "image:" + self._create("/v1/ai-image-editor", {
+                "name": PROJECT_NAME, "model": spec.model, "resolution": spec.resolution,
+                "image_count": 1, "aspect_ratio": spec.aspect,
+                "assets": {"image_file_paths": [self._upload(Path(spec.image_path))]},
+                "style": {"prompt": spec.prompt}})
         return "video:" + self._create("/v1/image-to-video", {
             "name": PROJECT_NAME, "model": spec.model, "resolution": spec.resolution,
             "end_seconds": spec.seconds, "audio": False,

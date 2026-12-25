@@ -10,6 +10,7 @@ double click never starts two renders of one run.
 import json
 import logging
 from collections.abc import Callable, Coroutine
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -20,6 +21,7 @@ from sqlmodel import Session
 
 from app.anchor.upload import InvalidUpload
 from app.api.schemas import (
+    AcceptAnchor,
     ApproveRun,
     BriefVerdictOut,
     ConfirmFeedback,
@@ -27,18 +29,21 @@ from app.api.schemas import (
     FeedbackIn,
     ItemVerdictOut,
     PauseOut,
+    PlanningOut,
     PlanSettings,
+    ProgressOut,
     PromptChangeOut,
     RaiseBudget,
     RunOut,
     RunSummaryOut,
     ShotOut,
+    TakeOut,
 )
 from app.checks.brief_check import StoredCheck
 from app.config import Settings
 from app.db import get_session, read_snapshot
 from app.planning.schema import Brief
-from app.runs.models import PromptChange, Run, RunStatus
+from app.runs.models import PromptChange, Run, RunStatus, utc_now
 from app.runs.service import (
     ConfirmationRequired,
     InvalidSettings,
@@ -219,6 +224,7 @@ def to_run_out(service: RunService, run: Run) -> RunOut:
             policy_reason=shot.row.policy_reason, draft_attempts=shot.row.draft_attempts,
             covers=json.loads(shot.row.covers_json),
             draft_url=_media_url(settings, shot.draft_video_path),
+            still_url=_media_url(settings, shot.still_path),
             final_url=_media_url(settings, shot.final_video_path),
             spent=sum(shot.charges),
             spent_formula=_spent_formula(shot.charges),
@@ -242,6 +248,17 @@ def to_run_out(service: RunService, run: Run) -> RunOut:
         anchor_url=_media_url(settings, run.anchor_path),
         anchor_source="uploaded" if run.anchor_source == "uploaded" else "generated",
         anchor_can_regenerate=view.anchor_can_regenerate,
+        takes=[
+            TakeOut(id=take.id, url=url)
+            for take in view.takes
+            if (url := _media_url(settings, take.video_path)) is not None
+        ],
+        take_price=view.take_price,
+        still_price=view.still_price,
+        progress=ProgressOut(
+            percent=view.progress.percent, done=view.progress.done, total=view.progress.total,
+            making=view.progress.making,
+        ) if view.progress else None,
         shots=shots,
         pause=_pause_out(run, view.tally),
         video_url=f"/api/runs/{run.id}/video" if run.status == RunStatus.FINAL_READY else None,
@@ -253,8 +270,30 @@ def to_run_out(service: RunService, run: Run) -> RunOut:
 
 
 @router.post("/runs", status_code=201)
-def create_run(body: CreateRun, service: RunService = Depends(get_service)) -> RunOut:
-    return to_run_out(service, service.create_run(body.idea, body.preset))
+def create_run(
+    body: CreateRun, request: Request, service: RunService = Depends(get_service)
+) -> RunOut:
+    if body.id is None:
+        return to_run_out(service, service.create_run(body.idea, body.preset))
+    planning: dict[str, datetime] = request.app.state.planning
+    if body.id in planning:
+        raise InvalidState("This idea is already being planned.")
+    planning[body.id] = utc_now()
+    try:
+        return to_run_out(service, service.create_run(body.idea, body.preset, body.id))
+    finally:
+        del planning[body.id]
+
+
+@router.get("/runs/{run_id}/planning")
+def planning_progress(
+    run_id: str, request: Request, service: RunService = Depends(get_service)
+) -> PlanningOut:
+    """How far the planner is, while POST /api/runs with this id is still being answered."""
+    started = request.app.state.planning.get(run_id)
+    if started is None:
+        raise RunNotFound(f"No idea is being planned with id {run_id}")
+    return PlanningOut(percent=service.planning_percent(run_id, started))
 
 
 @router.get("/runs")
@@ -356,12 +395,40 @@ def accept_anchor(
     run_id: str,
     request: Request,
     background: BackgroundTasks,
+    body: AcceptAnchor | None = None,
     service: RunService = Depends(get_service),
 ) -> RunOut:
-    """The user is happy with the anchor: only now are the drafts bought."""
-    result = service.accept_anchor(run_id)
+    """The user picked the look: only now is anything made from it."""
+    result = service.accept_anchor(run_id, body.take_id if body else None)
     if result.changed:  # a repeat click starts nothing
         background.add_task(schedule_render, request.app, run_id, "drafts")
+    return to_run_out(service, result.run)
+
+
+@router.post("/runs/{run_id}/previews/accept", status_code=202)
+def accept_previews(
+    run_id: str,
+    request: Request,
+    background: BackgroundTasks,
+    service: RunService = Depends(get_service),
+) -> RunOut:
+    """The user is happy with the shot pictures: only now is video bought."""
+    result = service.accept_previews(run_id)
+    if result.changed:
+        background.add_task(schedule_render, request.app, run_id, "drafts")
+    return to_run_out(service, result.run)
+
+
+@router.post("/runs/{run_id}/shots/{shot_id}/still", status_code=202)
+def redo_still(
+    run_id: str,
+    shot_id: str,
+    request: Request,
+    background: BackgroundTasks,
+    service: RunService = Depends(get_service),
+) -> RunOut:
+    result = service.redo_still(run_id, shot_id)
+    background.add_task(schedule_render, request.app, run_id, "drafts")
     return to_run_out(service, result.run)
 
 

@@ -68,8 +68,20 @@ export function getHealth(): Promise<Health> {
   return request<Health>("/api/health");
 }
 
-export function createRun(idea: string, preset?: string): Promise<RunOut> {
-  return post<RunOut>("/api/runs", preset === undefined ? { idea } : { idea, preset });
+/** `id` (from newRunId) lets the screen ask getPlanning about this idea while it waits. */
+export function createRun(idea: string, id?: string): Promise<RunOut> {
+  return post<RunOut>("/api/runs", id === undefined ? { idea } : { idea, id });
+}
+
+/** 32 hex digits. Not crypto.randomUUID: that is missing when the app is opened over a LAN address. */
+export function newRunId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** How far the planner is with an idea still being planned; 404 before and after that. */
+export function getPlanning(id: string): Promise<{ percent: number }> {
+  return request<{ percent: number }>(`${runPath(id)}/planning`);
 }
 
 /** The newest runs first (the backend allows 1 to 50; it defaults to 10). */
@@ -130,9 +142,19 @@ export function regenerateAnchor(id: string): Promise<RunOut> {
   return post<RunOut>(`${runPath(id)}/anchor/regenerate`);
 }
 
-/** The user likes the anchor: only now are the drafts bought. */
-export function acceptAnchor(id: string): Promise<RunOut> {
-  return post<RunOut>(`${runPath(id)}/anchor/accept`);
+/** The user picked the look: only now is anything made from it. */
+export function acceptAnchor(id: string, takeId?: string): Promise<RunOut> {
+  return post<RunOut>(`${runPath(id)}/anchor/accept`, takeId === undefined ? undefined : { take_id: takeId });
+}
+
+/** The user likes the shot pictures: only now is video bought. */
+export function acceptPreviews(id: string): Promise<RunOut> {
+  return post<RunOut>(`${runPath(id)}/previews/accept`);
+}
+
+/** Make one shot's picture again. */
+export function redoStill(id: string, shotId: string): Promise<RunOut> {
+  return post<RunOut>(`${shotPath(id, shotId)}/still`);
 }
 
 const shotPath = (id: string, shotId: string) => `${runPath(id)}/shots/${encodeURIComponent(shotId)}`;

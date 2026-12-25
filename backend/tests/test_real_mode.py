@@ -219,3 +219,11 @@ def test_precheck_without_an_openrouter_key_uses_the_built_in_plan(real_settings
 def test_precheck_survives_openrouter_being_down(real_settings: Settings) -> None:
     lines, ok = _openrouter(real_settings, httpx.Response(503, text="down"))
     assert not ok and "503" in lines[0]
+
+
+def test_precheck_counts_every_picture(real_settings: Settings) -> None:
+    full = real_settings.model_copy(update={"look_takes": 3, "shot_previews": True})
+    text = _precheck(full, _account())
+    assert "3 × 5 = 15 credits" in text  # photos to pick from; 3 shots, so the pictures too
+    assert "A picture per shot (flux-2-klein, 640px): 3 × 5 = 15 credits" in text
+    assert "One full video, no re-rolls: 318 credits" in text

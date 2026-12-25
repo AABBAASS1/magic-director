@@ -314,32 +314,6 @@
 
 /* ---- progress while full quality renders ---- */
 
-.final__bar {
-  width: 100%;
-  height: 12px;
-  appearance: none;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--color-headroom);
-  overflow: hidden;
-}
-
-.final__bar::-webkit-progress-bar {
-  background: var(--color-headroom);
-  border-radius: var(--radius-pill);
-}
-
-.final__bar::-webkit-progress-value {
-  background: var(--color-full-quality);
-  border-radius: var(--radius-pill);
-  transition: width var(--duration-bar) var(--ease-settle);
-}
-
-.final__bar::-moz-progress-bar {
-  background: var(--color-full-quality);
-  border-radius: var(--radius-pill);
-}
-
 .final__count {
   font-size: var(--text-subhead);
   font-weight: 600;

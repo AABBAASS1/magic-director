@@ -51,6 +51,8 @@ class ImageCatalog(BaseModel):
     source: str
     retrieved: str
     models: dict[str, dict[str, int]]
+    # Models that redraw a given image from a prompt.
+    edits: dict[str, dict[str, int]]
 
 
 class Catalog(BaseModel):
@@ -87,10 +89,11 @@ class Catalog(BaseModel):
         return spec.rates[resolution] * seconds
 
     def image_cost(self, model_id: str, size: str) -> int:
-        """Credits for one still image."""
-        if model_id not in self.images.models:
+        """Credits for one still image, made from words or from another image."""
+        every = {**self.images.models, **self.images.edits}
+        if model_id not in every:
             raise UnknownModel(model_id)
-        prices = self.images.models[model_id]
+        prices = every[model_id]
         if size not in prices:
             raise ValueError(
                 f"{model_id} does not support {size}; choose from {sorted(prices)}"
@@ -99,17 +102,25 @@ class Catalog(BaseModel):
 
     def cheapest_image(self) -> tuple[str, str, int]:
         """(model, size, credits) of the cheapest still image: the anchor's price."""
-        return min(
-            ((model, size, credits)
-             for model, prices in self.images.models.items()
-             for size, credits in prices.items()),
-            key=lambda option: (option[2], option[0], option[1]),
-        )
+        return _cheapest(self.images.models)
+
+    def cheapest_edit(self) -> tuple[str, str, int]:
+        """(model, size, credits) of the cheapest image edit: a shot picture's price."""
+        return _cheapest(self.images.edits)
 
     def lowest_resolution(self, model_id: str) -> str:
         """The cheapest resolution for the model (lowest rate)."""
         spec = self.get(model_id)
         return min(spec.rates, key=lambda res: (spec.rates[res], _resolution_rank(res)))
+
+
+def _cheapest(models: dict[str, dict[str, int]]) -> tuple[str, str, int]:
+    return min(
+        ((model, size, credits)
+         for model, prices in models.items()
+         for size, credits in prices.items()),
+        key=lambda option: (option[2], option[0], option[1]),
+    )
 
 
 def _resolution_rank(resolution: str) -> int:

@@ -26,9 +26,18 @@ def report(provider: MagicHourProvider, catalog: Catalog, settings: Settings) ->
     image_model, size, _ = catalog.cheapest_image()
     still = provider.quote(JobSpec(shot_id=ANCHOR_SHOT_ID, kind=JobKind.ANCHOR, model=image_model,
                                    resolution=size, seconds=0, prompt=""))
+    pictures = still * settings.look_takes
     lines = [f"Key works. Plan: {account.tier}. Balance: {account.credits:,} credits.",
-             f"  First frame ({image_model}, {size}): {still} credits"]
-    total = still
+             f"  Main shot ({image_model}, {size}): {settings.look_takes} × {still} = "
+             f"{pictures} credits"]
+    if settings.shot_previews:
+        edit_model, edit_size, _ = catalog.cheapest_edit()
+        each = provider.quote(JobSpec(shot_id="0", kind=JobKind.STILL, model=edit_model,
+                                      resolution=edit_size, seconds=0, prompt=""))
+        lines.append(f"  A picture per shot ({edit_model}, {edit_size}): {len(shots)} × {each} = "
+                     f"{len(shots) * each} credits")
+        pictures += len(shots) * each
+    total = pictures
     for shot in shots:
         price = provider.quote(JobSpec(shot_id=str(shot.index), kind=JobKind.FINAL, model=shot.model,
                                        resolution=resolution, seconds=shot.seconds, prompt=""))

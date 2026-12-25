@@ -1,8 +1,9 @@
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ApiError, createRun, listRuns } from "../api/client";
+import { ApiError, createRun, getPlanning, listRuns, newRunId } from "../api/client";
 import type { RunOut, RunSummary } from "../api/types";
 import { Canvas, CanvasColumn, FinalGhost, Ghosts } from "../components/Canvas";
+import { Progress } from "../components/Progress";
 import { fanWires } from "../lib/wire";
 import { STATUS_LABELS } from "../layout/runContext";
 import { formatCredits } from "../lib/format";
@@ -41,6 +42,9 @@ export function IdeaScreen({ failed }: { failed?: { idea: string; reason: string
   const navigate = useNavigate();
   const [idea, setIdea] = useState(failed?.idea ?? "");
   const [busy, setBusy] = useState(false);
+  // The idea being planned now, and how far the planner is with it.
+  const [planning, setPlanning] = useState<string | null>(null);
+  const percent = usePlanningPercent(busy ? planning : null);
   const [error, setError] = useState<string | null>(null);
   const [comingSoon, setComingSoon] = useState<ComingSoon | null>(null);
   // State updates land on the next render; the ref blocks a second press before that.
@@ -61,7 +65,9 @@ export function IdeaScreen({ failed }: { failed?: { idea: string; reason: string
     setBusy(true);
     setError(null);
     try {
-      const run: RunOut = await createRun(text);
+      const id = newRunId();
+      setPlanning(id);
+      const run: RunOut = await createRun(text, id);
       if (run.status === "COMING_SOON") {
         setComingSoon({ idea: run.idea, suggestion: run.coming_soon_suggestion || null });
         setBusy(false);
@@ -144,7 +150,8 @@ export function IdeaScreen({ failed }: { failed?: { idea: string; reason: string
                 <span className="num">{idea.length.toLocaleString("en-US")}</span> of 4,000 characters
               </span>
             )}
-            {!failed && (
+            {busy && <Progress percent={percent} label="Planning" />}
+            {!failed && !busy && (
               <ul className="idea__example-list" aria-label="Example ideas">
                 {EXAMPLE_IDEAS.map((example) => (
                   <li key={example.label}>
@@ -211,6 +218,26 @@ export function IdeaScreen({ failed }: { failed?: { idea: string; reason: string
       </Canvas>
     </div>
   );
+}
+
+const PLANNING_POLL_MS = 1000;
+
+/** The backend's estimate for the idea being planned, read every second; 0 until it answers. */
+function usePlanningPercent(id: string | null): number {
+  const [seen, setSeen] = useState<{ id: string; percent: number } | null>(null);
+  useEffect(() => {
+    if (id === null) return;
+    const timer = setInterval(() => {
+      getPlanning(id)
+        .then(({ percent }) =>
+          setSeen((old) => ({ id, percent: Math.max(percent, old?.id === id ? old.percent : 0) })),
+        )
+        // Not started yet, or just finished: keep the last figure.
+        .catch(() => {});
+    }, PLANNING_POLL_MS);
+    return () => clearInterval(timer);
+  }, [id]);
+  return seen !== null && seen.id === id ? seen.percent : 0;
 }
 
 type RecentState = { kind: "loading" } | { kind: "loaded"; runs: RunSummary[] } | { kind: "failed" };

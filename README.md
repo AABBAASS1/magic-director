@@ -32,7 +32,7 @@ that plans a whole video and protects your credits while it does.
 |---|---|---|
 | **1. Idea** | One input box. Type an idea, press Enter. | [idea](docs/screenshots/1-idea.jpg) |
 | **2. Plan** | An LLM writes an editable brief (must show, keep out) and 3 shots. Code validates every answer. You see the forecast, retries included, against your budget. Nothing is spent yet. | [plan](docs/screenshots/2-plan.jpg) |
-| **3. First frame** | One cheap anchor image keeps the subject the same across shots. Use it, regenerate it, or upload your own photo for free. | [first frame](docs/screenshots/3-first-frame.jpg) |
+| **3. Pictures** | Three photos of the main shot. Pick one, and it keeps the subject the same across shots (or upload your own for free). Then one picture of every shot, each of which you can redo. No video is bought until you press "Make the clips". | [photos](docs/screenshots/3-first-frame.jpg), [shot pictures](docs/screenshots/4-pictures.jpg) |
 | **4. Drafts + check** | Cheap drafts render onto a canvas. A shot that is fine runs straight to the final video. A vision model checks frames from each draft against the brief. A shot that misses ("the product in use missing") is drawn large, and its line goes through a suggested fix with a price. Nothing re-renders without your click. | [flagged](docs/screenshots/4-drafts-flagged.jpg), [fixed](docs/screenshots/5-fixed.jpg) |
 | **5. Final** | Full quality only for approved shots, stitched into one MP4, with a receipt that shows the math: spent, forecast, and credits saved versus rendering everything at full quality. | [final](docs/screenshots/7-final.jpg), [receipt](docs/screenshots/8-receipt.jpg) |
 
@@ -153,8 +153,8 @@ Video stays fake even when you add an OpenRouter key (see "Using OpenRouter" bel
 3. `DEMO_MODE=false npm run dev`, then use the app as usual. The first credit is spent when
    you approve the plan, and a run can never commit more than its budget.
 
-A 3-shot, 12-second video on `ltx-2.5` at 480p is 293 credits (5 for the first frame, 96 per
-shot). The Plan screen forecasts 437 because it sets aside credits for re-rolls. The server
+A 3-shot, 12-second video on `ltx-2.5` at 480p is 318 credits (15 for three photos, 15
+for the shot pictures, 96 per shot). The Plan screen forecasts 462 because it sets aside credits for re-rolls. The server
 refuses to start in this mode unless `HOST` is this computer only, because the app has no login.
 Your prompts and first frame are sent to Magic Hour. Real runs use their own database.
 
@@ -165,8 +165,9 @@ Open `http://localhost:5173` after `npm run dev`, with no keys set.
 1. **Idea.** Type an idea and continue.
 2. **Plan.** Read the brief and the 3 shots. Edit the brief (for example add a must-show
    item), save, and watch the price update. Approve the budget.
-3. **First frame.** Only the anchor image renders (5 credits). Press "Use this image", or
-   regenerate it once, or choose your own photo instead.
+3. **Pictures.** Three photos of the main shot render (15 credits). Pick one and press "Use
+   this photo", or make another, or choose your own photo on the Plan screen. One picture per
+   shot follows (15 credits). Redo any of them, then press "Make the clips".
 4. **Drafts.** Shot 2 comes back flagged ("the product in use missing"), joined by an orange
    line to a suggested fix. "See prompt" shows the old and new prompt with the changes
    marked. Press "Apply fix 192". The new draft passes the check. Press "Make final".
@@ -174,12 +175,18 @@ Open `http://localhost:5173` after `npm run dev`, with no keys set.
 
 ### Demo numbers
 
-Every new demo run plans the same 3 shots and forecasts **1,877** credits (the 5-credit anchor image
-plus 1,872 for the shots) against a plain full-quality baseline of **1,949**, so drafts
-are estimated to save **72**. Uploading your own anchor photo takes the 5 away: 1,872 and
-1,944. These use the assumed re-roll rate of 0.50. They hold until 10 runs have finished
+Every new demo run plans the same 3 shots and forecasts **1,902** credits (15 for three
+photos, 15 for the shot pictures and 1,872 for the shots) against a plain full-quality baseline
+of **1,974**, so drafts are estimated to save **72**. Uploading your own photo takes 15 away:
+1,887 and 1,959. These use the assumed re-roll rate of 0.50. They hold until 10 runs have finished
 (`REROLL_MIN_RUNS`); after that, new forecasts use the re-roll rate observed in those
 runs (rounded to 2 decimals, as shown on screen), so the numbers change.
+
+### Percentages
+
+Neither the planner nor Magic Hour reports progress, so the percentage is an estimate: finished
+jobs, plus how long the current one usually takes. It starts from built-in guesses and then uses
+the times recorded on this computer. It never shows 100% before the work is done.
 
 ### Upgrading
 
@@ -224,11 +231,13 @@ instead of the fake ones. Blank key means demo mode: **nothing is sent anywhere*
 | Variable | What it is | Default |
 |---|---|---|
 | `OPENROUTER_API_KEY` | Your OpenRouter key. Blank = fake LLM. | blank |
-| `PLANNER_MODEL` | Brief and shot plan | `deepseek/deepseek-chat` |
-| `SMALL_JOB_MODEL` | Cheap jobs (routing, rewrites) | `deepseek/deepseek-chat` |
+| `PLANNER_MODEL` | Brief and shot plan | `deepseek/deepseek-v4.1-flash-1214` |
+| `SMALL_JOB_MODEL` | Cheap jobs (routing, rewrites) | `deepseek/deepseek-v4.1-flash-1214` |
 | `FALLBACK_MODEL` | Used when the first model's answers fail validation twice | `anthropic/claude-sonnet-4.5` |
 | `VISION_MODEL` | The on-brief check of each draft | `google/gemini-3.5-flash-lite` |
 | `VISION_FALLBACK_MODEL` | Fallback for the vision check | `openai/gpt-4o-mini` |
+| `LOOK_TAKES` | Photos of the main shot to pick from, 1 to 3 | `3` |
+| `SHOT_PREVIEWS` | A picture of every shot before any video | `true` |
 | `ANCHOR_MAX_UPLOAD_MB` | Largest uploaded anchor photo (PNG or JPEG) | `10` |
 
 OpenRouter retires models over time. `npm run precheck` tells you if your key or one of these

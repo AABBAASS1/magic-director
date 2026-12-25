@@ -3,11 +3,13 @@ import { Link, useNavigate } from "react-router-dom";
 import {
   ApiError,
   acceptAnchor,
+  acceptPreviews,
   approveShot,
   cancelFeedback,
   confirmFeedback,
   finalizeRun,
   proposeFeedback,
+  redoStill,
   regenerateAnchor,
   rejectShot,
 } from "../api/client";
@@ -15,13 +17,15 @@ import type { Brief, Forecast, PromptChangeOut, RunOut, RunStatus, ShotForecast,
 import { AnchorCard } from "../components/AnchorCard";
 import { FeedbackBox } from "../components/FeedbackBox";
 import { OnBriefChips } from "../components/OnBriefChips";
+import { PreviewBoard } from "../components/PreviewBoard";
+import { Progress } from "../components/Progress";
 import { PauseNotice } from "../components/PauseNotice";
 import { BriefNode } from "../components/BriefNode";
 import { Canvas, CanvasColumn, FinalGhost, Ghosts } from "../components/Canvas";
 import { type Wire, fanWires } from "../lib/wire";
 import { ShotFrame } from "../components/ShotFrame";
 import { useRunContext } from "../layout/runContext";
-import { makingFirstFrame } from "../lib/anchor";
+import { firstRenderCost, makingFirstFrame } from "../lib/anchor";
 import { errorText, sentence } from "../lib/errors";
 import { formatCredits } from "../lib/format";
 import "./DraftsScreen.css";
@@ -119,13 +123,16 @@ function DraftsReview({ run, forecast }: { run: RunOut; forecast: Forecast }) {
     await refresh();
   }
 
-  // The checkpoint before any clip is bought: the first frame, then the user's OK.
+  const making = run.progress && <Progress percent={run.progress.percent} label="Progress" />;
+
+  // The first checkpoint: photos of the main shot, and the user picks one.
   if (run.status === "ANCHOR_READY" || makingFirstFrame(run)) {
     return (
       <div className="screen">
         <h1 className="screen__title">
-          {run.status === "ANCHOR_READY" ? "Check the first frame" : "Making your first frame"}
+          {looksTitle(run)}
         </h1>
+        {making}
         <Canvas
           layout="frame"
           wires={[
@@ -139,12 +146,49 @@ function DraftsReview({ run, forecast }: { run: RunOut; forecast: Forecast }) {
           <CanvasColumn>
             <AnchorCard
               run={run}
-              onAccept={() => anchorAction(() => acceptAnchor(run.id))}
+              onAccept={(takeId) => anchorAction(() => acceptAnchor(run.id, takeId))}
               onRegenerate={() => anchorAction(() => regenerateAnchor(run.id))}
             />
           </CanvasColumn>
           <Ghosts shots={run.shots.length} />
           <FinalGhost />
+        </Canvas>
+      </div>
+    );
+  }
+
+  // The second: a picture of every shot, still before any clip is bought.
+  if (run.status === "PREVIEWS_READY" || run.progress?.making === "pictures") {
+    return (
+      <div className="screen">
+        <h1 className="screen__title">
+          {run.status === "PREVIEWS_READY" ? "This is how it will look" : "Making a picture of each shot"}
+        </h1>
+        {making}
+        <Canvas
+          layout="drafts"
+          wires={[
+            { from: "brief", to: "previews" },
+            { from: "previews", to: "final", kind: "waiting" },
+          ]}
+        >
+          <CanvasColumn>
+            <BriefNode brief={run.brief} idea={run.idea} />
+          </CanvasColumn>
+          <CanvasColumn>
+            <PreviewBoard run={run} onRedo={(shot) => anchorAction(() => redoStill(run.id, shot.id))} />
+          </CanvasColumn>
+          <CanvasColumn className="finalnode">
+            <div className="ghost ghost--final finalnode__frame" data-node="final">
+              <span>Final</span>
+            </div>
+            {run.status === "PREVIEWS_READY" && (
+              <MakeClips
+                cost={firstRenderCost(forecast)}
+                onAccept={() => anchorAction(() => acceptPreviews(run.id))}
+              />
+            )}
+          </CanvasColumn>
         </Canvas>
       </div>
     );
@@ -170,6 +214,7 @@ function DraftsReview({ run, forecast }: { run: RunOut; forecast: Forecast }) {
   return (
     <div className="screen">
       <h1 className="screen__title">{draftsTitle(run.status, flaggedCount)}</h1>
+      {making}
 
       {run.status === "PAUSED_BUDGET" && <PauseNotice run={run} onResumed={resumed} />}
       {run.status === "FAILED" && (
@@ -219,6 +264,62 @@ function DraftsReview({ run, forecast }: { run: RunOut; forecast: Forecast }) {
         </CanvasColumn>
       </Canvas>
       <p ref={announcer} className="visually-hidden" role="status" aria-live="polite" />
+    </div>
+  );
+}
+
+function looksTitle(run: RunOut): string {
+  const several = (run.forecast?.takes ?? 1) > 1;
+  if (run.status === "ANCHOR_READY") return several ? "Pick the look" : "Check the first frame";
+  return several ? "Making photos to pick from" : "Making your first frame";
+}
+
+/** The press that buys the first video, with its price. */
+function MakeClips({ cost, onAccept }: { cost: number; onAccept: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const sent = useRef(false);
+
+  async function accept() {
+    if (sent.current) return;
+    sent.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      await onAccept();
+    } catch (caught) {
+      setError(`Not started. ${sentence(errorText(caught))}`);
+    } finally {
+      sent.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="finalize">
+      <button
+        id="previews-accept"
+        type="button"
+        className="button button--primary"
+        disabled={busy}
+        aria-busy={busy}
+        aria-label={busy ? undefined : `Make the clips, ${formatCredits(cost)} credits`}
+        onClick={() => void accept()}
+      >
+        {busy ? (
+          "Starting…"
+        ) : (
+          <>
+            Make the clips
+            <span className="price num">{formatCredits(cost)}</span>
+          </>
+        )}
+      </button>
+      {error && (
+        <p className="screen__error finalize__error" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -530,6 +631,7 @@ function ShotNode({
   const frame = (
     <ShotFrame
       src={shot.draft_url}
+      poster={shot.still_url}
       label={`Shot ${number} ${drafted ? "draft" : "full-quality render"}`}
       rendering={RENDERING.has(shot.status)}
     />

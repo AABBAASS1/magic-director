@@ -10,7 +10,7 @@ from uuid import uuid4
 import imageio_ffmpeg
 
 from app.catalog.catalog import Catalog
-from app.job_kind import JobKind
+from app.job_kind import IMAGE_KINDS, JobKind
 from app.media import VERTICAL_SIZES
 from app.providers.base import JobSpec, JobStatus
 
@@ -73,21 +73,45 @@ def demo_shot(prompt: str) -> str:
 
 
 def first_frame(prompt: str) -> bytes:
-    """The demo's first frame for this idea: a rendered still, bundled with the app."""
-    return (DEMO_CLIPS / f"{demo_product(prompt)}_first_frame.png").read_bytes()
+    """The demo's still for this idea, bundled with the app. The framing the engine asks for
+    picks which one, so the takes to choose from really differ."""
+    lowered = prompt.lower()
+    name = "first_frame"
+    if "framing: close-up" in lowered:
+        name = "opening"
+    elif "framing: wide" in lowered:
+        name = "closing"
+    elif "framing: low angle" in lowered:
+        name = "in_use"
+    return (DEMO_CLIPS / f"{demo_product(prompt)}_{name}.png").read_bytes()
+
+
+def _bundled_product(image: Path) -> str | None:
+    """Which demo set a still came from; None for the user's own photo."""
+    data = image.read_bytes()
+    for still in DEMO_CLIPS.glob("*.png"):
+        if still.read_bytes() == data:
+            return still.name.split("_")[0]
+    return None
 
 
 def _demo_clip(spec: JobSpec) -> Path | None:
-    """The bundled clip for this shot, if its anchor is one of the demo's own first frames.
+    """The bundled clip for this shot, if it starts from one of the demo's own stills.
     With the user's own photo there is no clip of it, so the photo itself is animated."""
     if spec.image_path is None or not Path(spec.image_path).is_file():
         return None
-    anchor = Path(spec.image_path).read_bytes()
-    for still in DEMO_CLIPS.glob("*_first_frame.png"):
-        if still.read_bytes() == anchor:
-            product = still.name.removesuffix("_first_frame.png")
-            return DEMO_CLIPS / f"{product}_{demo_shot(spec.prompt)}.mp4"
-    return None
+    product = _bundled_product(Path(spec.image_path))
+    return DEMO_CLIPS / f"{product}_{demo_shot(spec.prompt)}.mp4" if product else None
+
+
+def _demo_still(spec: JobSpec) -> bytes:
+    """A shot's picture: the bundled one, or the user's own photo unchanged."""
+    if spec.image_path is None or not Path(spec.image_path).is_file():
+        return first_frame(spec.prompt)
+    product = _bundled_product(Path(spec.image_path))
+    if product is None:
+        return Path(spec.image_path).read_bytes()
+    return (DEMO_CLIPS / f"{product}_{demo_shot(spec.prompt)}.png").read_bytes()
 
 
 def _demo_clip_input(clip: Path, width: int, height: int, seconds: int) -> list[str]:
@@ -109,7 +133,7 @@ class FakeVideoProvider:
         self.submitted_specs: list[JobSpec] = []
 
     def quote(self, spec: JobSpec) -> int:
-        if spec.kind == JobKind.ANCHOR:
+        if spec.kind in IMAGE_KINDS:
             return self._catalog.image_cost(spec.model, spec.resolution)
         return self._catalog.cost(spec.model, spec.resolution, spec.seconds)
 
@@ -133,6 +157,9 @@ class FakeVideoProvider:
         dest.parent.mkdir(parents=True, exist_ok=True)
         if spec.kind == JobKind.ANCHOR:
             dest.write_bytes(first_frame(spec.prompt))
+            return dest
+        if spec.kind == JobKind.STILL:
+            dest.write_bytes(_demo_still(spec))
             return dest
         width, height = VERTICAL_SIZES[spec.resolution]
         # Render to a temp file beside dest, then rename, so dest is never half-written.

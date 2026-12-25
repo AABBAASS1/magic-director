@@ -1,0 +1,33 @@
+.progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.progress__track {
+  flex: 0 1 16rem;
+  height: 8px;
+  overflow: hidden;
+  background: var(--color-headroom);
+  border-radius: var(--radius-pill);
+}
+
+.progress__done {
+  display: block;
+  height: 100%;
+  background: var(--color-ink);
+  transform-origin: left;
+  transition: transform 1s linear;
+}
+
+.progress__text {
+  font-size: var(--text-subhead);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress__done {
+    transition: none;
+  }
+}

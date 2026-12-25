@@ -24,12 +24,25 @@ Budget = Annotated[int, Field(strict=True, ge=1, le=MAX_BUDGET)]
 
 class CreateRun(BaseModel):
     idea: Idea
+    # Chosen by the client, so it can ask how the planning goes while it waits.
+    id: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")] | None = None
     preset: str | None = Field(default=None, max_length=100)
 
 
 class PlanSettings(BaseModel):
     budget: Budget | None = None
     final_resolution: Literal["480p", "720p", "1080p"] | None = None
+
+
+class AcceptAnchor(BaseModel):
+    """Which photo the user picked; leaving it out keeps the one already chosen."""
+
+    take_id: str | None = None
+
+
+class PlanningOut(BaseModel):
+    # An estimate: finished steps, plus time spent against the usual time.
+    percent: int
 
 
 class ApproveRun(BaseModel):
@@ -108,6 +121,8 @@ class ShotOut(BaseModel):
     covers: list[str]
     # Latest review render: a draft, or the full render of a shot that skipped drafting.
     draft_url: str | None
+    # The picture the shot's clip starts from; None when it has none of its own.
+    still_url: str | None = None
     final_url: str | None
     # Credits really charged for this shot (drafts, re-rolls and its final): the receipt.
     spent: int
@@ -133,6 +148,22 @@ class PauseOut(BaseModel):
     cover_rest_budget: int | None
 
 
+class TakeOut(BaseModel):
+    """One photo of the main shot the user can pick."""
+
+    id: str
+    url: str
+
+
+class ProgressOut(BaseModel):
+    """The work going on now. `percent` is an estimate; `done` of `total` is a count."""
+
+    percent: int
+    done: int
+    total: int
+    making: Literal["looks", "pictures", "clips", "final"]
+
+
 class RunOut(BaseModel):
     id: str
     status: str
@@ -152,6 +183,12 @@ class RunOut(BaseModel):
     anchor_source: Literal["generated", "uploaded"]
     # True only between the anchor being made and the first draft starting, once.
     anchor_can_regenerate: bool
+    # Photos of the main shot, oldest first; they appear one by one while they are made.
+    takes: list[TakeOut]
+    take_price: int
+    still_price: int
+    # None while nothing is being made.
+    progress: ProgressOut | None
     shots: list[ShotOut]
     pause: PauseOut | None
     video_url: str | None

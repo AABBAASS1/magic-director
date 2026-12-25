@@ -179,3 +179,24 @@ def test_malformed_usage_is_unavailable(usage: object) -> None:
     with pytest.raises(LlmUnavailable) as caught:
         client.complete("m", MESSAGES, None)
     assert SECRET not in str(caught.value)
+
+
+def test_asks_for_the_fastest_provider_that_keeps_to_the_schema() -> None:
+    client, seen = counting([httpx.Response(200, json=OK_BODY)] * 3)
+    client.complete("deepseek/x", MESSAGES, SCHEMA)
+    client.complete("other/x", MESSAGES, SCHEMA)
+    client.complete("deepseek/x", MESSAGES, None)
+    fast, other, free_text = (json.loads(request.content) for request in seen)
+    assert fast["provider"] == {"sort": "throughput", "require_parameters": True}
+    assert fast["reasoning"] == {"enabled": False}
+    assert "reasoning" not in other  # some models refuse to have it turned off
+    assert "provider" not in free_text
+
+
+def test_takes_any_provider_when_none_offers_all_of_that() -> None:
+    client, seen = counting([httpx.Response(404, json={"error": {"message": "No endpoints"}}),
+                             httpx.Response(200, json=OK_BODY)])
+    assert client.complete("deepseek/x", MESSAGES, SCHEMA).content == "{}"
+    again = json.loads(seen[1].content)
+    assert "provider" not in again and "reasoning" not in again
+    assert again["response_format"]["type"] == "json_schema"

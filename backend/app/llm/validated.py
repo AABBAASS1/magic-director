@@ -6,6 +6,7 @@ model with the same corrective messages. A refused key or balance stops it at on
 Nothing here touches credits.
 """
 
+import time
 from collections.abc import Callable
 
 from pydantic import BaseModel, ValidationError
@@ -49,6 +50,7 @@ def validated_call[T: BaseModel](
     sent = list(messages)
     last_error = "no attempt made"
     for model, is_fallback in ((primary, False), (primary, False), (fallback, True)):
+        started = time.monotonic()
         try:
             reply = client.complete(model, sent, json_schema)
         except LlmUnavailable as exc:
@@ -74,7 +76,8 @@ def validated_call[T: BaseModel](
                 },
             ]
             continue
-        _log(session, run_id, purpose, model, reply, True, is_fallback, None)
+        _log(session, run_id, purpose, model, reply, True, is_fallback, None,
+             seconds=time.monotonic() - started)
         return result
     raise LlmFailed(purpose, last_error)
 
@@ -88,6 +91,7 @@ def _log(
     valid: bool,
     is_fallback: bool,
     error: str | None,
+    seconds: float | None = None,
 ) -> None:
     session.add(
         LlmCall(
@@ -100,6 +104,7 @@ def _log(
             valid=valid,
             is_fallback=is_fallback,
             error=error[:ERROR_FOR_LOG_MAX] if error else None,
+            seconds=seconds,
         )
     )
     session.commit()

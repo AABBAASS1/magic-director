@@ -701,8 +701,11 @@ def test_old_databases_gain_the_anchor_columns(tmp_path: Path) -> None:
     init_db(engine)
     with engine.begin() as connection:
         for column in ("anchor_path", "anchor_source", "anchor_regenerated",
-                       "anchor_accepted", "anchor_claimed"):
+                       "anchor_accepted", "anchor_claimed", "previews_accepted"):
             connection.execute(text(f"ALTER TABLE run DROP COLUMN {column}"))
+        connection.execute(text("ALTER TABLE shotrow DROP COLUMN still_done"))
+        connection.execute(text("ALTER TABLE job DROP COLUMN finished_at"))
+        connection.execute(text("ALTER TABLE llmcall DROP COLUMN seconds"))
         connection.execute(text(
             "INSERT INTO run (id, created_at, idea, status, budget, final_resolution, "
             "reroll_rate, reroll_source, overrun) VALUES ('old', '2026-01-01', 'i', 'FINAL_READY', "
@@ -715,5 +718,7 @@ def test_old_databases_gain_the_anchor_columns(tmp_path: Path) -> None:
         assert old is not None
         assert (old.anchor_path, old.anchor_source, old.anchor_regenerated) == (
             None, "generated", False)
+        assert old.previews_accepted is False
+        assert session.exec(select(Job.finished_at)).all() == []
     assert sqlite3.connect(tmp_path / "old.db").execute("select count(*) from run").fetchone() == (1,)
 

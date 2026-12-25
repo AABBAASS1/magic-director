@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Any, Self
 
-from pydantic import SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/app/config.py -> parents[2] is the repo root. Resolving from this file
@@ -41,12 +41,17 @@ class Settings(BaseSettings):
     # OpenRouter. A blank key means demo mode: the fake LLM answers.
     openrouter_api_key: SecretStr = SecretStr("")
     # OpenRouter retires models: `npm run precheck` says when one of these is gone.
-    planner_model: str = "deepseek/deepseek-chat"
-    small_job_model: str = "deepseek/deepseek-chat"
+    planner_model: str = "deepseek/deepseek-v4.1-flash-1214"
+    small_job_model: str = "deepseek/deepseek-v4.1-flash-1214"
     fallback_model: str = "anthropic/claude-sonnet-4.5"
     vision_model: str = "google/gemini-3.5-flash-lite"
     vision_fallback_model: str = "openai/gpt-4o-mini"
     anchor_max_upload_mb: int = 10
+
+    # Photos of the main shot to choose from before anything else is made.
+    look_takes: int = Field(default=3, ge=1, le=3)
+    # One picture of every shot, to look at before any video is bought.
+    shot_previews: bool = True
 
     @property
     def llm_enabled(self) -> bool:

@@ -55,7 +55,7 @@ class FakeApi:
                 "expires_at": "x"}]})
         if request.url.host == "storage.test":
             return httpx.Response(200)
-        if path in ("/v1/image-to-video", "/v1/ai-image-generator"):
+        if path in ("/v1/image-to-video", "/v1/ai-image-generator", "/v1/ai-image-editor"):
             return httpx.Response(200, json={"id": "abc", "credits_charged": 96})
         raise AssertionError(f"unexpected request {request.method} {request.url}")
 
@@ -319,3 +319,23 @@ def test_the_gate_uses_the_live_price_not_the_catalog(
         SpendGate(real).submit(session, run, clip(anchor))
 
     assert api.calls("/v1/image-to-video") == []
+
+
+def test_a_shot_picture_is_an_image_edit_of_the_chosen_look(tmp_path: Path) -> None:
+    look = tmp_path / "look.png"
+    look.write_bytes(b"png")
+    api = FakeApi()
+    provider = MagicHourProvider(SECRET, httpx.Client(transport=httpx.MockTransport(api)))
+    spec = JobSpec(shot_id="s1", kind=JobKind.STILL, model="flux-2-klein", resolution="640px",
+                   seconds=0, prompt="pouring", image_path=str(look))
+
+    assert provider.quote(spec) == 5
+    assert dict(api.calls("/v1/estimate/image")[0].url.params) == {
+        "tool": "ai-image-editor", "model": "flux-2-klein", "resolution": "640px",
+        "image_count": "1"}
+    assert provider.submit(spec) == "image:abc"
+    body = json.loads(api.calls("/v1/ai-image-editor")[0].content)
+    assert body["assets"] == {"image_file_paths": ["api-assets/a/1.png"]}
+    assert body["style"] == {"prompt": "pouring"}
+    assert (body["model"], body["resolution"], body["image_count"], body["aspect_ratio"]) == (
+        "flux-2-klein", "640px", 1, "9:16")

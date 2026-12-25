@@ -273,15 +273,41 @@ describe("PlanScreen", () => {
       screen.getByRole("button", { name: "Approve, 1,872 credits" }),
     ).toBeInTheDocument();
     // From forecast.shots: shot 2 drafts first, shots 1 and 3 skip the draft.
-    expect(screen.getByText("Starts now: 1 draft, 2 full-quality renders.")).toBeInTheDocument();
+    expect(screen.getByText("Clips first, 768 credits")).toBeInTheDocument();
   });
 
   it("says approve makes only the first frame, then waits for your OK", () => {
     renderPlan(plannedRun({ forecast: makeForecast({ anchor: 5 }) }));
     expect(
-      screen.getByText("First frame now (5 credits). Clips wait for your OK."),
+      screen.getByText("One photo first, 5 credits"),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/Starts now/)).not.toBeInTheDocument();
+  });
+
+  it("says approve buys only the photos to pick from, and prices every picture", () => {
+    renderPlan(
+      plannedRun({
+        forecast: makeForecast({
+          anchor: 15, takes: 3, stills: 15,
+          anchor_formula: "first photos = 3 × 5 = 15",
+          stills_formula: "shot pictures = 3 shots × 5 = 15",
+        }),
+      }),
+    );
+    expect(screen.getByText("3 photos first, 15 credits")).toBeInTheDocument();
+    const row = screen.getByText("first photos = 3 × 5 = 15").closest("tr")!;
+    expect(row).toHaveTextContent("shot pictures = 3 shots × 5 = 15");
+    expect(row.querySelector("td")).toHaveTextContent("30");
+  });
+
+  it("with your own photo, the shot pictures come first", () => {
+    renderPlan(
+      plannedRun({
+        forecast: makeForecast({ anchor: 0, stills: 15 }),
+        anchor_source: "uploaded",
+        anchor_url: "/api/media/run-1/anchor.png",
+      }),
+    );
+    expect(screen.getByText("Shot pictures first, 15 credits")).toBeInTheDocument();
   });
 
   it("with your own photo, approve starts the clips straight away", () => {
@@ -292,7 +318,7 @@ describe("PlanScreen", () => {
         anchor_url: "/api/media/run-1/anchor.png",
       }),
     );
-    expect(screen.getByText("Starts now: 1 draft, 2 full-quality renders.")).toBeInTheDocument();
+    expect(screen.getByText("Clips first, 768 credits")).toBeInTheDocument();
   });
 
   it("puts the decision (Approve) before the shot table", () => {
@@ -546,7 +572,7 @@ describe("a run the planner could not plan", () => {
     vi.mocked(createRun).mockResolvedValue(makeRun({ id: "run-2" }));
     renderPlan(failedPlan);
     await userEvent.setup().click(screen.getByRole("button", { name: "Try again" }));
-    expect(createRun).toHaveBeenCalledWith("an ad for my tea company");
+    expect(createRun).toHaveBeenCalledWith("an ad for my tea company", expect.any(String));
     expect(await screen.findByText("new plan")).toBeInTheDocument();
   });
 

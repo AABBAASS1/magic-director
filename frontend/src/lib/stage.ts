@@ -84,6 +84,16 @@ export function nowNext(run: RunOut, here: StepSlug): NowNext {
               : goToStage,
         };
       }
+      if (run.progress?.making === "pictures") {
+        return {
+          activity: "working",
+          now: `Making a picture of each shot (${run.progress.done} of ${total} ready)`,
+          next:
+            here === "drafts"
+              ? { kind: "none", label: "Then you check them before any clip is made" }
+              : goToStage,
+        };
+      }
       const making = count("PENDING", "DRAFTING");
       const ready = count("DRAFT_READY", "APPROVED");
       return {
@@ -99,6 +109,15 @@ export function nowNext(run: RunOut, here: StepSlug): NowNext {
         next:
           here === "drafts"
             ? { kind: "focus", target: "anchor-accept", label: "Check the image, then go on" }
+            : goToStage,
+      };
+    case "PREVIEWS_READY":
+      return {
+        activity: "waiting",
+        now: "A picture of each shot is ready. Check them before any clip is made",
+        next:
+          here === "drafts"
+            ? { kind: "focus", target: "previews-accept", label: "Check the pictures, then go on" }
             : goToStage,
       };
     case "DRAFTS_READY": {

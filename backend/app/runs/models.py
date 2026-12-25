@@ -20,6 +20,8 @@ class RunStatus(str, Enum):
     DRAFTING = "DRAFTING"
     # The anchor image is made and the user has not yet accepted it; no draft is bought.
     ANCHOR_READY = "ANCHOR_READY"
+    # Every shot has its picture and the user has not yet accepted them; no draft is bought.
+    PREVIEWS_READY = "PREVIEWS_READY"
     DRAFTS_READY = "DRAFTS_READY"
     FINALIZING = "FINALIZING"
     FINAL_READY = "FINAL_READY"
@@ -95,6 +97,8 @@ class Run(SQLModel, table=True):
     # An anchor purchase is in flight: set by one conditional UPDATE before submitting, so a
     # second pass finds it and buys nothing. Cleared on a budget pause, a regenerate, a restart.
     anchor_claimed: bool = False
+    # The user looked at the shot pictures and asked for the clips.
+    previews_accepted: bool = False
 
 
 class ShotRow(SQLModel, table=True):
@@ -111,6 +115,9 @@ class ShotRow(SQLModel, table=True):
     policy_reason: str = ""
     # Counts every review render: a draft, or the full render of a skipped shot.
     draft_attempts: int = 0
+    # The shot's picture was bought or tried; set before submitting, so it is never bought
+    # twice. The picture itself is the shot's newest finished STILL job.
+    still_done: bool = False
     draft_job_id: str | None = None
     final_job_id: str | None = None
     # Brief must_show ids this shot covers, as a JSON list; "[]" on Phase 1 rows.
@@ -136,6 +143,8 @@ class Job(SQLModel, table=True):
     provider_job_id: str | None = None
     video_path: str | None = None
     error: str | None = None
+    # When it succeeded: how long jobs take here feeds the progress estimate.
+    finished_at: datetime | None = None
 
 
 class BudgetChange(SQLModel, table=True):
@@ -161,6 +170,8 @@ class LlmCall(SQLModel, table=True):
     valid: bool
     is_fallback: bool = False
     error: str | None = None
+    # How long the answer took: feeds the planning progress estimate.
+    seconds: float | None = None
 
 
 class PromptChange(SQLModel, table=True):

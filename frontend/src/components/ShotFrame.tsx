@@ -4,6 +4,8 @@ import "./ShotFrame.css";
 export interface ShotFrameProps {
   /** The clip to play; without one the frame shows `children`. */
   src: string | null;
+  /** The picture the clip will start from, shown until there is a clip. */
+  poster?: string | null;
   /** What the clip is, for screen readers: "Shot 2 draft". */
   label: string;
   /** A light sweeps the frame while this shot renders. */
@@ -18,7 +20,7 @@ export interface ShotFrameProps {
  * Clips play silently on their own; pressing the frame pauses or plays it. People who ask
  * for less motion get a still frame until they press play.
  */
-export function ShotFrame({ src, label, rendering, dimmed, children }: ShotFrameProps) {
+export function ShotFrame({ src, poster, label, rendering, dimmed, children }: ShotFrameProps) {
   const video = useRef<HTMLVideoElement>(null);
   const [still] = useState(
     () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
@@ -37,7 +39,7 @@ export function ShotFrame({ src, label, rendering, dimmed, children }: ShotFrame
 
   const className = [
     "frame",
-    !src && "frame--empty",
+    !src && !poster && "frame--empty",
     rendering && "frame--rendering",
     dimmed && "frame--dimmed",
   ]
@@ -70,6 +72,8 @@ export function ShotFrame({ src, label, rendering, dimmed, children }: ShotFrame
             </svg>
           </button>
         </>
+      ) : poster ? (
+        <img className="frame__video" src={poster} alt={`${label}, first frame`} />
       ) : (
         <div className="frame__words">{children}</div>
       )}

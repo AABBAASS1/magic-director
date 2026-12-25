@@ -6,6 +6,7 @@ export type RunStatus =
   | "PLANNED"
   | "DRAFTING"
   | "ANCHOR_READY"
+  | "PREVIEWS_READY"
   | "DRAFTS_READY"
   | "FINALIZING"
   | "FINAL_READY"
@@ -45,8 +46,14 @@ export interface ShotForecast {
 }
 
 export interface Forecast {
-  /** The anchor image's credits (5 when generated, 0 for the user's own photo). Absent on old runs. */
+  /** The photos of the main shot, together (15 for three, 0 for the user's own photo). Absent on old runs. */
   anchor?: number;
+  /** How many photos `anchor` buys to pick from. Absent on old runs. */
+  takes?: number;
+  /** One picture per shot, together; 0 or absent when the plan has none. */
+  stills?: number;
+  anchor_formula?: string;
+  stills_formula?: string;
   drafts: number;
   rerolls: number;
   finals: number;
@@ -159,6 +166,8 @@ export interface ShotOut {
   policy_reason: string;
   draft_attempts: number;
   draft_url: string | null;
+  /** The picture this shot's clip starts from, once it is made. */
+  still_url: string | null;
   final_url: string | null;
   /** Credits really charged for this shot: drafts, re-rolls and its final. */
   spent: number;
@@ -188,6 +197,20 @@ export interface PauseOut {
   cover_rest_budget: number | null;
 }
 
+/** One photo of the main shot the user can pick. */
+export interface Take {
+  id: string;
+  url: string;
+}
+
+/** The work going on now. `percent` is the backend's estimate; done of total is a count. */
+export interface RunProgress {
+  percent: number;
+  done: number;
+  total: number;
+  making: "looks" | "pictures" | "clips" | "final";
+}
+
 export interface RunOut {
   id: string;
   status: RunStatus;
@@ -206,6 +229,13 @@ export interface RunOut {
   anchor_source: AnchorSource;
   /** True only between the anchor being made and the first draft starting, once. */
   anchor_can_regenerate: boolean;
+  /** Photos of the main shot, oldest first; they arrive one by one. */
+  takes: Take[];
+  /** Credits for one more photo, and for one more shot picture. */
+  take_price: number;
+  still_price: number;
+  /** null while nothing is being made. */
+  progress: RunProgress | null;
   shots: ShotOut[];
   pause: PauseOut | null;
   video_url: string | null;

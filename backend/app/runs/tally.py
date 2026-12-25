@@ -13,10 +13,11 @@ is one subtraction anyone can check.
 from typing import Literal
 
 from pydantic import BaseModel
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app.forecast.forecast import Forecast, SavingsLine, drafts_caught
-from app.runs.models import Job, JobKind, JobState, Run, RunStatus, ShotRow
+from app.job_kind import IMAGE_KINDS
+from app.runs.models import Job, JobState, Run, RunStatus, ShotRow
 from app.spend.gate import SpendGate
 
 # Nothing more is ever spent on a run in these states.
@@ -60,7 +61,7 @@ def tally(session: Session, run: Run, gate: SpendGate) -> Tally:
         basis = "actual"
         attempts = _attempts_by_index(session, run)
         savings = [_actual_drafts_caught(stored, attempts)]
-        baseline_actual = _actual_baseline(stored, attempts, _anchor_spent(session, run))
+        baseline_actual = _actual_baseline(stored, attempts, _pictures_spent(session, run))
     elif stored is not None:
         savings = list(stored.savings)
 
@@ -73,7 +74,9 @@ def tally(session: Session, run: Run, gate: SpendGate) -> Tally:
         reserved=ledger.reserved_total,
         remaining=ledger.available,
         baseline=baseline,
-        baseline_formula=_baseline_formula(rate, baseline, stored.anchor if stored else 0),
+        baseline_formula=_baseline_formula(
+            rate, baseline, stored.anchor + stored.stills if stored else 0,
+            _pictures_label(stored)),
         savings=savings,
         saved=sum(line.credits for line in savings),
         basis=basis,
@@ -87,16 +90,21 @@ def tally(session: Session, run: Run, gate: SpendGate) -> Tally:
     )
 
 
-def _baseline_formula(rate: float, baseline: int, anchor: int) -> str:
-    anchor_term = f" + anchor image {anchor:,}" if anchor else ""
-    return f"baseline = sum of full-quality cost × (1 + {rate:.2f}){anchor_term} = {baseline:,}"
+def _pictures_label(stored: Forecast | None) -> str:
+    several = stored is not None and (stored.takes > 1 or stored.stills > 0)
+    return "pictures" if several else "anchor image"
 
 
-def _anchor_spent(session: Session, run: Run) -> int:
-    """Credits really charged for the anchor image (a regenerate counts too)."""
+def _baseline_formula(rate: float, baseline: int, pictures: int, label: str) -> str:
+    term = f" + {label} {pictures:,}" if pictures else ""
+    return f"baseline = sum of full-quality cost × (1 + {rate:.2f}){term} = {baseline:,}"
+
+
+def _pictures_spent(session: Session, run: Run) -> int:
+    """Credits really charged for still images: every take and every shot picture."""
     jobs = session.exec(
         select(Job).where(
-            Job.run_id == run.id, Job.kind == JobKind.ANCHOR, Job.state == JobState.SUCCEEDED
+            Job.run_id == run.id, col(Job.kind).in_(IMAGE_KINDS), Job.state == JobState.SUCCEEDED
         )
     ).all()
     return sum(job.charged or 0 for job in jobs)
@@ -125,7 +133,7 @@ def _actual_drafts_caught(stored: Forecast, attempts: dict[int, int]) -> Savings
 
 
 def _actual_baseline(
-    stored: Forecast, attempts: dict[int, int], anchor_spent: int
+    stored: Forecast, attempts: dict[int, int], pictures_spent: int
 ) -> tuple[int, str]:
     """What this run's outcome would have cost with no drafts: sum of full price × review renders.
 
@@ -136,11 +144,11 @@ def _actual_baseline(
     baseline_actual − spent equals the drafts-only saving.
     """
     terms = [(shot.final, attempts[shot.index]) for shot in stored.shots]
-    # The anchor image was bought either way, so it sits in the baseline as it really cost.
-    total = sum(full * count for full, count in terms) + anchor_spent
+    # The pictures were bought either way, so they sit in the baseline as they really cost.
+    total = sum(full * count for full, count in terms) + pictures_spent
     spelled = " + ".join(f"{full:,} × {count}" for full, count in terms)
-    if anchor_spent:
-        spelled += f" + anchor image {anchor_spent:,}"
+    if pictures_spent:
+        spelled += f" + {_pictures_label(stored)} {pictures_spent:,}"
     formula = (
         f"baseline (actual) = sum of (full-quality cost × review renders) = {spelled} = {total:,}"
     )

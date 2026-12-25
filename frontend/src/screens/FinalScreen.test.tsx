@@ -178,12 +178,16 @@ describe("FinalScreen", () => {
     renderStep(
       "final",
       <FinalScreen />,
-      makeRun({ status: "FINALIZING", forecast: makeForecast(), shots }),
+      makeRun({
+        status: "FINALIZING",
+        forecast: makeForecast(),
+        shots,
+        progress: { percent: 81, done: 2, total: 3, making: "final" },
+      }),
     );
 
-    const progress = screen.getByRole("progressbar", { name: "Full-quality shots ready" });
-    expect(progress).toHaveAttribute("value", "2");
-    expect(progress).toHaveAttribute("max", "3");
+    const progress = screen.getByRole("progressbar");
+    expect(progress).toHaveAttribute("aria-valuetext", "About 81%");
     expect(screen.getByRole("status")).toHaveTextContent("2 of 3 shots ready");
     // Each shot says where it is; the drafted one is the render in progress.
     const list = screen.getByRole("list", { name: "Shots" });

@@ -12,6 +12,12 @@ class JobKind(str, Enum):
     FINAL = "FINAL"
     # The one still image every shot renders from. Priced and charged like a clip.
     ANCHOR = "ANCHOR"
+    # A picture of one shot, made from the chosen anchor; the shot's clips start from it.
+    STILL = "STILL"
+
+
+# These jobs end as an image, not as a clip.
+IMAGE_KINDS = (JobKind.ANCHOR, JobKind.STILL)
 
 
 # Job.shot_id is NOT NULL and can't be relaxed on existing SQLite databases, so the run's
