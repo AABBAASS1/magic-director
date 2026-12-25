@@ -138,7 +138,7 @@ function Ask({
         rows={2}
         maxLength={REQUEST_MAX}
         aria-label={shot ? `Change shot ${shot.index + 1}` : "Change every shot"}
-        placeholder={shot ? "Make their hand shake" : "A bit darker"}
+        placeholder="Edit something"
         value={text}
         disabled={busy}
         onChange={(event) => setText(event.target.value)}
