@@ -236,6 +236,8 @@ class FinalEdit(SQLModel, table=True):
     steps_json: str = "[]"
     # The price shown to the user, all steps together.
     quote: int = 0
+    # Credits the account had when this was priced; None when unknown or unlimited.
+    balance: int | None = None
     # When the user pressed the price: its jobs are the run's jobs from then on.
     started_at: datetime | None = None
     # For the user: why it was refused, or which shots kept their old clip.

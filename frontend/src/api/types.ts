@@ -134,6 +134,8 @@ export interface BriefVerdictOut {
   score: number | null;
   items: ItemVerdictOut[];
   avoid_seen: ItemVerdictOut[];
+  /** Something that could not exist as shown, like a can with a screw cap; null when it looks real. */
+  broken?: string | null;
 }
 
 /** One rewrite of a shot's prompt: proposed, then applied or cancelled. */
@@ -171,6 +173,8 @@ export interface ShotOut {
   /** The picture this shot's clip starts from, once it is made. */
   still_url: string | null;
   final_url: string | null;
+  /** Seconds into the finished video where this shot begins; null until it is finished. */
+  starts_at: number | null;
   /** Credits really charged for this shot: drafts, re-rolls and its final. */
   spent: number;
   /** The same charges as count × unit price: "2 × 192 + 1 × 720 = 1,104". */
@@ -239,6 +243,8 @@ export interface EditOut {
   quote: number;
   /** The cap the user has to agree to first; null when the price fits. */
   new_cap: number | null;
+  /** Credits the account had when this was priced; null when unknown or unlimited (demo). */
+  balance?: number | null;
   message: string | null;
 }
 

@@ -10,7 +10,7 @@ from app.catalog.catalog import Catalog
 from app.config import Settings
 from app.planning.fake import FakePlanner
 from app.planning.schema import Brief, EditableShot, EditPlan, ShotEdit
-from app.providers.base import ProviderRejected
+from app.providers.base import JobSpec, ProviderRejected
 from app.providers.fake import FakeVideoProvider
 from app.runs.final_edits import FinalEditor, current_clips
 from app.runs.models import (
@@ -325,6 +325,54 @@ def test_a_refused_remake_says_why(
     assert "Not enough credits" in (edit_of(service, run).message or "")
 
 
+def test_a_remake_the_account_cannot_pay_buys_nothing(
+    service: RunService, editor: FinalEditor, run: Run, provider: FakeVideoProvider,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Not even its 5-credit picture, and the cap stays where it was."""
+    service.planner = PicturePlanner()
+    leave(service, run, 0)
+    cap, count = run.budget, len(provider.submitted_specs)
+    credits = {"left": 32}
+    monkeypatch.setattr(provider, "balance", lambda: credits["left"])
+    editor = FinalEditor(service)
+    editor.request(run.id, "make the can red", shots_of(service, run)[0].id)
+    assert edit_of(service, run).balance == 32
+
+    with pytest.raises(InvalidState, match="You have 32 Magic Hour credits and this needs 101"):
+        confirm(editor, run)
+    editor.render(run.id)
+    service.session.refresh(run)
+    assert (run.budget, len(provider.submitted_specs)) == (cap, count)
+    assert edit_of(service, run).status == "proposed"
+
+    credits["left"] = 101  # topped up: the same proposal works
+    editor.check_balance(run.id, edit_of(service, run).id)
+    assert edit_of(service, run).balance == 101
+    assert confirm(editor, run)
+
+
+def test_a_refused_clip_says_what_its_picture_cost(
+    service: RunService, run: Run, provider: FakeVideoProvider, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service.planner = PicturePlanner()
+    editor = FinalEditor(service)
+    before, submit = spent(service, run), provider.submit
+
+    def refuse_clips(spec: JobSpec) -> str:
+        if spec.kind == JobKind.REMAKE:
+            raise ProviderRejected("Not enough credits")
+        return submit(spec)
+
+    monkeypatch.setattr(provider, "submit", refuse_clips)
+    editor.request(run.id, "make the can red", shots_of(service, run)[0].id)
+    confirm(editor, run)
+    editor.render(run.id)
+    message = edit_of(service, run).message or ""
+    assert spent(service, run) == before + 5
+    assert "for 5 credits" in message and "no credits spent" not in message
+
+
 def test_nothing_else_changes_while_a_remake_runs(
     service: RunService, editor: FinalEditor, run: Run
 ) -> None:
@@ -427,3 +475,16 @@ def test_the_whole_flow_over_http(client: TestClient) -> None:
     assert back["cuts"][0]["current"] is True
     assert client.post(f"{base}/edits", json={"request": "  "}).status_code == 422
     assert client.post(f"{base}/edits", json={"request": "x" * 501}).status_code == 422
+
+
+def test_each_shot_says_where_it_really_begins(client: TestClient) -> None:
+    """The player seeks here. Planned seconds landed on the last frame of the shot before."""
+    from app.media import clip_seconds
+
+    run = finish_run(client)
+    starts = [shot["starts_at"] for shot in run["shots"]]
+    media = client.app.state.settings.media_dir  # type: ignore[attr-defined]
+    real = [clip_seconds(str(media / shot["final_url"].split("/api/media/")[1]))
+            for shot in run["shots"]]
+    assert all(real)
+    assert starts == [0, round(real[0], 2), round(real[0] + real[1], 2)]  # type: ignore[operator, call-overload]

@@ -1,5 +1,5 @@
 import { type FormEvent, type Ref, useId, useRef, useState } from "react";
-import { cancelEdit, confirmEdit, requestEdit, takeCut } from "../api/client";
+import { cancelEdit, checkBalance, confirmEdit, requestEdit, takeCut } from "../api/client";
 import type { EditOut, RunOut } from "../api/types";
 import { errorText, sentence } from "../lib/errors";
 import { formatCredits } from "../lib/format";
@@ -17,6 +17,8 @@ export interface EditVideoProps {
   refresh: () => Promise<void>;
   /** The box to type in, so pressing a shot on the canvas can put the cursor there. */
   box?: Ref<HTMLTextAreaElement>;
+  /** Typing has started: the video holds still, so what is shown stays what is changed. */
+  onType?: () => void;
 }
 
 /** One call at a time; a refusal is kept as a sentence to show. */
@@ -55,7 +57,7 @@ function useSend(refresh: () => Promise<void>) {
  * warmer) is free and applied at once. A change to what happens has to be bought, so it
  * comes back as a prompt and a price, and nothing is spent before the press on that price.
  */
-export function EditVideo({ run, chosen, onChoose, refresh, box }: EditVideoProps) {
+export function EditVideo({ run, chosen, onChoose, refresh, box, onType }: EditVideoProps) {
   const { edit } = run;
   const { busy, error, send } = useSend(refresh);
 
@@ -66,7 +68,7 @@ export function EditVideo({ run, chosen, onChoose, refresh, box }: EditVideoProp
       ) : edit?.status === "proposed" ? (
         <Proposal key={edit.id} run={run} edit={edit} busy={busy} send={send} />
       ) : (
-        <Ask run={run} chosen={chosen} onChoose={onChoose} busy={busy} send={send} box={box} />
+        <Ask run={run} chosen={chosen} onChoose={onChoose} busy={busy} send={send} box={box} onType={onType} />
       )}
       {error && (
         <p className="field__error" role="alert">
@@ -92,7 +94,8 @@ function Ask({
   busy,
   send,
   box,
-}: Pick<EditVideoProps, "run" | "chosen" | "onChoose" | "box"> & { busy: boolean; send: Send }) {
+  onType,
+}: Pick<EditVideoProps, "run" | "chosen" | "onChoose" | "box" | "onType"> & { busy: boolean; send: Send }) {
   const group = useId();
   const [text, setText] = useState("");
   const request = text.trim();
@@ -141,6 +144,7 @@ function Ask({
         placeholder="Edit something"
         value={text}
         disabled={busy}
+        onFocus={onType}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
           if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -149,7 +153,7 @@ function Ask({
         }}
       />
       <button type="submit" className="button button--small" disabled={busy || request === ""} aria-busy={busy}>
-        {busy ? "Thinking…" : "Change it"}
+        {busy ? "Thinking…" : shot ? `Change shot ${shot.index + 1}` : "Change all"}
       </button>
     </form>
   );
@@ -167,6 +171,7 @@ function Proposal({ run, edit, busy, send }: { run: RunOut; edit: EditOut; busy:
       .filter(({ shot_id, prompt }) => typed[shot_id] !== undefined && typed[shot_id].trim() !== prompt)
       .map(({ shot_id }) => [shot_id, typed[shot_id].trim()]),
   );
+  const short = edit.balance != null && edit.balance < edit.quote;
   const empty = Object.values(prompts).includes("");
 
   return (
@@ -190,25 +195,42 @@ function Proposal({ run, edit, busy, send }: { run: RunOut; edit: EditOut; busy:
           </div>
         ))}
       </div>
-      {edit.new_cap !== null && (
+      {short && (
+        <p className="edit__cap" role="status">
+          You have {formatCredits(edit.balance ?? 0)} Magic Hour credits. This needs {formatCredits(edit.quote)}.
+        </p>
+      )}
+      {!short && edit.new_cap !== null && (
         <p className="edit__cap">
           Raises this video's cap from {formatCredits(run.budget)} to {formatCredits(edit.new_cap)}.
         </p>
       )}
       <p className="edit__actions">
-        <button
-          type="button"
-          className="button button--primary"
-          disabled={busy || empty}
-          aria-busy={busy}
-          aria-label={`Remake ${shotsText(edit)}, ${formatCredits(edit.quote)} credits`}
-          onClick={() =>
-            void send(() => confirmEdit(run.id, edit.id, { quote: edit.quote, new_cap: edit.new_cap, prompts }))
-          }
-        >
-          Remake {shotsText(edit)}
-          <span className="price num">{formatCredits(edit.quote)}</span>
-        </button>
+        {short ? (
+          <button
+            type="button"
+            className="button button--primary"
+            disabled={busy}
+            aria-busy={busy}
+            onClick={() => void send(() => checkBalance(run.id, edit.id))}
+          >
+            Check credits again
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="button button--primary"
+            disabled={busy || empty}
+            aria-busy={busy}
+            aria-label={`Remake ${shotsText(edit)}, ${formatCredits(edit.quote)} credits`}
+            onClick={() =>
+              void send(() => confirmEdit(run.id, edit.id, { quote: edit.quote, new_cap: edit.new_cap, prompts }))
+            }
+          >
+            Remake {shotsText(edit)}
+            <span className="price num">{formatCredits(edit.quote)}</span>
+          </button>
+        )}
         <button
           type="button"
           className="text-action"

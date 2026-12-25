@@ -74,6 +74,8 @@ class BriefVerdictOut(BaseModel):
     score: float | None
     items: list[ItemVerdictOut]
     avoid_seen: list[ItemVerdictOut]
+    # Something that could not exist as shown; None when nothing looked wrong.
+    broken: str | None = None
 
 
 # Feedback is the user's data: stored as given (after trimming), 1 to 500 characters.
@@ -124,6 +126,8 @@ class ShotOut(BaseModel):
     # The picture the shot's clip starts from; None when it has none of its own.
     still_url: str | None = None
     final_url: str | None
+    # Seconds into the finished video where this shot begins; None until it is finished.
+    starts_at: float | None = None
     # Credits really charged for this shot (drafts, re-rolls and its final): the receipt.
     spent: int
     # The same charges as count × unit price, in render order: "2 × 192 + 1 × 720 = 1,104".
@@ -197,6 +201,8 @@ class EditOut(BaseModel):
     quote: int
     # The cap the user has to agree to first; None when the price fits.
     new_cap: int | None
+    # Credits the account had when this was priced; None when unknown or unlimited.
+    balance: int | None = None
     message: str | None
 
 

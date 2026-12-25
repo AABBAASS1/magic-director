@@ -105,6 +105,7 @@ def _check_out(check_json: str | None) -> BriefVerdictOut | None:
         flagged=stored.flagged, label=stored.label, score=stored.score,
         items=[ItemVerdictOut(**i.model_dump()) for i in verdict.items] if verdict else [],
         avoid_seen=[ItemVerdictOut(**i.model_dump()) for i in verdict.avoid_seen] if verdict else [],
+        broken=verdict.broken if verdict else None,
     )
 
 
@@ -122,7 +123,7 @@ def _edit_out(edit: FinalEdit, new_cap: int | None) -> EditOut:
     return EditOut(
         id=edit.id, status=edit.status, request=edit.request,
         shots=[EditShotOut(**step.model_dump()) for step in steps_of(edit)],
-        quote=edit.quote, new_cap=new_cap, message=edit.message,
+        quote=edit.quote, new_cap=new_cap, balance=edit.balance, message=edit.message,
     )
 
 
@@ -256,6 +257,7 @@ def to_run_out(service: RunService, run: Run) -> RunOut:
             draft_url=_media_url(settings, shot.draft_video_path),
             still_url=_media_url(settings, shot.still_path),
             final_url=_media_url(settings, shot.final_video_path),
+            starts_at=shot.starts_at,
             spent=sum(shot.charges),
             spent_formula=_spent_formula(shot.charges),
             remakes=shot.remakes,
@@ -593,6 +595,14 @@ def confirm_edit(
     if result.changed:  # a second press buys nothing
         background.add_task(schedule_render, request.app, run_id, "edit")
     return to_run_out(editor.service, result.run)
+
+
+@router.post("/runs/{run_id}/edits/{edit_id}/balance")
+def check_edit_balance(
+    run_id: str, edit_id: str, editor: FinalEditor = Depends(get_editor)
+) -> RunOut:
+    """Look at the account again before offering the remake. Free."""
+    return to_run_out(editor.service, editor.check_balance(run_id, edit_id))
 
 
 @router.post("/runs/{run_id}/edits/{edit_id}/cancel")

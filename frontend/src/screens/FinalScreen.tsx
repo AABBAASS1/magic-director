@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { RunOut, ShotOut, ShotStatus } from "../api/types";
 import { MoneyDetail, MoneyLine } from "../components/MoneyStory";
@@ -117,21 +117,48 @@ export function FinalScreen() {
   );
 }
 
+/** Just past the cut, so rounding can never land on the last frame of the shot before. */
+const INSIDE_SHOT = 0.06;
+
+/** Where each shot begins: the server measures the clips; a plan's seconds are only close. */
+function shotStarts(shots: ShotOut[]): number[] {
+  let planned = 0;
+  return shots.map((shot) => {
+    const start = shot.starts_at ?? planned;
+    planned += shot.seconds;
+    return start;
+  });
+}
+
 /**
- * The finished video, and the box that changes it. Pressing a shot on the canvas chooses it,
- * plays the video from there and puts the cursor in the box.
+ * The finished video, and the box that changes it. The player and the
+ * picked shot always agree: picking a shot shows it in the player, and moving the player picks
+ * the shot it lands on. Otherwise you could watch one shot and pay to change another.
  */
 function FinishedVideo({ run, videoUrl, refresh }: { run: RunOut; videoUrl: string; refresh: () => Promise<void> }) {
-  const [chosen, setChosen] = useState<string | null>(run.shots[0]?.id ?? null);
+  const [picked, setPicked] = useState<string | null>(run.shots[0]?.id ?? null);
   const player = useRef<HTMLVideoElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const seconds = run.shots.reduce((sum, shot) => sum + shot.seconds, 0);
 
-  function choose(shotId: string | null) {
-    setChosen(shotId);
+  // A remake being priced or made is about its own shots, whatever was picked before.
+  const { edit } = run;
+  const busy = edit?.status === "proposed" || edit?.status === "rendering";
+  const targets = busy ? edit.shots.map(({ shot_id }) => shot_id) : picked === null ? [] : [picked];
+  const target = targets.length === 1 ? targets[0] : null;
+  const starts = shotStarts(run.shots);
+
+  /** Hold the player on the shot's opening. */
+  function show(shotId: string | null) {
     const at = run.shots.findIndex(({ id }) => id === shotId);
     if (at < 0 || !player.current) return;
-    player.current.currentTime = run.shots.slice(0, at).reduce((sum, shot) => sum + shot.seconds, 0);
+    player.current.pause();
+    player.current.currentTime = starts[at] === 0 ? 0 : starts[at] + INSIDE_SHOT;
+  }
+
+  function choose(shotId: string | null) {
+    setPicked(shotId);
+    show(shotId);
   }
 
   function pick(shotId: string) {
@@ -139,22 +166,47 @@ function FinishedVideo({ run, videoUrl, refresh }: { run: RunOut; videoUrl: stri
     box.current?.focus();
   }
 
+  /** The other way round: play or scrub to a moment, and the shot on screen is the picked one. */
+  function follow() {
+    if (busy || picked === null || !player.current) return;
+    const now = player.current.currentTime;
+    const at = starts.findLastIndex((start) => start <= now + 0.01);
+    if (at >= 0) setPicked(run.shots[at].id);
+  }
+
+  const showTarget = useEffectEvent(() => show(target));
+  const waiting = edit?.status === "proposed" ? edit.id : null;
+  useEffect(() => {
+    if (waiting) showTarget();
+  }, [waiting]);
+
   return (
     <div className="screen final">
       <h1 className="screen__title">Your video is ready</h1>
-      <RunCanvas run={run} chosen={chosen} onPick={pick}>
+      <RunCanvas run={run} chosen={targets} onPick={pick} locked={busy}>
         <video
           ref={player}
           data-node="final"
           className="final__video"
           src={videoUrl}
+          poster={run.shots[0]?.still_url ?? undefined}
           aria-label="Final video"
           controls
           playsInline
           preload="metadata"
+          onLoadedMetadata={() => show(target)}
+          onTimeUpdate={follow}
+          onSeeked={follow}
         />
         <div className="final__side">
-          <EditVideo run={run} chosen={chosen} onChoose={choose} refresh={refresh} box={box} />
+          <EditVideo
+            run={run}
+            chosen={picked}
+            onChoose={choose}
+            refresh={refresh}
+            box={box}
+            onType={() => player.current?.pause()}
+          />
           {run.tally && <MoneyLine tally={run.tally} />}
           <p className="final__next">
             <a className={run.edit?.status === "proposed" ? "button" : "button button--primary"} href={videoUrl} download>
@@ -193,14 +245,18 @@ function FinishedVideo({ run, videoUrl, refresh }: { run: RunOut; videoUrl: stri
 /** The whole run on the canvas: the brief, its shots, and the final video as `children`. */
 function RunCanvas({
   run,
-  chosen,
+  chosen = [],
   onPick,
+  locked = false,
   children,
 }: {
   run: RunOut;
-  chosen?: string | null;
+  /** The shots a change is about. */
+  chosen?: string[];
   /** Given once the video is done: pressing a shot then picks it. */
   onPick?: (shotId: string) => void;
+  /** A change is waiting or running, so another shot can't be picked. */
+  locked?: boolean;
   children: ReactNode;
 }) {
   const remaking = new Set(run.edit?.status === "rendering" ? run.edit.shots.map(({ shot_id }) => shot_id) : []);
@@ -228,7 +284,8 @@ function RunCanvas({
                 pick={
                   onPick && {
                     label: `Change shot ${shot.index + 1}`,
-                    picked: shot.id === chosen,
+                    picked: chosen.includes(shot.id),
+                    disabled: locked,
                     onPick: () => onPick(shot.id),
                   }
                 }

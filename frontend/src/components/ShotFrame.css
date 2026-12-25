@@ -51,6 +51,10 @@
   cursor: pointer;
 }
 
+.frame__toggle:disabled {
+  cursor: default;
+}
+
 .frame__toggle:focus-visible {
   outline-offset: -3px;
 }

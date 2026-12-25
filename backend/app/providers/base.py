@@ -44,6 +44,10 @@ class ProviderRejected(Exception):
 
 
 class VideoProvider(Protocol):
+    def balance(self) -> int | None:
+        """Credits left in the account, for free; None when there is no limit or no answer."""
+        ...
+
     def quote(self, spec: JobSpec) -> int:
         """Credits this job will cost, before submitting."""
         ...

@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, cancelEdit, confirmEdit, requestEdit, takeCut } from "../api/client";
+import { ApiError, cancelEdit, checkBalance, confirmEdit, requestEdit, takeCut } from "../api/client";
 import type { EditOut, RunOut } from "../api/types";
 import { makeRun, makeShots } from "../test/fixtures";
 import { EditVideo } from "./EditVideo";
@@ -12,6 +12,7 @@ vi.mock("../api/client", async (importOriginal) => ({
   requestEdit: vi.fn(),
   confirmEdit: vi.fn(),
   cancelEdit: vi.fn(),
+  checkBalance: vi.fn(),
   takeCut: vi.fn(),
 }));
 
@@ -46,7 +47,7 @@ function show(run: RunOut) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  for (const call of [requestEdit, confirmEdit, cancelEdit, takeCut]) vi.mocked(call).mockResolvedValue(finished());
+  for (const call of [requestEdit, confirmEdit, cancelEdit, checkBalance, takeCut]) vi.mocked(call).mockResolvedValue(finished());
 });
 
 describe("EditVideo", () => {
@@ -54,7 +55,7 @@ describe("EditVideo", () => {
     const refresh = show(finished());
     await userEvent.click(screen.getByRole("radio", { name: "Shot 2" }));
     await userEvent.type(screen.getByRole("textbox", { name: "Change shot 2" }), "make their hand shake");
-    await userEvent.click(screen.getByRole("button", { name: "Change it" }));
+    await userEvent.click(screen.getByRole("button", { name: "Change shot 2" }));
     expect(requestEdit).toHaveBeenCalledWith("run-1", "make their hand shake", shots[1].id);
     expect(refresh).toHaveBeenCalled();
     expect(screen.getByRole("textbox")).toHaveValue("");
@@ -94,6 +95,15 @@ describe("EditVideo", () => {
     expect(screen.getByText("Raises this video's cap from 500 to 525.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Remake shot 2/ }));
     expect(confirmEdit).toHaveBeenCalledWith("run-1", "edit-1", { quote: 72, new_cap: 525, prompts: {} });
+  });
+
+  it("does not offer a remake the account can't pay for", async () => {
+    show(finished({ edit: makeEdit({ quote: 101, balance: 32, new_cap: 525 }) }));
+    expect(screen.getByRole("status")).toHaveTextContent("You have 32 Magic Hour credits. This needs 101.");
+    expect(screen.queryByRole("button", { name: /Remake/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Raises this video's cap/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Check credits again" }));
+    expect(checkBalance).toHaveBeenCalledWith("run-1", "edit-1");
   });
 
   it("lists every shot of a bigger remake, and can be dropped", async () => {

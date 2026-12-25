@@ -103,6 +103,7 @@ function makeShot(index: number, overrides: Partial<ShotOut>): ShotOut {
     draft_url: null,
     still_url: null,
     final_url: null,
+    starts_at: null,
     spent: 0,
     spent_formula: "0",
     covers: [],

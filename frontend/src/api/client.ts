@@ -194,6 +194,11 @@ export function confirmEdit(id: string, editId: string, shown: ConfirmEdit): Pro
   return post<RunOut>(`${editPath(id, editId)}/confirm`, shown);
 }
 
+/** Looks at the account again, e.g. after buying credits. Free. */
+export function checkBalance(id: string, editId: string): Promise<RunOut> {
+  return post<RunOut>(`${editPath(id, editId)}/balance`);
+}
+
 export function cancelEdit(id: string, editId: string): Promise<RunOut> {
   return post<RunOut>(`${editPath(id, editId)}/cancel`);
 }

@@ -8,7 +8,7 @@ from app.catalog.catalog import Catalog
 from app.llm.client import LlmMessage
 from app.planning.schema import Brief, EditableShot, Shot
 
-PROMPT_VERSION = "2026-12-25.1"
+PROMPT_VERSION = "2026-12-25.2"
 
 _SYSTEM = (
     "You plan short vertical videos (Shorts / UGC style, 9:16). "
@@ -31,6 +31,16 @@ def fenced(tag: str, text: str) -> str:
 
 def _messages(user: str) -> list[LlmMessage]:
     return [{"role": "system", "content": _SYSTEM}, {"role": "user", "content": user}]
+
+
+# The video model draws what the words say, so a wrong part named in a prompt gets drawn.
+_REAL_OBJECTS = (
+    "- Name only parts the object really has. A drink can has a flat metal lid with a pull tab: "
+    "no cap, cork or screw top. If the user's word does not fit the object, work out which part "
+    "they mean (the \"cap\" of a can is its lid) and use the right word.\n"
+    "- If the user says something looks wrong or asks to fix it, describe how it really looks and "
+    "works in plain detail. Do not add an action of someone repairing it.\n"
+)
 
 
 def route_messages(idea: str) -> list[LlmMessage]:
@@ -91,7 +101,8 @@ def plan_messages(idea: str, brief: Brief, preset: str | None, catalog: Catalog)
         "- Only use ids from the brief in covers. Respect the avoid list.\n"
         "- Pick each shot's model from the list below, with a short model_reason. Prefer the "
         "cheaper model for simple shots and spend more only on the key shot.\n"
-        "- seconds must be a length the chosen model allows.\n\n"
+        "- seconds must be a length the chosen model allows.\n"
+        f"{_REAL_OBJECTS}\n"
         f"Image-to-video models (credits per output second):\n{catalog_lines(catalog)}\n\n"
         f"{preset_line}{fenced('brief', brief_text(brief))}\n\n{fenced('idea', idea)}"
     )
@@ -100,7 +111,8 @@ def plan_messages(idea: str, brief: Brief, preset: str | None, catalog: Catalog)
 def rewrite_messages(brief: Brief, shot: Shot, feedback: str) -> list[LlmMessage]:
     return _messages(
         "Rewrite the prompt of ONE shot to apply the user's feedback. Change only the prompt; "
-        "keep what the shot covers. Answer with the new prompt and a one-line reason.\n\n"
+        "keep what the shot covers. Answer with the new prompt and a one-line reason.\n"
+        f"{_REAL_OBJECTS}\n"
         f"{fenced('brief', brief_text(brief))}\n\n"
         f"Shot {shot.index}: {shot.description}\n"
         f"Covers: {', '.join(shot.covers) or '(nothing)'}\n"
@@ -134,6 +146,9 @@ def edit_messages(brief: Brief, shots: list[EditableShot], request: str) -> list
         "- Each clip starts from an opening picture. If something must look different from the "
         "first frame on (another colour, object, place or outfit), put that change in picture as "
         "a short instruction. If only the action changes, picture is null.\n"
+        f"{_REAL_OBJECTS}"
+        "- A part that is drawn wrong is usually wrong in the opening picture too, so say in "
+        "picture how it should look.\n"
         "- look is null unless the kind is look. reason is one short sentence.\n\n"
         f"{fenced('brief', brief_text(brief))}\n\n{listed}\n\n{fenced('change', request)}"
     )

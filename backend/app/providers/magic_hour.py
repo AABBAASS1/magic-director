@@ -59,6 +59,13 @@ class MagicHourProvider:
         return Account(credits=body["credits"], tier=body["tier"],
                        auto_reload=(body.get("auto_reload") or {}).get("status", "disabled"))
 
+    def balance(self) -> int | None:
+        """None when Magic Hour doesn't say: it still refuses a job the account can't pay."""
+        try:
+            return self.account().credits
+        except (ProviderRejected, KeyError, ValueError):
+            return None
+
     def quote(self, spec: JobSpec) -> int:
         """The live price from Magic Hour's estimate endpoint. Free.
 

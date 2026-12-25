@@ -53,6 +53,7 @@ logger = logging.getLogger(__name__)
 
 PROMPT_MAX_CHARS = 1000
 BUSY = "A change is still being made. Wait for it to finish."
+FREE = " (no credits spent on it)"
 UNKNOWN = "Magic Hour never confirmed it, so its credits stay held"
 
 
@@ -133,6 +134,7 @@ class FinalEditor:
             steps = self._steps(run, plan, by_number)
             edit.status, edit.steps_json = "proposed", steps_json(steps)
             edit.quote = sum(step.price for step in steps)
+            edit.balance = self.service.gate.balance()
         self._drop_proposals(run.id)
         self.session.add(edit)
         self.session.commit()
@@ -183,6 +185,8 @@ class FinalEditor:
                 if needed is not None
                 else "The cap no longer has to go up. Check it and press again."
             )
+        self.check_balance(run_id, edit_id)
+        self.service.require_credits(edit.quote)
         started = (
             update(FinalEdit)
             .where(col(FinalEdit.id) == edit.id)
@@ -215,6 +219,16 @@ class FinalEditor:
             raise InvalidSettings(f"A prompt must be 1 to {PROMPT_MAX_CHARS} characters.")
         return [step.model_copy(update={"prompt": mine.get(step.shot_id, step.prompt)})
                 for step in steps]
+
+    def check_balance(self, run_id: str, edit_id: str) -> Run:
+        """Ask again how many credits the account has, e.g. after the user bought some. Free."""
+        run = self.service._get_run(run_id)
+        edit = self._edit(run, edit_id)
+        if edit.status == "proposed":
+            edit.balance = self.service.gate.balance()
+            self.session.commit()
+        self.session.refresh(run)
+        return run
 
     def cancel(self, run_id: str, edit_id: str) -> Run:
         run = self.service._get_run(run_id)
@@ -284,7 +298,7 @@ class FinalEditor:
     def _buy(self, run: Run, edit: FinalEdit, shot: ShotRow, step: EditStep) -> Bought:
         """One shot: its changed picture if it needs one, then its clip."""
         old = next(clip for clip in self._clips(run) if clip.shot_id == shot.id)
-        picture = old.picture
+        picture, paid = old.picture, 0
         if step.picture is not None:
             model, size, _ = self.service.catalog.cheapest_edit()
             job, why, stop = self._job(run, edit, JobSpec(
@@ -293,12 +307,15 @@ class FinalEditor:
                 image_path=picture))
             if job is None:
                 return Bought(None, why, stop)
-            picture = job.video_path
+            picture, paid = job.video_path, job.charged or 0
         job, why, stop = self._job(run, edit, JobSpec(
             shot_id=shot.id, kind=JobKind.REMAKE, model=shot.model,
             resolution=run.final_resolution, seconds=shot.seconds, prompt=step.prompt,
             image_path=picture))
         if job is None or job.video_path is None:
+            if paid:
+                why = (f"{why.replace(FREE, '')}. Its new opening picture was already made, "
+                       f"for {paid} credits")
             return Bought(None, why, stop)
         return Bought(old.model_copy(update={
             "job_id": job.id, "prompt": step.prompt, "picture": picture}))
@@ -319,7 +336,7 @@ class FinalEditor:
         if job is None or job.state in HOLDING_STATES:
             return None, UNKNOWN, False
         reason = (job.error or "it failed").strip().rstrip(".")[:160]
-        return None, f"{reason} (no credits spent on it)", False
+        return None, f"{reason}{FREE}", False
 
     def _existing(self, run: Run, edit: FinalEdit, spec: JobSpec) -> Job | None:
         assert edit.started_at is not None

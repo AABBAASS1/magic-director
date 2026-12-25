@@ -13,7 +13,7 @@ import logging
 import time
 from collections import Counter
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, Protocol, TypedDict
@@ -33,6 +33,7 @@ from app.forecast.forecast import Forecast, forecast, reroll_rate_source
 from app.job_kind import ANCHOR_SHOT_ID
 from app.llm.explain import explain_llm_failure
 from app.llm.validated import LlmFailed
+from app.media import clip_seconds
 from app.planning.planner import Planner
 from app.planning.schema import Brief, Plan, Shot
 from app.providers.base import JobSpec, ProviderRejected
@@ -93,6 +94,11 @@ class InvalidState(Exception):
     def __init__(self, detail: str) -> None:
         super().__init__(detail)
         self.detail = detail
+
+
+def not_enough(balance: int, needed: int) -> str:
+    return (f"You have {balance:,} Magic Hour credits and this needs {needed:,}. "
+            "Nothing was bought.")
 
 
 class ConfirmationRequired(Exception):
@@ -184,6 +190,19 @@ class ShotView:
     still_path: str | None = None
     # How often this shot was bought again after the video was finished.
     remakes: int = 0
+    # Where this shot begins in the finished video, in seconds; None until it is finished.
+    starts_at: float | None = None
+
+
+def _with_starts(shots: list[ShotView]) -> list[ShotView]:
+    """Each shot with where it begins in the joined video, from the clips' real lengths."""
+    at = 0.0
+    placed = []
+    for shot in shots:
+        placed.append(replace(shot, starts_at=round(at, 2)))
+        real = clip_seconds(shot.final_video_path) if shot.final_video_path else None
+        at += real if real is not None else shot.row.seconds
+    return placed
 
 
 Making = Literal["looks", "pictures", "clips", "final", "edit"]
@@ -313,6 +332,8 @@ class RunService:
             )
             for row in self._shots(run.id)
         ]
+        if run.status == RunStatus.FINAL_READY:
+            shots = _with_starts(shots)
         return RunView(
             run=run,
             shots=shots,
@@ -792,6 +813,9 @@ class RunService:
         current_total = Forecast.model_validate_json(shown_forecast).total if shown_forecast else 0
         if budget != run.budget or forecast_total != current_total:
             raise self._plan_changed(run.budget, current_total)
+        if shown_forecast:
+            planned = Forecast.model_validate_json(shown_forecast)
+            self.require_credits(planned.total - planned.rerolls)  # the least it can cost
 
         changed = self._transition(
             run_id, RunStatus.PLANNED,
@@ -892,6 +916,14 @@ class RunService:
                 self._propose_fix_for_flag(run.id, shot.id, reason)
 
         self._mark_drafts_ready_if_done(run)
+
+    def require_credits(self, needed: int) -> None:
+        """Before a paid step starts: can the account pay for all of it? Asked live, so a
+        top-up counts at once. Without this, a step could buy its first part and be refused
+        the rest. Raises InvalidState."""
+        balance = self.gate.balance()
+        if balance is not None and balance < needed:
+            raise InvalidState(not_enough(balance, needed))
 
     def approve_shot(self, run_id: str, shot_id: str) -> Run:
         """DRAFT_READY -> APPROVED. Approving an approved shot again changes nothing."""
@@ -1141,6 +1173,7 @@ class RunService:
                 f"The re-roll price is now {current:,} credits, not {quote:,}. "
                 "Check it and confirm again."
             )
+        self.require_credits(current)
         applied = (
             update(PromptChange)
             .where(col(PromptChange.id) == change.id)
@@ -1397,6 +1430,8 @@ class RunService:
         """
         run = self._get_run(run_id)
         self.session.refresh(run)
+        if run.status == RunStatus.ANCHOR_READY:
+            self.require_credits(self.catalog.cheapest_image()[2])
         statement = (
             update(Run)
             .where(col(Run.id) == run.id)
@@ -1478,6 +1513,7 @@ class RunService:
         """Make one shot's picture again (priced on its button, bought through the gate)."""
         run = self._get_run(run_id)
         shot = self._get_shot(run, shot_id)
+        self.require_credits(self.catalog.cheapest_edit()[2])
         if not self._transition(run_id, RunStatus.PREVIEWS_READY, status=RunStatus.DRAFTING):
             self.session.refresh(run)
             raise InvalidState(
@@ -1495,6 +1531,9 @@ class RunService:
         self.session.refresh(run)
         if run.previews_accepted:
             return Transition(run, False)
+        if run.status == RunStatus.PREVIEWS_READY and run.forecast_json:
+            planned = Forecast.model_validate_json(run.forecast_json)
+            self.require_credits(planned.drafts + planned.finals)
         changed = self._transition(
             run_id, RunStatus.PREVIEWS_READY, status=RunStatus.DRAFTING, previews_accepted=True
         )
@@ -1592,6 +1631,8 @@ class RunService:
             self._require(run, (RunStatus.DRAFTS_READY,), "finalize")
             if any(shot.status != ShotStatus.APPROVED for shot in self._shots(run.id)):
                 raise InvalidState("Every shot must be APPROVED before finalizing")
+            if run.forecast_json:
+                self.require_credits(Forecast.model_validate_json(run.forecast_json).finalize_cost)
         # A repeat click (already FINALIZING) matches no row, so changed is False.
         changed = self._transition(run_id, RunStatus.DRAFTS_READY, status=RunStatus.FINALIZING)
         self.session.refresh(run)

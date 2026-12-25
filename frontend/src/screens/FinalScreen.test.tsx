@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -139,17 +139,58 @@ describe("FinalScreen", () => {
     expect(primaries[0]).toHaveAccessibleName("Download MP4");
   });
 
-  it("pressing a shot picks it, plays from there and lets you type its change", async () => {
-    renderStep("final", <FinalScreen />, {
-      ...finishedRun(),
-      shots: shotsWith("FINAL_READY").map((shot) => ({ ...shot, final_url: `/${shot.id}.mp4` })),
+  describe("the player and the picked shot agree", () => {
+    // Real clips run a little over the plan's seconds.
+    const starts = [0, 4.04, 8.08];
+    const clips = shotsWith("FINAL_READY").map((shot, index) => ({
+      ...shot,
+      final_url: `/${shot.id}.mp4`,
+      starts_at: starts[index],
+    }));
+    const player = () => screen.getByLabelText<HTMLVideoElement>("Final video");
+
+    it("pressing a shot shows it, past the last frame of the one before", async () => {
+      renderStep("final", <FinalScreen />, { ...finishedRun(), shots: clips });
+      const second = screen.getByRole("button", { name: "Change shot 2", pressed: false });
+      await userEvent.click(second);
+      expect(second).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("radio", { name: "Shot 2" })).toBeChecked();
+      expect(screen.getByRole("textbox", { name: "Change shot 2" })).toHaveFocus();
+      expect(player().currentTime).toBeGreaterThan(4.04);
+      expect(player().currentTime).toBeLessThan(4.2);
     });
-    const third = screen.getByRole("button", { name: "Change shot 3" });
-    await userEvent.click(third);
-    expect(third).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("radio", { name: "Shot 3" })).toBeChecked();
-    expect(screen.getByRole("textbox", { name: "Change shot 3" })).toHaveFocus();
-    expect(screen.getByLabelText<HTMLVideoElement>("Final video").currentTime).toBe(8);
+
+    it("moving the player picks the shot it lands on", () => {
+      renderStep("final", <FinalScreen />, { ...finishedRun(), shots: clips });
+      player().currentTime = 9;
+      fireEvent.seeked(player());
+      expect(screen.getByRole("radio", { name: "Shot 3" })).toBeChecked();
+      player().currentTime = 4.02;
+      fireEvent.timeUpdate(player());
+      expect(screen.getByRole("radio", { name: "Shot 1" })).toBeChecked();
+    });
+
+    it("leaves All alone while the video plays", async () => {
+      renderStep("final", <FinalScreen />, { ...finishedRun(), shots: clips });
+      await userEvent.click(screen.getByRole("radio", { name: "All" }));
+      player().currentTime = 9;
+      fireEvent.timeUpdate(player());
+      expect(screen.getByRole("radio", { name: "All" })).toBeChecked();
+    });
+
+    it("a waiting remake shows its own shot, and no other can be pressed", () => {
+      renderStep("final", <FinalScreen />, {
+        ...finishedRun(),
+        shots: clips,
+        edit: {
+          id: "e", status: "proposed", request: "r", quote: 72, new_cap: null, message: null,
+          shots: [{ shot_id: clips[2].id, number: 3, prompt: "p", picture: null, price: 72 }],
+        },
+      });
+      expect(player().currentTime).toBeGreaterThan(8.08);
+      expect(screen.getByRole("button", { name: "Change shot 3" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("button", { name: "Change shot 1" })).toBeDisabled();
+    });
   });
 
   it("keeps the video on screen, with one primary action, while a remake waits for its yes", () => {

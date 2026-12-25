@@ -13,7 +13,7 @@ export interface ShotFrameProps {
   /** Held back, e.g. a draft whose full-quality render has not landed yet. */
   dimmed?: boolean;
   /** Pressing the frame picks its shot instead of pausing the clip. */
-  pick?: { label: string; picked: boolean; onPick: () => void };
+  pick?: { label: string; picked: boolean; disabled?: boolean; onPick: () => void };
   children?: ReactNode;
 }
 
@@ -71,6 +71,7 @@ export function ShotFrame({ src, poster, label, rendering, dimmed, pick, childre
               className="frame__toggle"
               aria-label={pick.label}
               aria-pressed={pick.picked}
+              disabled={pick.disabled}
               onClick={pick.onPick}
             />
           ) : (

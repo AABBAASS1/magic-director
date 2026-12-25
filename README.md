@@ -173,7 +173,8 @@ Open `http://localhost:5173` after `npm run dev`, with no keys set.
    line to a suggested fix. "See prompt" shows the old and new prompt with the changes
    marked. Press "Apply fix 192". The new draft passes the check. Press "Make final".
 5. **Final.** Full-quality renders for the approved shots, then download the MP4. Receipt shows where every credit went.
-6. **Change it.** Press a shot, type a change, check the prompt and its price, then press Remake. In demo mode the remade
+6. **Change it.** Press a shot, type a change, check the prompt and its price, then press Remake. If your Magic Hour balance is too low, the
+   screen says so and nothing is bought. In demo mode the remade
    clip is the same bundled one; a look change ("a bit darker") really shows.
 
 ### Demo numbers

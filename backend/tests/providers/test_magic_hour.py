@@ -339,3 +339,12 @@ def test_a_shot_picture_is_an_image_edit_of_the_chosen_look(tmp_path: Path) -> N
     assert body["style"] == {"prompt": "pouring"}
     assert (body["model"], body["resolution"], body["image_count"], body["aspect_ratio"]) == (
         "flux-2-klein", "640px", 1, "9:16")
+
+
+def test_the_balance_is_a_free_read_and_unknown_when_there_is_no_answer(
+    real: MagicHourProvider, api: FakeApi
+) -> None:
+    api.on("/v1/account", httpx.Response(200, json={"credits": 32, "tier": "free"}))
+    assert real.balance() == 32
+    api.on("/v1/account", httpx.Response(403, json={"message": "no"}))
+    assert real.balance() is None

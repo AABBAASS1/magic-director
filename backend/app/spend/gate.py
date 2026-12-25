@@ -82,6 +82,10 @@ class SpendGate:
         """
         return self._lock_for(run_id)
 
+    def balance(self) -> int | None:
+        """Credits left in the provider account. A free call; None when unknown or unlimited."""
+        return self._provider.balance()
+
     def ledger_for(self, session: Session, run: Run) -> BudgetLedger:
         """Rebuild the run's ledger from the database.
 

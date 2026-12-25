@@ -132,6 +132,9 @@ class FakeVideoProvider:
         # Every spec submitted, in order: tests read it to see what the engine really sent.
         self.submitted_specs: list[JobSpec] = []
 
+    def balance(self) -> int | None:
+        return None  # nothing real is charged
+
     def quote(self, spec: JobSpec) -> int:
         if spec.kind in IMAGE_KINDS:
             return self._catalog.image_cost(spec.model, spec.resolution)
