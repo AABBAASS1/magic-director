@@ -2,16 +2,20 @@
 
 import re
 
+from app.assembly.look import Look
 from app.planning.schema import (
     AvoidItem,
     Brief,
     BriefResult,
+    EditableShot,
+    EditPlan,
     MustShow,
     Plan,
     PlanResult,
     RewriteResult,
     RouteResult,
     Shot,
+    ShotEdit,
 )
 
 _LONG_FORM_WORDS = ("documentary", "feature film", "episode", "minutes", "hour-long", "podcast")
@@ -33,6 +37,37 @@ _PROMPT_MAX = 1000
 _REASON_MAX = 200
 # "<item> missing: <note>" or "<item> seen: <note>", as written by checks.brief_check.flag_reason.
 _FLAG_PATTERN = re.compile(r"^(.+?) (missing|seen): ")
+
+# Words the demo planner reads as a look change, with what each does at full strength.
+_LOOK_WORDS: tuple[tuple[str, dict[str, int]], ...] = (
+    (r"black and white|greyscale|grayscale|monochrome", {"saturation": -100}),
+    (r"(?:less|reduce|lower) (?:the )?contrast", {"contrast": -30}),
+    (r"(?<!less )(?<!reduce )(?<!lower )contrast", {"contrast": 30}),
+    (r"(?:less|fewer) colou?rs?|muted|faded|desaturat\w*", {"saturation": -30}),
+    (r"more colou?rs?|vivid|vibrant|saturated", {"saturation": 30}),
+    (r"dark\w*|dim\w*|moody|moodier", {"brightness": -30}),
+    (r"bright\w*|light(?:er|en)", {"brightness": 30}),
+    (r"warm\w*|golden", {"warmth": 30}),
+    (r"cool\w*|colder|bluer|blueish", {"warmth": -30}),
+    (r"vignette|dark(?:er)? (?:corners|edges)", {"vignette": 40}),
+)
+_SOUND_PATTERN = re.compile(r"\b(?:music|sound|audio|voice ?over|song|captions?|subtitles?)\b")
+
+
+def _look_from_words(request: str) -> Look:
+    lowered = request.lower()
+    strength = 1.0
+    if re.search(r"\b(?:a bit|a little|slightly|a touch)\b", lowered):
+        strength = 0.5
+    elif re.search(r"\b(?:much|a lot|very|way)\b", lowered):
+        strength = 1.8
+    total = Look()
+    for pattern, change in _LOOK_WORDS:
+        if re.search(rf"\b(?:{pattern})\b", lowered):
+            scaled = {name: max(-100, min(100, round(value * strength)))
+                      if abs(value) < 100 else value for name, value in change.items()}
+            total = total.plus(Look(**scaled))
+    return total
 
 
 def _short_topic(text: str) -> str:
@@ -153,3 +188,22 @@ class FakePlanner:
         room = _PROMPT_MAX - len(addition) - 2
         prompt = f"{base[: max(room, 0)].rstrip(' ,')}, {addition}" if addition else base
         return RewriteResult(prompt=prompt[:_PROMPT_MAX], reason=reason[:_REASON_MAX])
+
+    def edit_video(
+        self, brief: Brief, shots: list[EditableShot], request: str, *, run_id: str | None = None
+    ) -> EditPlan:
+        """Known look words are a look change, sound is a no, and anything else is a remake
+        with the user's words added to each prompt."""
+        numbers = [shot.number for shot in shots]
+        if _SOUND_PATTERN.search(request.lower()):
+            return EditPlan(kind="unsupported", shots=[], look=None, edits=[],
+                            reason="Sound and captions can't be changed here.")
+        look = _look_from_words(request)
+        if not look.is_neutral:
+            return EditPlan(kind="look", shots=numbers, look=look, edits=[], reason="")
+        note = request.strip().rstrip(".!")[:500]
+        edits = []
+        for shot in shots:
+            base = shot.prompt.rstrip(" .")[: _PROMPT_MAX - len(note) - 2]
+            edits.append(ShotEdit(number=shot.number, prompt=f"{base}, {note}", picture=None))
+        return EditPlan(kind="remake", shots=numbers, look=None, edits=edits, reason="")

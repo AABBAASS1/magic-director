@@ -165,6 +165,8 @@ export interface ShotOut {
   policy: string;
   policy_reason: string;
   draft_attempts: number;
+  /** Times this shot was bought again after the video was finished. */
+  remakes: number;
   draft_url: string | null;
   /** The picture this shot's clip starts from, once it is made. */
   still_url: string | null;
@@ -208,7 +210,44 @@ export interface RunProgress {
   percent: number;
   done: number;
   total: number;
-  making: "looks" | "pictures" | "clips" | "final";
+  making: "looks" | "pictures" | "clips" | "final" | "edit";
+}
+
+/** One version of the finished video. `note` is what was asked for; "Original" for the first. */
+export interface CutOut {
+  id: string;
+  number: number;
+  note: string;
+  current: boolean;
+}
+
+/** One shot a remake would buy: its new prompt, and what changes in its opening picture first. */
+export interface EditShotOut {
+  shot_id: string;
+  number: number;
+  prompt: string;
+  picture: string | null;
+  price: number;
+}
+
+/** The newest typed change to the finished video. */
+export interface EditOut {
+  id: string;
+  status: "proposed" | "rendering" | "done" | "failed" | "refused";
+  request: string;
+  shots: EditShotOut[];
+  quote: number;
+  /** The cap the user has to agree to first; null when the price fits. */
+  new_cap: number | null;
+  message: string | null;
+}
+
+/** What the user agreed to when they pressed Remake (POST .../edits/:id/confirm). */
+export interface ConfirmEdit {
+  quote: number;
+  new_cap: number | null;
+  /** Prompts the user typed over, by shot id. */
+  prompts: Record<string, string>;
 }
 
 export interface RunOut {
@@ -239,6 +278,9 @@ export interface RunOut {
   shots: ShotOut[];
   pause: PauseOut | null;
   video_url: string | null;
+  /** Versions of the finished video, oldest first; empty until something was changed. */
+  cuts: CutOut[];
+  edit: EditOut | null;
   demo_mode: boolean;
 }
 

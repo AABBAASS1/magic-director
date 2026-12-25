@@ -85,7 +85,7 @@ describe("FinalScreen", () => {
 
     // One credits line on this screen: the money line, so the tally line steps aside.
     expect(screen.queryByRole("complementary", { name: "Credits tally" })).not.toBeInTheDocument();
-    expect(screen.getByText(/^Spent/).closest("p")).toHaveTextContent("Spent 1,680·Saved 336");
+    expect(screen.getByText(/^Spent/).closest("p")).toHaveTextContent("Spent 1,680 Saved 336");
     await userEvent.setup().click(screen.getByText("Receipt"));
     expect(screen.getByText(ACTUAL_FORMULA)).toBeVisible();
     expect(screen.getByRole("link", { name: "Download MP4" })).toHaveAttribute(
@@ -137,6 +137,38 @@ describe("FinalScreen", () => {
     const primaries = document.querySelectorAll(".button--primary");
     expect(primaries).toHaveLength(1);
     expect(primaries[0]).toHaveAccessibleName("Download MP4");
+  });
+
+  it("pressing a shot picks it, plays from there and lets you type its change", async () => {
+    renderStep("final", <FinalScreen />, {
+      ...finishedRun(),
+      shots: shotsWith("FINAL_READY").map((shot) => ({ ...shot, final_url: `/${shot.id}.mp4` })),
+    });
+    const third = screen.getByRole("button", { name: "Change shot 3" });
+    await userEvent.click(third);
+    expect(third).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("radio", { name: "Shot 3" })).toBeChecked();
+    expect(screen.getByRole("textbox", { name: "Change shot 3" })).toHaveFocus();
+    expect(screen.getByLabelText<HTMLVideoElement>("Final video").currentTime).toBe(8);
+  });
+
+  it("keeps the video on screen, with one primary action, while a remake waits for its yes", () => {
+    renderStep("final", <FinalScreen />, {
+      ...finishedRun(),
+      edit: {
+        id: "edit-1",
+        status: "proposed",
+        request: "make their hand shake",
+        shots: [{ shot_id: "shot-1", number: 2, prompt: "p", picture: null, price: 72 }],
+        quote: 72,
+        new_cap: null,
+        message: null,
+      },
+    });
+    expect(screen.getByLabelText("Final video")).toBeInTheDocument();
+    const primaries = document.querySelectorAll(".button--primary");
+    expect(primaries).toHaveLength(1);
+    expect(primaries[0]).toHaveTextContent("Remake shot 2");
   });
 
   it("says when the run went over its forecast", () => {

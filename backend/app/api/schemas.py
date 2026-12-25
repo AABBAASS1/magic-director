@@ -130,6 +130,8 @@ class ShotOut(BaseModel):
     spent_formula: str
     # None until a draft has been checked (and on runs made before Phase 2).
     check: BriefVerdictOut | None = None
+    # How often it was bought again after the video was finished.
+    remakes: int = 0
     # The rewrite waiting for the user's confirm, if any (from feedback or from a flag).
     proposal: PromptChangeOut | None = None
     # Applied and cancelled rewrites, newest first: what changed and why (spec F15).
@@ -161,7 +163,56 @@ class ProgressOut(BaseModel):
     percent: int
     done: int
     total: int
-    making: Literal["looks", "pictures", "clips", "final"]
+    making: Literal["looks", "pictures", "clips", "final", "edit"]
+
+
+class CutOut(BaseModel):
+    """One version of the finished video."""
+
+    id: str
+    number: int
+    # What was asked for; "Original" for the first.
+    note: str
+    current: bool
+
+
+class EditShotOut(BaseModel):
+    """One shot a proposed remake would buy."""
+
+    shot_id: str
+    number: int
+    prompt: str
+    # What changes in the opening picture first; None when it stays.
+    picture: str | None
+    price: int
+
+
+class EditOut(BaseModel):
+    """The newest typed change to the finished video."""
+
+    id: str
+    status: Literal["proposed", "rendering", "done", "failed", "refused"]
+    request: str
+    shots: list[EditShotOut]
+    quote: int
+    # The cap the user has to agree to first; None when the price fits.
+    new_cap: int | None
+    message: str | None
+
+
+class EditRequest(BaseModel):
+    request: Feedback
+    # None for the whole video.
+    shot_id: str | None = None
+
+
+class ConfirmEdit(BaseModel):
+    """The numbers on the button the user pressed, and the prompts as they edited them."""
+
+    quote: Annotated[int, Field(strict=True, ge=0)]
+    new_cap: Budget | None = None
+    prompts: dict[str, Annotated[str, StringConstraints(max_length=1000)]] = Field(
+        default_factory=dict, max_length=12)
 
 
 class RunOut(BaseModel):
@@ -192,6 +243,9 @@ class RunOut(BaseModel):
     shots: list[ShotOut]
     pause: PauseOut | None
     video_url: str | None
+    # Every version of the finished video, oldest first; empty until it is first changed.
+    cuts: list[CutOut] = Field(default_factory=list)
+    edit: EditOut | None = None
     demo_mode: bool
 
 

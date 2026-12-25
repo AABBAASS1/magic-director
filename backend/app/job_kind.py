@@ -14,6 +14,8 @@ class JobKind(str, Enum):
     ANCHOR = "ANCHOR"
     # A picture of one shot, made from the chosen anchor; the shot's clips start from it.
     STILL = "STILL"
+    # A clip bought again after the video was finished, because the user asked for a change.
+    REMAKE = "REMAKE"
 
 
 # These jobs end as an image, not as a clip.

@@ -99,6 +99,7 @@ function makeShot(index: number, overrides: Partial<ShotOut>): ShotOut {
     policy: "direct",
     policy_reason: SKIP_DRAFT_REASON,
     draft_attempts: 0,
+    remakes: 0,
     draft_url: null,
     still_url: null,
     final_url: null,
@@ -158,6 +159,8 @@ export function makeRun(overrides: Partial<RunOut> = {}): RunOut {
     shots: [],
     pause: null,
     video_url: null,
+    cuts: [],
+    edit: null,
     demo_mode: true,
     ...overrides,
   };

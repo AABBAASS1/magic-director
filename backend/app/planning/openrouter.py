@@ -18,6 +18,8 @@ from app.planning import prompts
 from app.planning.schema import (
     Brief,
     BriefResult,
+    EditableShot,
+    EditPlan,
     Plan,
     PlanResult,
     RewriteResult,
@@ -139,5 +141,16 @@ class OpenRouterPlanner:
         result, _ = self._call(
             "rewrite", self._settings.planner_model, self._settings.fallback_model,
             prompts.rewrite_messages(brief, shot, feedback), RewriteResult, run_id=run_id,
+        )
+        return result
+
+    def edit_video(
+        self, brief: Brief, shots: list[EditableShot], request: str, *, run_id: str | None = None
+    ) -> EditPlan:
+        chosen = [shot.number for shot in shots]
+        result, _ = self._call(
+            "edit", self._settings.planner_model, self._settings.fallback_model,
+            prompts.edit_messages(brief, shots, request), EditPlan,
+            extra_check=lambda plan: plan.validate_against(chosen), run_id=run_id,
         )
         return result

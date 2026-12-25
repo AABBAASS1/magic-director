@@ -1,9 +1,10 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { RunOut, ShotOut, ShotStatus } from "../api/types";
 import { MoneyDetail, MoneyLine } from "../components/MoneyStory";
 import { PauseNotice } from "../components/PauseNotice";
 import { BriefNode } from "../components/BriefNode";
+import { EditVideo } from "../components/EditVideo";
 import { Canvas, CanvasColumn } from "../components/Canvas";
 import { fanWires } from "../lib/wire";
 import { Progress } from "../components/Progress";
@@ -39,54 +40,7 @@ export function FinalScreen() {
   }
 
   if (run.status === "FINAL_READY" && run.video_url) {
-    const seconds = run.shots.reduce((sum, shot) => sum + shot.seconds, 0);
-    return (
-      <div className="screen final">
-        <h1 className="screen__title">Your video is ready</h1>
-        <RunCanvas run={run}>
-          <video
-            data-node="final"
-            className="final__video"
-            src={run.video_url}
-            aria-label="Final video"
-            controls
-            playsInline
-            preload="metadata"
-          />
-          <div className="final__side">
-            {run.tally && <MoneyLine tally={run.tally} />}
-            <p className="final__next">
-              <a className="button button--primary" href={run.video_url} download>
-                Download MP4
-              </a>
-              <Link className="text-action" to="/">
-                New video
-              </Link>
-            </p>
-          </div>
-        </RunCanvas>
-        {/* Everything else about the money and the run, one tap deeper. */}
-        <details className="final__receipt">
-          <summary className="final__receipt-summary">
-            Receipt
-            <svg className="final__chevron" viewBox="0 0 12 12" aria-hidden="true">
-              <path d="M3 4.5 6 7.5l3-3" />
-            </svg>
-          </summary>
-          <div className="node final__receipt-body">
-            <div>
-              <p className="final__facts">
-                {run.shots.length} shots, <span className="num">{seconds}</span> s,{" "}
-                {run.final_resolution}
-              </p>
-              <CostPerShot shots={run.shots} />
-            </div>
-            {run.tally && <MoneyDetail tally={run.tally} shots={run.shots} />}
-            <Receipt shots={run.shots} />
-          </div>
-        </details>
-      </div>
-    );
+    return <FinishedVideo run={run} videoUrl={run.video_url} refresh={refresh} />;
   }
 
   if (run.status === "FINAL_READY") {
@@ -163,8 +117,93 @@ export function FinalScreen() {
   );
 }
 
+/**
+ * The finished video, and the box that changes it. Pressing a shot on the canvas chooses it,
+ * plays the video from there and puts the cursor in the box.
+ */
+function FinishedVideo({ run, videoUrl, refresh }: { run: RunOut; videoUrl: string; refresh: () => Promise<void> }) {
+  const [chosen, setChosen] = useState<string | null>(run.shots[0]?.id ?? null);
+  const player = useRef<HTMLVideoElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const seconds = run.shots.reduce((sum, shot) => sum + shot.seconds, 0);
+
+  function choose(shotId: string | null) {
+    setChosen(shotId);
+    const at = run.shots.findIndex(({ id }) => id === shotId);
+    if (at < 0 || !player.current) return;
+    player.current.currentTime = run.shots.slice(0, at).reduce((sum, shot) => sum + shot.seconds, 0);
+  }
+
+  function pick(shotId: string) {
+    choose(shotId);
+    box.current?.focus();
+  }
+
+  return (
+    <div className="screen final">
+      <h1 className="screen__title">Your video is ready</h1>
+      <RunCanvas run={run} chosen={chosen} onPick={pick}>
+        <video
+          ref={player}
+          data-node="final"
+          className="final__video"
+          src={videoUrl}
+          aria-label="Final video"
+          controls
+          playsInline
+          preload="metadata"
+        />
+        <div className="final__side">
+          <EditVideo run={run} chosen={chosen} onChoose={choose} refresh={refresh} box={box} />
+          {run.tally && <MoneyLine tally={run.tally} />}
+          <p className="final__next">
+            <a className={run.edit?.status === "proposed" ? "button" : "button button--primary"} href={videoUrl} download>
+              Download MP4
+            </a>
+            <Link className="text-action" to="/">
+              New video
+            </Link>
+          </p>
+        </div>
+      </RunCanvas>
+      {/* Everything else about the money and the run, one tap deeper. */}
+      <details className="final__receipt">
+        <summary className="final__receipt-summary">
+          Receipt
+          <svg className="final__chevron" viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M3 4.5 6 7.5l3-3" />
+          </svg>
+        </summary>
+        <div className="node final__receipt-body">
+          <div>
+            <p className="final__facts">
+              {run.shots.length} shots, <span className="num">{seconds}</span> s,{" "}
+              {run.final_resolution}
+            </p>
+            <CostPerShot shots={run.shots} />
+          </div>
+          {run.tally && <MoneyDetail tally={run.tally} shots={run.shots} />}
+          <Receipt shots={run.shots} />
+        </div>
+      </details>
+    </div>
+  );
+}
+
 /** The whole run on the canvas: the brief, its shots, and the final video as `children`. */
-function RunCanvas({ run, children }: { run: RunOut; children: ReactNode }) {
+function RunCanvas({
+  run,
+  chosen,
+  onPick,
+  children,
+}: {
+  run: RunOut;
+  chosen?: string | null;
+  /** Given once the video is done: pressing a shot then picks it. */
+  onPick?: (shotId: string) => void;
+  children: ReactNode;
+}) {
+  const remaking = new Set(run.edit?.status === "rendering" ? run.edit.shots.map(({ shot_id }) => shot_id) : []);
   const finished = run.status === "FINAL_READY";
   const wires = fanWires("brief", run.shots.length).map((wire) => {
     const shot = run.shots.find(({ index }) => wire.from === `shot-${index}`);
@@ -184,8 +223,15 @@ function RunCanvas({ run, children }: { run: RunOut; children: ReactNode }) {
               <ShotFrame
                 src={shot.final_url ?? shot.draft_url}
                 label={`Shot ${shot.index + 1}`}
-                rendering={shot.status === "FINALIZING"}
+                rendering={shot.status === "FINALIZING" || remaking.has(shot.id)}
                 dimmed={!finished && shot.status !== "FINAL_READY"}
+                pick={
+                  onPick && {
+                    label: `Change shot ${shot.index + 1}`,
+                    picked: shot.id === chosen,
+                    onPick: () => onPick(shot.id),
+                  }
+                }
               />
               <span className="visually-hidden">
                 Shot {shot.index + 1}: {FULL_QUALITY_TEXT[shot.status] ?? "Waiting for full quality"}
@@ -234,9 +280,11 @@ function CostPerShot({ shots }: { shots: ShotOut[] }) {
  */
 function rendersText(shot: ShotOut): string {
   const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
-  return shot.policy === "draft"
-    ? `${count(shot.draft_attempts, "draft")}, 1 full quality`
-    : `${shot.draft_attempts} full quality`;
+  const made =
+    shot.policy === "draft"
+      ? `${count(shot.draft_attempts, "draft")}, 1 full quality`
+      : `${shot.draft_attempts} full quality`;
+  return shot.remakes > 0 ? `${made}, ${count(shot.remakes, "remake")}` : made;
 }
 
 /**

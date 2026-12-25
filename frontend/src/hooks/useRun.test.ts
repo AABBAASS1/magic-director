@@ -53,6 +53,21 @@ describe("useRun", () => {
     vi.unstubAllGlobals();
   });
 
+  it("polls a finished video while an edit renders, and stops when it is done", async () => {
+    const edit = { id: "e", request: "", shots: [], quote: 0, new_cap: null, message: null };
+    const fetchMock = mockFetchSequence([
+      makeRun({ status: "FINAL_READY", edit: { ...edit, status: "rendering" } }),
+      makeRun({ status: "FINAL_READY", edit: { ...edit, status: "done" } }),
+    ]);
+    const { result } = renderHook(() => useRun("run-1"));
+    await flush();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(result.current.run?.edit?.status).toBe("done");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("polls while DRAFTING and stops at DRAFTS_READY", async () => {
     const fetchMock = mockFetchSequence([
       makeRun({ status: "DRAFTING" }),

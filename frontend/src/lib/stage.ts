@@ -162,6 +162,13 @@ export function nowNext(run: RunOut, here: StepSlug): NowNext {
         next: here === "final" ? { kind: "none", label: "Then you download it" } : goToStage,
       };
     case "FINAL_READY":
+      if (run.edit?.status === "rendering") {
+        return {
+          activity: "working",
+          now: "Changing your video. The last version stays until it is done",
+          next: here === "final" ? { kind: "none", label: "Then you watch it" } : goToStage,
+        };
+      }
       return {
         activity: "done",
         now: "Done: your video is ready",

@@ -3,6 +3,7 @@
 import type {
   ApproveShown,
   Brief,
+  ConfirmEdit,
   Health,
   PlanSettings,
   PromptChangeOut,
@@ -179,6 +180,27 @@ export function confirmFeedback(
 /** The backend answers 204 with no body. */
 export async function cancelFeedback(id: string, shotId: string, changeId: string): Promise<void> {
   await post<null>(`${shotPath(id, shotId)}/feedback/${encodeURIComponent(changeId)}/cancel`);
+}
+
+const editPath = (id: string, editId: string) => `${runPath(id)}/edits/${encodeURIComponent(editId)}`;
+
+/** One LLM call: a look is applied at once, a remake comes back as a priced proposal. */
+export function requestEdit(id: string, text: string, shotId: string | null): Promise<RunOut> {
+  return post<RunOut>(`${runPath(id)}/edits`, { request: text, shot_id: shotId });
+}
+
+/** Buys the remake at the price, cap and prompts the user saw; a changed price answers 409. */
+export function confirmEdit(id: string, editId: string, shown: ConfirmEdit): Promise<RunOut> {
+  return post<RunOut>(`${editPath(id, editId)}/confirm`, shown);
+}
+
+export function cancelEdit(id: string, editId: string): Promise<RunOut> {
+  return post<RunOut>(`${editPath(id, editId)}/cancel`);
+}
+
+/** Go back (or forward) to a kept version of the finished video. */
+export function takeCut(id: string, cutId: string): Promise<RunOut> {
+  return post<RunOut>(`${runPath(id)}/cuts/${encodeURIComponent(cutId)}/use`);
 }
 
 /** The download link for the finished MP4 (served only once the run is FINAL_READY). */

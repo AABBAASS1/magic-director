@@ -12,6 +12,11 @@ export const RETRY_MAX_MS = 8000;
 /** Only these statuses change on their own (a background render is running). */
 const POLLING_STATUSES: ReadonlySet<RunStatus> = new Set(["DRAFTING", "FINALIZING"]);
 
+/** A finished video being changed keeps its status, so its edit says it is still moving. */
+function isMoving(run: RunOut): boolean {
+  return POLLING_STATUSES.has(run.status) || run.edit?.status === "rendering";
+}
+
 export interface UseRunResult {
   run: RunOut | null;
   error: ApiError | null;
@@ -47,8 +52,8 @@ export function useRun(id: string): UseRunResult {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let latestRequest = 0;
     let retryDelay = RETRY_FIRST_MS;
-    // Status of the last run we read successfully: decides whether to retry after errors.
-    let lastStatus: RunStatus | null = null;
+    // Was the last run we read successfully still rendering? Decides whether to retry after errors.
+    let moving = false;
 
     async function load(): Promise<void> {
       clearTimeout(timer);
@@ -59,15 +64,15 @@ export function useRun(id: string): UseRunResult {
       try {
         const run = await getRun(id);
         if (isStale()) return;
-        lastStatus = run.status;
+        moving = isMoving(run);
         retryDelay = RETRY_FIRST_MS;
         setLoaded({ id, run, error: null });
-        if (POLLING_STATUSES.has(run.status)) {
+        if (moving) {
           timer = setTimeout(() => void load(), POLL_INTERVAL_MS);
         }
       } catch (caught) {
         if (isStale()) return;
-        if (lastStatus !== null && POLLING_STATUSES.has(lastStatus)) {
+        if (moving) {
           timer = setTimeout(() => void load(), retryDelay);
           retryDelay = Math.min(retryDelay * 2, RETRY_MAX_MS);
         }

@@ -99,6 +99,9 @@ class Run(SQLModel, table=True):
     anchor_claimed: bool = False
     # The user looked at the shot pictures and asked for the clips.
     previews_accepted: bool = False
+    # Which version of the finished video is shown (Cut.id); video_path is that version's
+    # file. None until the user changes the finished video for the first time.
+    current_cut_id: str | None = None
 
 
 class ShotRow(SQLModel, table=True):
@@ -194,3 +197,46 @@ class PromptChange(SQLModel, table=True):
     quote: int
     status: str = "proposed"  # proposed | applied | cancelled
     source: str = "user"  # user | check
+
+
+class Cut(SQLModel, table=True):
+    """One version of the finished video. Never changed or overwritten once it exists, so
+    going back to it is free."""
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    created_at: datetime = Field(default_factory=utc_now)
+    run_id: str = Field(foreign_key="run.id", index=True)
+    # 1 is the video as it first finished.
+    number: int
+    # What the user asked for; "Original" for number 1.
+    note: str
+    video_path: str
+    # A JSON list of app.runs.final_edits.CutClip, in shot order.
+    clips_json: str
+
+
+class FinalEdit(SQLModel, table=True):
+    """One change typed on the Final screen.
+
+    status: proposed (a remake waiting for the user to press its price) -> rendering -> done
+    or failed; cancelled (the user said no, or something newer replaced it); refused (the app
+    can't do it). A look change is done at once.
+    """
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    created_at: datetime = Field(default_factory=utc_now)
+    run_id: str = Field(foreign_key="run.id", index=True)
+    request: str
+    # The shot the user pressed; None for the whole video.
+    shot_id: str | None = None
+    status: str
+    # The version it was asked about; another one on screen makes the proposal stale.
+    base_cut_id: str | None = None
+    # A JSON list of app.runs.final_edits.EditStep: what a remake buys.
+    steps_json: str = "[]"
+    # The price shown to the user, all steps together.
+    quote: int = 0
+    # When the user pressed the price: its jobs are the run's jobs from then on.
+    started_at: datetime | None = None
+    # For the user: why it was refused, or which shots kept their old clip.
+    message: str | None = None

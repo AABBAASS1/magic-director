@@ -2,7 +2,16 @@
 
 from typing import Protocol
 
-from app.planning.schema import Brief, BriefResult, PlanResult, RewriteResult, RouteResult, Shot
+from app.planning.schema import (
+    Brief,
+    BriefResult,
+    EditableShot,
+    EditPlan,
+    PlanResult,
+    RewriteResult,
+    RouteResult,
+    Shot,
+)
 
 
 class Planner(Protocol):
@@ -17,3 +26,7 @@ class Planner(Protocol):
     def rewrite_shot(
         self, brief: Brief, shot: Shot, feedback: str, *, run_id: str | None = None
     ) -> RewriteResult: ...
+
+    def edit_video(
+        self, brief: Brief, shots: list[EditableShot], request: str, *, run_id: str | None = None
+    ) -> EditPlan: ...

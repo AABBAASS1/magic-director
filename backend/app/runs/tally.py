@@ -10,13 +10,14 @@ really happened as if there had been no drafts, so `baseline_actual − spent = 
 is one subtraction anyone can check.
 """
 
+from collections.abc import Sequence
 from typing import Literal
 
 from pydantic import BaseModel
 from sqlmodel import Session, col, select
 
 from app.forecast.forecast import Forecast, SavingsLine, drafts_caught
-from app.job_kind import IMAGE_KINDS
+from app.job_kind import IMAGE_KINDS, JobKind
 from app.runs.models import Job, JobState, Run, RunStatus, ShotRow
 from app.spend.gate import SpendGate
 
@@ -61,7 +62,10 @@ def tally(session: Session, run: Run, gate: SpendGate) -> Tally:
         basis = "actual"
         attempts = _attempts_by_index(session, run)
         savings = [_actual_drafts_caught(stored, attempts)]
-        baseline_actual = _actual_baseline(stored, attempts, _pictures_spent(session, run))
+        baseline_actual = _actual_baseline(
+            stored, attempts, _spent_on(session, run, IMAGE_KINDS),
+            _spent_on(session, run, (JobKind.REMAKE,)),
+        )
     elif stored is not None:
         savings = list(stored.savings)
 
@@ -100,11 +104,11 @@ def _baseline_formula(rate: float, baseline: int, pictures: int, label: str) -> 
     return f"baseline = sum of full-quality cost × (1 + {rate:.2f}){term} = {baseline:,}"
 
 
-def _pictures_spent(session: Session, run: Run) -> int:
-    """Credits really charged for still images: every take and every shot picture."""
+def _spent_on(session: Session, run: Run, kinds: Sequence[JobKind]) -> int:
+    """Credits really charged for these kinds of job."""
     jobs = session.exec(
         select(Job).where(
-            Job.run_id == run.id, col(Job.kind).in_(IMAGE_KINDS), Job.state == JobState.SUCCEEDED
+            Job.run_id == run.id, col(Job.kind).in_(kinds), Job.state == JobState.SUCCEEDED
         )
     ).all()
     return sum(job.charged or 0 for job in jobs)
@@ -133,7 +137,7 @@ def _actual_drafts_caught(stored: Forecast, attempts: dict[int, int]) -> Savings
 
 
 def _actual_baseline(
-    stored: Forecast, attempts: dict[int, int], pictures_spent: int
+    stored: Forecast, attempts: dict[int, int], pictures_spent: int, changes_spent: int
 ) -> tuple[int, str]:
     """What this run's outcome would have cost with no drafts: sum of full price × review renders.
 
@@ -145,10 +149,13 @@ def _actual_baseline(
     """
     terms = [(shot.final, attempts[shot.index]) for shot in stored.shots]
     # The pictures were bought either way, so they sit in the baseline as they really cost.
-    total = sum(full * count for full, count in terms) + pictures_spent
+    # So were the changes the user asked for once the video was finished.
+    total = sum(full * count for full, count in terms) + pictures_spent + changes_spent
     spelled = " + ".join(f"{full:,} × {count}" for full, count in terms)
     if pictures_spent:
         spelled += f" + {_pictures_label(stored)} {pictures_spent:,}"
+    if changes_spent:
+        spelled += f" + changes {changes_spent:,}"
     formula = (
         f"baseline (actual) = sum of (full-quality cost × review renders) = {spelled} = {total:,}"
     )

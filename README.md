@@ -35,6 +35,7 @@ that plans a whole video and protects your credits while it does.
 | **3. Pictures** | Three photos of the main shot. Pick one, and it keeps the subject the same across shots (or upload your own for free). Then one picture of every shot, each of which you can redo. No video is bought until you press "Make the clips". | [photos](docs/screenshots/3-first-frame.jpg), [shot pictures](docs/screenshots/4-pictures.jpg) |
 | **4. Drafts + check** | Cheap drafts render onto a canvas. A shot that is fine runs straight to the final video. A vision model checks frames from each draft against the brief. A shot that misses ("the product in use missing") is drawn large, and its line goes through a suggested fix with a price. Nothing re-renders without your click. | [flagged](docs/screenshots/4-drafts-flagged.jpg), [fixed](docs/screenshots/5-fixed.jpg) |
 | **5. Final** | Full quality only for approved shots, stitched into one MP4, with a receipt that shows the math: spent, forecast, and credits saved versus rendering everything at full quality. | [final](docs/screenshots/7-final.jpg), [receipt](docs/screenshots/8-receipt.jpg) |
+| **6. Change it** | Press one shot of the finished video and type what should happen instead ("make their hand shake"). It comes back as an editable prompt with a price, and the new cap if one is needed. Only that shot is remade, then all of them are joined again. A look ("a bit darker") is free. Every version is kept. | [change a shot](docs/screenshots/9-change-a-shot.jpg) |
 
 <p>
   <img src="docs/screenshots/2-plan.jpg" width="49%" alt="Plan: the brief, three shots and the price, joined by dotted lines">
@@ -172,6 +173,8 @@ Open `http://localhost:5173` after `npm run dev`, with no keys set.
    line to a suggested fix. "See prompt" shows the old and new prompt with the changes
    marked. Press "Apply fix 192". The new draft passes the check. Press "Make final".
 5. **Final.** Full-quality renders for the approved shots, then download the MP4. Receipt shows where every credit went.
+6. **Change it.** Press a shot, type a change, check the prompt and its price, then press Remake. In demo mode the remade
+   clip is the same bundled one; a look change ("a bit darker") really shows.
 
 ### Demo numbers
 

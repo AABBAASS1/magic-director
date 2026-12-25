@@ -24,8 +24,13 @@ from app.api.schemas import (
     AcceptAnchor,
     ApproveRun,
     BriefVerdictOut,
+    ConfirmEdit,
     ConfirmFeedback,
     CreateRun,
+    CutOut,
+    EditOut,
+    EditRequest,
+    EditShotOut,
     FeedbackIn,
     ItemVerdictOut,
     PauseOut,
@@ -43,7 +48,9 @@ from app.checks.brief_check import StoredCheck
 from app.config import Settings
 from app.db import get_session, read_snapshot
 from app.planning.schema import Brief
-from app.runs.models import PromptChange, Run, RunStatus, utc_now
+from app.runs.cuts import steps_of
+from app.runs.final_edits import FinalEditor
+from app.runs.models import FinalEdit, PromptChange, Run, RunStatus, utc_now
 from app.runs.service import (
     ConfirmationRequired,
     InvalidSettings,
@@ -58,7 +65,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api")
 
-RenderKind = Literal["drafts", "finals"]
+RenderKind = Literal["drafts", "finals", "edit"]
 
 # Seconds between polls of a real Magic Hour job.
 REAL_POLL_SECONDS = 5.0
@@ -111,6 +118,22 @@ def _change_out(change: PromptChange) -> PromptChangeOut:
     )
 
 
+def _edit_out(edit: FinalEdit, new_cap: int | None) -> EditOut:
+    return EditOut(
+        id=edit.id, status=edit.status, request=edit.request,
+        shots=[EditShotOut(**step.model_dump()) for step in steps_of(edit)],
+        quote=edit.quote, new_cap=new_cap, message=edit.message,
+    )
+
+
+def _video_url(run: Run) -> str | None:
+    """Each version has its own address, so a browser never shows a cached older one."""
+    if run.status != RunStatus.FINAL_READY:
+        return None
+    version = f"?v={run.current_cut_id}" if run.current_cut_id else ""
+    return f"/api/runs/{run.id}/video{version}"
+
+
 def build_service(app: FastAPI, session: Session) -> RunService:
     """One RunService per session, sharing the app's planner, catalog and SpendGate."""
     state = app.state
@@ -143,11 +166,18 @@ def _render_pass(app: FastAPI, run_id: str, kind: RenderKind) -> None:
             service = build_service(app, session)
             if kind == "drafts":
                 service.render_drafts(run_id)
-            else:
+            elif kind == "finals":
                 service.render_finals(run_id)
+            else:
+                FinalEditor(service).render(run_id)
     except Exception:
         logger.exception("Unexpected error during %s rendering for run %s", kind, run_id)
-        _mark_failed(app, run_id)
+        if kind == "edit":
+            # The finished video is still there; only the change failed.
+            with Session(app.state.engine) as session:
+                FinalEditor(build_service(app, session)).fail(run_id, UNEXPECTED_ERROR)
+        else:
+            _mark_failed(app, run_id)
 
 
 def _mark_failed(app: FastAPI, run_id: str) -> None:
@@ -228,6 +258,7 @@ def to_run_out(service: RunService, run: Run) -> RunOut:
             final_url=_media_url(settings, shot.final_video_path),
             spent=sum(shot.charges),
             spent_formula=_spent_formula(shot.charges),
+            remakes=shot.remakes,
             check=_check_out(shot.row.check_json),
             proposal=_change_out(shot.proposal) if shot.proposal else None,
             history=[_change_out(change) for change in shot.history],
@@ -261,7 +292,10 @@ def to_run_out(service: RunService, run: Run) -> RunOut:
         ) if view.progress else None,
         shots=shots,
         pause=_pause_out(run, view.tally),
-        video_url=f"/api/runs/{run.id}/video" if run.status == RunStatus.FINAL_READY else None,
+        video_url=_video_url(run),
+        cuts=[CutOut(id=cut.id, number=cut.number, note=cut.note,
+                     current=cut.id == run.current_cut_id) for cut in view.cuts],
+        edit=_edit_out(view.edit, view.edit_new_cap) if view.edit else None,
         demo_mode=settings.demo_mode,
     )
 
@@ -531,6 +565,47 @@ def finalize(
     if result.changed:
         background.add_task(schedule_render, request.app, run_id, "finals")
     return to_run_out(service, result.run)
+
+
+def get_editor(service: RunService = Depends(get_service)) -> FinalEditor:
+    return FinalEditor(service)
+
+
+@router.post("/runs/{run_id}/edits", status_code=201)
+def request_edit(
+    run_id: str, body: EditRequest, editor: FinalEditor = Depends(get_editor)
+) -> RunOut:
+    """Type a change to the finished video. A look change is made here, for 0 credits; a
+    remake comes back as a proposal with its price."""
+    return to_run_out(editor.service, editor.request(run_id, body.request, body.shot_id))
+
+
+@router.post("/runs/{run_id}/edits/{edit_id}/confirm", status_code=202)
+def confirm_edit(
+    run_id: str,
+    edit_id: str,
+    body: ConfirmEdit,
+    request: Request,
+    background: BackgroundTasks,
+    editor: FinalEditor = Depends(get_editor),
+) -> RunOut:
+    result = editor.confirm(run_id, edit_id, body.quote, body.new_cap, body.prompts)
+    if result.changed:  # a second press buys nothing
+        background.add_task(schedule_render, request.app, run_id, "edit")
+    return to_run_out(editor.service, result.run)
+
+
+@router.post("/runs/{run_id}/edits/{edit_id}/cancel")
+def cancel_edit(
+    run_id: str, edit_id: str, editor: FinalEditor = Depends(get_editor)
+) -> RunOut:
+    return to_run_out(editor.service, editor.cancel(run_id, edit_id))
+
+
+@router.post("/runs/{run_id}/cuts/{cut_id}/use")
+def use_cut(run_id: str, cut_id: str, editor: FinalEditor = Depends(get_editor)) -> RunOut:
+    """Show another version of the finished video. Free."""
+    return to_run_out(editor.service, editor.use_cut(run_id, cut_id))
 
 
 @router.get("/runs/{run_id}/video")

@@ -12,15 +12,18 @@ export interface ShotFrameProps {
   rendering?: boolean;
   /** Held back, e.g. a draft whose full-quality render has not landed yet. */
   dimmed?: boolean;
+  /** Pressing the frame picks its shot instead of pausing the clip. */
+  pick?: { label: string; picked: boolean; onPick: () => void };
   children?: ReactNode;
 }
 
 /**
  * One 9:16 frame on the canvas: a looping clip, or words while there is none.
- * Clips play silently on their own; pressing the frame pauses or plays it. People who ask
+ * Clips play silently on their own; pressing the frame pauses or plays it, or picks the shot
+ * where there is something to do with one. People who ask
  * for less motion get a still frame until they press play.
  */
-export function ShotFrame({ src, poster, label, rendering, dimmed, children }: ShotFrameProps) {
+export function ShotFrame({ src, poster, label, rendering, dimmed, pick, children }: ShotFrameProps) {
   const video = useRef<HTMLVideoElement>(null);
   const [still] = useState(
     () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
@@ -42,6 +45,7 @@ export function ShotFrame({ src, poster, label, rendering, dimmed, children }: S
     !src && !poster && "frame--empty",
     rendering && "frame--rendering",
     dimmed && "frame--dimmed",
+    pick?.picked && "frame--picked",
   ]
     .filter(Boolean)
     .join(" ");
@@ -61,16 +65,26 @@ export function ShotFrame({ src, poster, label, rendering, dimmed, children }: S
             playsInline
             preload="metadata"
           />
-          <button
-            type="button"
-            className={`frame__toggle${playing ? "" : " frame__toggle--paused"}`}
-            aria-label={`${playing ? "Pause" : "Play"} ${label}`}
-            onClick={toggle}
-          >
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d={playing ? "M4 3h3v10H4zM9 3h3v10H9z" : "M4 2.5v11l9-5.5z"} />
-            </svg>
-          </button>
+          {pick ? (
+            <button
+              type="button"
+              className="frame__toggle"
+              aria-label={pick.label}
+              aria-pressed={pick.picked}
+              onClick={pick.onPick}
+            />
+          ) : (
+            <button
+              type="button"
+              className={`frame__toggle${playing ? "" : " frame__toggle--paused"}`}
+              aria-label={`${playing ? "Pause" : "Play"} ${label}`}
+              onClick={toggle}
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d={playing ? "M4 3h3v10H4zM9 3h3v10H9z" : "M4 2.5v11l9-5.5z"} />
+              </svg>
+            </button>
+          )}
         </>
       ) : poster ? (
         <img className="frame__video" src={poster} alt={`${label}, first frame`} />

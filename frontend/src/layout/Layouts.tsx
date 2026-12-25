@@ -51,14 +51,15 @@ export function RunLayout() {
   const setRunStage = useOutletContext<ShellContext | undefined>()?.setRunStage;
   const status = run?.status ?? null;
   const stage = run ? stageOf(run) : null;
+  const working = status === "DRAFTING" || status === "FINALIZING" || run?.edit?.status === "rendering";
   useEffect(() => {
     setRunStage?.(
       status && stage
-        ? { status, stage, working: status === "DRAFTING" || status === "FINALIZING" }
+        ? { status, stage, working }
         : null,
     );
     return () => setRunStage?.(null);
-  }, [setRunStage, status, stage]);
+  }, [setRunStage, status, stage, working]);
   // The step being looked at, from the URL (the bar words its "Next" from here).
   const segment = useMatch("/runs/:id/:step")?.params.step;
   const here: StepSlug = STEPS.find((step) => step.slug === segment)?.slug ?? "plan";

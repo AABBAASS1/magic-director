@@ -11,6 +11,7 @@ when the gate says no). The LLM (the Planner) only plans; it never touches spend
 import json
 import logging
 import time
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -35,8 +36,11 @@ from app.llm.validated import LlmFailed
 from app.planning.planner import Planner
 from app.planning.schema import Brief, Plan, Shot
 from app.providers.base import JobSpec, ProviderRejected
+from app.runs.cuts import current_clips, cuts_of, latest_edit, new_cap, rendering_edit, steps_of
 from app.runs.models import (
     BudgetChange,
+    Cut,
+    FinalEdit,
     Job,
     JobKind,
     JobState,
@@ -178,9 +182,11 @@ class ShotView:
     proposal: PromptChange | None = None
     history: tuple[PromptChange, ...] = ()
     still_path: str | None = None
+    # How often this shot was bought again after the video was finished.
+    remakes: int = 0
 
 
-Making = Literal["looks", "pictures", "clips", "final"]
+Making = Literal["looks", "pictures", "clips", "final", "edit"]
 
 
 @dataclass(frozen=True)
@@ -210,6 +216,12 @@ class RunView:
     still_price: int = 0
     # None when nothing is being made.
     progress: RunProgress | None = None
+    # Every version of the finished video, oldest first; empty until it is first changed.
+    cuts: tuple[Cut, ...] = ()
+    # The newest typed change, unless the user cancelled it.
+    edit: FinalEdit | None = None
+    # The cap a proposed remake needs; None when it fits under the current one.
+    edit_new_cap: int | None = None
 
 
 @dataclass(frozen=True)
@@ -217,7 +229,7 @@ class PendingRender:
     """A render pass the app must start after a restart to carry a run on."""
 
     run_id: str
-    kind: Literal["drafts", "finals"]
+    kind: Literal["drafts", "finals", "edit"]
 
 
 @dataclass(frozen=True)
@@ -284,16 +296,20 @@ class RunService:
         )
         charges = self._charges_by_shot(run.id)
         changes = self._changes_by_shot(run.id)
+        clips = {clip.shot_id: clip.path for clip in current_clips(self.session, run)}
+        remakes = self._remakes_by_shot(run.id)
+        edit = latest_edit(self.session, run.id)
         shots = [
             ShotView(
                 row=row,
                 model_reason=reasons.get(row.index, ""),
                 draft_video_path=self._video_path(row.draft_job_id),
-                final_video_path=self._video_path(row.final_job_id),
+                final_video_path=clips.get(row.id) or self._video_path(row.final_job_id),
                 charges=charges.get(row.id, []),
                 proposal=next((c for c in changes.get(row.id, []) if c.status == "proposed"), None),
                 history=tuple(c for c in changes.get(row.id, []) if c.status != "proposed"),
                 still_path=self._still_path(row),
+                remakes=remakes.get(row.id, 0),
             )
             for row in self._shots(run.id)
         ]
@@ -307,6 +323,9 @@ class RunService:
             take_price=self.catalog.cheapest_image()[2],
             still_price=self.catalog.cheapest_edit()[2],
             progress=self._progress(run),
+            cuts=tuple(cuts_of(self.session, run.id)),
+            edit=edit,
+            edit_new_cap=new_cap(self.gate.ledger_for(self.session, run), edit) if edit else None,
         )
 
     # ---- progress ----------------------------------------------------------------
@@ -331,7 +350,7 @@ class RunService:
         ).all()
         return progress.usual([value for value in recent if value is not None], guess)
 
-    def _usual_job(self, kind: JobKind) -> float:
+    def _usual_job(self, kind: JobKind, guess: float | None = None) -> float:
         recent = self.session.exec(
             select(Job)
             .where(Job.kind == kind, col(Job.finished_at).is_not(None))
@@ -339,9 +358,28 @@ class RunService:
         ).all()
         times = [(job.finished_at - job.created_at).total_seconds()
                  for job in recent if job.finished_at is not None]
-        return progress.usual(times, progress.JOB_SECONDS[kind.value])
+        return progress.usual(times, guess or progress.JOB_SECONDS[kind.value])
+
+    def _edit_progress(self, run: Run) -> RunProgress | None:
+        edit = rendering_edit(self.session, run.id)
+        if edit is None or edit.started_at is None:
+            return None
+        total = len(steps_of(edit))
+        jobs = self.session.exec(
+            select(Job).where(Job.run_id == run.id, Job.kind == JobKind.REMAKE,
+                              col(Job.created_at) >= edit.started_at)
+        ).all()
+        done = min(sum(job.state not in HOLDING_STATES for job in jobs), total)
+        current = next((job for job in jobs if job.state in HOLDING_STATES), None)
+        since = _aware(current.created_at if current else edit.started_at)
+        # Until this computer has remade a clip, a full-quality one is the best guess.
+        typical = self._usual_job(JobKind.REMAKE, self._usual_job(JobKind.FINAL))
+        estimate = progress.percent([typical] * max(total, 1), done, _seconds_since(since))
+        return RunProgress(percent=min(99, estimate), done=done, total=total, making="edit")
 
     def _progress(self, run: Run) -> RunProgress | None:
+        if run.status == RunStatus.FINAL_READY:
+            return self._edit_progress(run)
         if run.status not in (RunStatus.DRAFTING, RunStatus.FINALIZING):
             return None
         shots = self._shots(run.id)
@@ -398,6 +436,13 @@ class RunService:
         for job in jobs:
             charges.setdefault(job.shot_id, []).append(job.charged or 0)
         return charges
+
+    def _remakes_by_shot(self, run_id: str) -> dict[str, int]:
+        jobs = self.session.exec(
+            select(Job).where(Job.run_id == run_id, Job.kind == JobKind.REMAKE,
+                              Job.state == JobState.SUCCEEDED)
+        ).all()
+        return dict(Counter(job.shot_id for job in jobs))
 
     def _changes_by_shot(self, run_id: str) -> dict[str, list[PromptChange]]:
         """Every prompt change of the run per shot, newest first."""
@@ -514,6 +559,9 @@ class RunService:
                 self.session.commit()
             else:
                 pending.append(PendingRender(run.id, "finals"))
+        # A remake carries on by itself: FinalEditor.render reads what was already bought.
+        editing = self.session.exec(select(FinalEdit).where(FinalEdit.status == "rendering")).all()
+        pending.extend(PendingRender(edit.run_id, "edit") for edit in editing)
         return pending
 
     # ---- Plan screen -------------------------------------------------------------
@@ -1476,13 +1524,19 @@ class RunService:
         if not confirm:
             raise ConfirmationRequired()
         run = self._get_run(run_id)
+        return Transition(run, self._raise_cap(run, new_budget, _IN_PROGRESS, "Raised mid-run, confirmed"))
+
+    def _raise_cap(
+        self, run: Run, new_budget: int, allowed: Sequence[RunStatus], reason: str
+    ) -> bool:
+        """The raise itself, for a new cap the user confirmed. True if it resumed the run."""
         # Under the gate's per-run lock, so no reservation is checked against the budget
         # while we change it, and two raises are applied one after the other.
         with self.gate.run_lock(run.id):
             # ledger_for refreshes the run, so every check below sees the latest budget,
             # status and overrun, not values from when this object was loaded.
             ledger = self.gate.ledger_for(self.session, run)
-            self._require(run, _IN_PROGRESS, "raise the budget")
+            self._require(run, allowed, "raise the budget")
             if run.overrun > 0:
                 raise InvalidState(
                     "Spending is frozen because the provider charged more than it quoted; "
@@ -1506,7 +1560,7 @@ class RunService:
                 .where(col(Run.id) == run.id)
                 .where(col(Run.budget) < new_budget)
                 .where(col(Run.overrun) == 0)
-                .where(col(Run.status).in_(_IN_PROGRESS))
+                .where(col(Run.status).in_(allowed))
                 .values(budget=new_budget)
             )
             if self._execute(statement) != 1:
@@ -1516,16 +1570,16 @@ class RunService:
                 )
             self.session.add(BudgetChange(run_id=run.id, old_budget=old_budget,
                                           new_budget=new_budget,
-                                          reason="Raised mid-run, confirmed"))
+                                          reason=reason))
             resumed = False
             if run.status == RunStatus.PAUSED_BUDGET and run.paused_from is not None:
                 resumed = self._transition(
-                    run_id, RunStatus.PAUSED_BUDGET, status=RunStatus(run.paused_from),
+                    run.id, RunStatus.PAUSED_BUDGET, status=RunStatus(run.paused_from),
                     paused_from=None, pause_needed=None, pause_reason=None,
                 )
             self.session.commit()
         self.session.refresh(run)
-        return Transition(run, resumed)
+        return resumed
 
     # ---- Final screen ------------------------------------------------------------
 

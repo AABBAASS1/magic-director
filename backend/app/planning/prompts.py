@@ -6,9 +6,9 @@ so these prompts describe intent and rules, not field layouts. The LLM only plan
 
 from app.catalog.catalog import Catalog
 from app.llm.client import LlmMessage
-from app.planning.schema import Brief, Shot
+from app.planning.schema import Brief, EditableShot, Shot
 
-PROMPT_VERSION = "2026-12-14.4"
+PROMPT_VERSION = "2026-12-25.1"
 
 _SYSTEM = (
     "You plan short vertical videos (Shorts / UGC style, 9:16). "
@@ -106,4 +106,34 @@ def rewrite_messages(brief: Brief, shot: Shot, feedback: str) -> list[LlmMessage
         f"Covers: {', '.join(shot.covers) or '(nothing)'}\n"
         f"Current prompt: {shot.prompt}\n\n"
         f"{fenced('feedback', feedback)}"
+    )
+
+
+def edit_messages(brief: Brief, shots: list[EditableShot], request: str) -> list[LlmMessage]:
+    listed = "\n\n".join(
+        f"Shot {shot.number}: {shot.description}\nPrompt: {shot.prompt}\n"
+        f"Look now: {shot.look.model_dump_json()}"
+        for shot in shots
+    )
+    return _messages(
+        "The user watched the finished video and typed a change. The shots they chose are "
+        "below. Decide which kind of change it is.\n"
+        '- "remake": what happens in a shot changes, or what is in it (someone moves, an object, '
+        "a place, the framing). Put one entry per changed shot in edits, with the shot's whole "
+        "new prompt: open with the requested action, keep the rest of the shot, and drop any "
+        "words that contradict the request.\n"
+        '- "look": only the picture\'s brightness, contrast, colour or warmth changes. Give the '
+        "amount to ADD to the look the shot has now: about 15 for a bit, 30 for a plain request, "
+        "55 for a lot. -100 saturation is black and white. Leave edits empty.\n"
+        '- "unsupported": sound, music, voice, captions, or the length or order of the shots. '
+        "Say in one short sentence what can't be changed here.\n"
+        "Rules:\n"
+        "- If a request asks for both an action and a look, answer remake.\n"
+        "- shots lists only the shots that must change. A request for every scene means all of "
+        "them; one that names a moment means only the shot that shows it.\n"
+        "- Each clip starts from an opening picture. If something must look different from the "
+        "first frame on (another colour, object, place or outfit), put that change in picture as "
+        "a short instruction. If only the action changes, picture is null.\n"
+        "- look is null unless the kind is look. reason is one short sentence.\n\n"
+        f"{fenced('brief', brief_text(brief))}\n\n{listed}\n\n{fenced('change', request)}"
     )

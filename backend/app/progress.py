@@ -11,7 +11,7 @@ from statistics import median
 
 # Seconds, until this computer has runs of its own to learn from.
 PLANNING_STEPS = {"route": 3.0, "brief": 8.0, "plan": 12.0}
-JOB_SECONDS = {"ANCHOR": 15.0, "STILL": 20.0, "DRAFT": 90.0, "FINAL": 120.0}
+JOB_SECONDS = {"ANCHOR": 15.0, "STILL": 20.0, "DRAFT": 90.0, "FINAL": 120.0, "REMAKE": 120.0}
 
 
 def usual(recent: Sequence[float], guess: float) -> float:
