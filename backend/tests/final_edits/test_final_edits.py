@@ -8,6 +8,7 @@ from sqlmodel import Session, select
 
 from app.catalog.catalog import Catalog
 from app.config import Settings
+from app.media import clip_seconds
 from app.planning.fake import FakePlanner
 from app.planning.schema import Brief, EditableShot, EditPlan, ShotEdit
 from app.providers.base import JobSpec, ProviderRejected
@@ -38,7 +39,7 @@ class PicturePlanner(FakePlanner):
     """Answers like the real planner does for "make the can red": the picture changes too."""
 
     def edit_video(self, brief: Brief, shots: list[EditableShot], request: str, *,
-                   run_id: str | None = None) -> EditPlan:
+                   on_screen: int | None = None, run_id: str | None = None) -> EditPlan:
         return EditPlan(kind="remake", shots=[s.number for s in shots], look=None, reason="Red can.",
                         edits=[ShotEdit(number=s.number, prompt=f"{s.prompt}, red can",
                                         picture="make the can red") for s in shots])
@@ -442,6 +443,78 @@ def test_a_restart_carries_on_without_buying_twice(
     assert [shot.status for shot in shots_of(service, run)] == [ShotStatus.FINAL_READY] * 3
 
 
+# ---- a picture is looked at before its clip is bought -------------------------------------
+
+
+class Looker:
+    def __init__(self, wrong: str | None) -> None:
+        self.wrong, self.asked = wrong, 0
+
+    def still_wrong(self, before: Path | None, after: Path, wanted: str, run_id: str) -> str | None:
+        assert before is not None and before != after and wanted == "make the can red"
+        self.asked += 1
+        return self.wrong
+
+
+@pytest.mark.parametrize(("wrong", "cost"), [("the can is still black", 5), (None, 101)])
+def test_a_picture_that_is_still_wrong_stops_before_the_clip(
+    service: RunService, run: Run, provider: FakeVideoProvider, wrong: str | None, cost: int
+) -> None:
+    service.planner = PicturePlanner()
+    looker = Looker(wrong)
+    editor = FinalEditor(service, looker)
+    before = spent(service, run)
+    editor.request(run.id, "make the can red", shots_of(service, run)[0].id)
+    confirm(editor, run)
+    editor.render(run.id)
+    assert looker.asked == 1
+    assert spent(service, run) == before + cost
+    assert len(remakes(provider)) == (0 if wrong else 1)
+    message = edit_of(service, run).message or ""
+    assert ("the can is still black" in message and "5 credits" in message) if wrong else not message
+
+
+# ---- deleting a shot ----------------------------------------------------------------------
+
+
+def test_deleting_a_shot_is_free_and_undoable(
+    service: RunService, editor: FinalEditor, run: Run, provider: FakeVideoProvider
+) -> None:
+    first, second, third = shots_of(service, run)
+    before, count = spent(service, run), len(provider.submitted_specs)
+    full = clip_seconds(run.video_path or "") or 0
+
+    editor.remove_shot(run.id, second.id)
+    view = service.run_view(run)
+    assert [shot.removed for shot in view.shots] == [False, True, False]
+    assert view.shots[1].starts_at is None
+    assert view.shots[2].starts_at == pytest.approx(full / 3, abs=0.2)
+    assert clip_seconds(run.video_path or "") == pytest.approx(full * 2 / 3, abs=0.3)
+    assert (spent(service, run), len(provider.submitted_specs)) == (before, count)
+    assert [cut.note for cut in view.cuts] == ["Original", "Deleted shot 2"]
+
+    with pytest.raises(InvalidState):  # it is gone from this version
+        editor.request(run.id, DARKER, second.id)
+    editor.request(run.id, DARKER, None)  # the others still change, and it stays gone
+    assert service.run_view(run).shots[1].removed
+
+    editor.use_cut(run.id, view.cuts[0].id)
+    assert not any(shot.removed for shot in service.run_view(run).shots)
+
+    editor.remove_shot(run.id, first.id)
+    editor.remove_shot(run.id, second.id)
+    with pytest.raises(InvalidState, match="at least one shot"):
+        editor.remove_shot(run.id, third.id)
+
+
+def test_a_shot_can_be_deleted_in_words(
+    service: RunService, editor: FinalEditor, run: Run
+) -> None:
+    editor.request(run.id, "delete shot 2", None)
+    assert [shot.removed for shot in service.run_view(run).shots] == [False, True, False]
+    assert edit_of(service, run).status == "done"
+
+
 # ---- over HTTP --------------------------------------------------------------------------
 
 
@@ -471,6 +544,9 @@ def test_the_whole_flow_over_http(client: TestClient) -> None:
     assert final["tally"]["spent"] == run["tally"]["spent"] + 96
     assert final["shots"][0]["remakes"] == 1
 
+    fewer = client.post(f"{base}/shots/{shot['id']}/remove").json()
+    assert [s["removed"] for s in fewer["shots"]] == [True, False, False]
+
     back = client.post(f"{base}/cuts/{final['cuts'][0]['id']}/use").json()
     assert back["cuts"][0]["current"] is True
     assert client.post(f"{base}/edits", json={"request": "  "}).status_code == 422
@@ -479,7 +555,6 @@ def test_the_whole_flow_over_http(client: TestClient) -> None:
 
 def test_each_shot_says_where_it_really_begins(client: TestClient) -> None:
     """The player seeks here. Planned seconds landed on the last frame of the shot before."""
-    from app.media import clip_seconds
 
     run = finish_run(client)
     starts = [shot["starts_at"] for shot in run["shots"]]

@@ -185,8 +185,18 @@ export async function cancelFeedback(id: string, shotId: string, changeId: strin
 const editPath = (id: string, editId: string) => `${runPath(id)}/edits/${encodeURIComponent(editId)}`;
 
 /** One LLM call: a look is applied at once, a remake comes back as a priced proposal. */
-export function requestEdit(id: string, text: string, shotId: string | null): Promise<RunOut> {
-  return post<RunOut>(`${runPath(id)}/edits`, { request: text, shot_id: shotId });
+export function requestEdit(
+  id: string,
+  text: string,
+  shotId: string | null,
+  onScreen: string | null,
+): Promise<RunOut> {
+  return post<RunOut>(`${runPath(id)}/edits`, { request: text, shot_id: shotId, on_screen: onScreen });
+}
+
+/** Takes a shot out of the finished video. Free, and the version with it stays. */
+export function removeShot(id: string, shotId: string): Promise<RunOut> {
+  return post<RunOut>(`${runPath(id)}/shots/${encodeURIComponent(shotId)}/remove`);
 }
 
 /** Buys the remake at the price, cap and prompts the user saw; a changed price answers 409. */

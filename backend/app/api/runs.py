@@ -170,7 +170,7 @@ def _render_pass(app: FastAPI, run_id: str, kind: RenderKind) -> None:
             elif kind == "finals":
                 service.render_finals(run_id)
             else:
-                FinalEditor(service).render(run_id)
+                FinalEditor(service, app.state.picture_checker).render(run_id)
     except Exception:
         logger.exception("Unexpected error during %s rendering for run %s", kind, run_id)
         if kind == "edit":
@@ -258,6 +258,7 @@ def to_run_out(service: RunService, run: Run) -> RunOut:
             still_url=_media_url(settings, shot.still_path),
             final_url=_media_url(settings, shot.final_video_path),
             starts_at=shot.starts_at,
+            removed=shot.removed,
             spent=sum(shot.charges),
             spent_formula=_spent_formula(shot.charges),
             remakes=shot.remakes,
@@ -579,7 +580,8 @@ def request_edit(
 ) -> RunOut:
     """Type a change to the finished video. A look change is made here, for 0 credits; a
     remake comes back as a proposal with its price."""
-    return to_run_out(editor.service, editor.request(run_id, body.request, body.shot_id))
+    return to_run_out(editor.service, editor.request(
+        run_id, body.request, body.shot_id, body.on_screen))
 
 
 @router.post("/runs/{run_id}/edits/{edit_id}/confirm", status_code=202)
@@ -610,6 +612,14 @@ def cancel_edit(
     run_id: str, edit_id: str, editor: FinalEditor = Depends(get_editor)
 ) -> RunOut:
     return to_run_out(editor.service, editor.cancel(run_id, edit_id))
+
+
+@router.post("/runs/{run_id}/shots/{shot_id}/remove")
+def remove_shot(
+    run_id: str, shot_id: str, editor: FinalEditor = Depends(get_editor)
+) -> RunOut:
+    """Delete a shot from the finished video. Free; the version before it stays."""
+    return to_run_out(editor.service, editor.remove_shot(run_id, shot_id))
 
 
 @router.post("/runs/{run_id}/cuts/{cut_id}/use")

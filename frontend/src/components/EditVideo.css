@@ -63,6 +63,11 @@
   font-size: var(--text-subhead);
 }
 
+.edit__found {
+  font-size: var(--text-subhead);
+  line-height: var(--leading-snug);
+}
+
 .edit__cap,
 .edit__message {
   font-size: var(--text-subhead);
@@ -123,7 +128,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Up to twelve shots and "All": the choices share the width and wrap. */
+/* "Auto" and up to twelve shots: the choices share the width and wrap. */
 .edit__shots .segmented {
   flex-wrap: wrap;
 }

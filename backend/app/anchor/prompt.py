@@ -21,7 +21,8 @@ def anchor_prompt(brief: Brief | None, idea: str, take: int | None = None) -> st
 def still_prompt(shot_prompt: str) -> str:
     """One shot's picture, drawn from the chosen look."""
     return (
-        "Keep the same product and style as the image. Show the opening frame of this shot: "
+        "Keep the same product and style as the image. Show this shot a moment "
+        "before its action happens (a can that will be opened is still closed): "
         f"{shot_prompt}"
     )
 

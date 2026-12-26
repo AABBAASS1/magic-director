@@ -128,6 +128,8 @@ class ShotOut(BaseModel):
     final_url: str | None
     # Seconds into the finished video where this shot begins; None until it is finished.
     starts_at: float | None = None
+    # Deleted from the version on screen; its credits were still spent.
+    removed: bool = False
     # Credits really charged for this shot (drafts, re-rolls and its final): the receipt.
     spent: int
     # The same charges as count × unit price, in render order: "2 × 192 + 1 × 720 = 1,104".
@@ -208,8 +210,10 @@ class EditOut(BaseModel):
 
 class EditRequest(BaseModel):
     request: Feedback
-    # None for the whole video.
+    # None lets the words decide which shots change.
     shot_id: str | None = None
+    # The shot the player is on, a hint for words like "this".
+    on_screen: str | None = None
 
 
 class ConfirmEdit(BaseModel):

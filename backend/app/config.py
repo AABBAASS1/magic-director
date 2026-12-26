@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     small_job_model: str = "deepseek/deepseek-v4.1-flash-1214"
     fallback_model: str = "anthropic/claude-sonnet-4.5"
     vision_model: str = "google/gemini-3.5-flash-lite"
+    # Reads a typed change to the finished video while looking at its frames, and checks a
+    # redrawn picture. Rare calls that decide what gets bought, so a stronger model.
+    edit_model: str = "anthropic/claude-sonnet-5.6"
     vision_fallback_model: str = "openai/gpt-4o-mini"
     anchor_max_upload_mb: int = 10
 

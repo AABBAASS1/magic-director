@@ -51,6 +51,8 @@ _LOOK_WORDS: tuple[tuple[str, dict[str, int]], ...] = (
     (r"cool\w*|colder|bluer|blueish", {"warmth": -30}),
     (r"vignette|dark(?:er)? (?:corners|edges)", {"vignette": 40}),
 )
+_SHOT_PATTERN = re.compile(r"\b(?:shot|scene|part) (\d+)")
+_REMOVE_PATTERN = re.compile(r"(delete|remove|cut)\b")
 _SOUND_PATTERN = re.compile(r"\b(?:music|sound|audio|voice ?over|song|captions?|subtitles?)\b")
 
 
@@ -190,11 +192,16 @@ class FakePlanner:
         return RewriteResult(prompt=prompt[:_PROMPT_MAX], reason=reason[:_REASON_MAX])
 
     def edit_video(
-        self, brief: Brief, shots: list[EditableShot], request: str, *, run_id: str | None = None
+        self, brief: Brief, shots: list[EditableShot], request: str, *,
+        on_screen: int | None = None, run_id: str | None = None
     ) -> EditPlan:
         """Known look words are a look change, sound is a no, and anything else is a remake
         with the user's words added to each prompt."""
+        named = [int(n) for n in _SHOT_PATTERN.findall(request.lower())]
+        shots = [shot for shot in shots if shot.number in named] or shots
         numbers = [shot.number for shot in shots]
+        if named and _REMOVE_PATTERN.match(request.strip().lower()):
+            return EditPlan(kind="remove", shots=numbers, look=None, edits=[], reason="")
         if _SOUND_PATTERN.search(request.lower()):
             return EditPlan(kind="unsupported", shots=[], look=None, edits=[],
                             reason="Sound and captions can't be changed here.")

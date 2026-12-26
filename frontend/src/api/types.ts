@@ -175,6 +175,8 @@ export interface ShotOut {
   final_url: string | null;
   /** Seconds into the finished video where this shot begins; null until it is finished. */
   starts_at: number | null;
+  /** Deleted from the version on screen. */
+  removed?: boolean;
   /** Credits really charged for this shot: drafts, re-rolls and its final. */
   spent: number;
   /** The same charges as count × unit price: "2 × 192 + 1 × 720 = 1,104". */

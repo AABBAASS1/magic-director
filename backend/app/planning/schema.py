@@ -4,6 +4,7 @@
 forecast time, so this module stays free of catalog imports.
 """
 
+from pathlib import Path
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -124,6 +125,8 @@ class EditableShot(_Strict):
     description: str
     prompt: str
     look: Look
+    # The clip as it is now, so a planner that can see looks at it.
+    video: Path | None = None
 
 
 class ShotEdit(_Strict):
@@ -137,7 +140,9 @@ class EditPlan(_Strict):
     """What a typed change to the finished video asks for (spec F19). It holds no price:
     code works that out."""
 
-    kind: Literal["look", "remake", "unsupported"]
+    kind: Literal["look", "remake", "remove", "unsupported"]
+    # What is drawn wrong in the shots, when that is what the user wants fixed.
+    problem: str | None = Field(default=None, max_length=160)
     shots: list[int] = Field(max_length=12)
     # look: the change to add to what each shot has now.
     look: Look | None
@@ -158,6 +163,9 @@ class EditPlan(_Strict):
             raise ValueError("a look change needs at least one number that is not 0")
         if self.kind == "remake" and sorted(e.number for e in self.edits) != sorted(self.shots):
             raise ValueError("a remake needs exactly one edit for every shot in shots")
+        if self.kind == "remake" and self.problem and not all(e.picture for e in self.edits):
+            # The clip would start from the same wrong picture and come out wrong again.
+            raise ValueError("problem is set, so every edit needs a picture that corrects it")
         return self
 
     def validate_against(self, chosen: list[int]) -> None:

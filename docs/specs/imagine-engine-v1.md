@@ -16,6 +16,7 @@
 | V0.4 | 2026-12-12 | Per-shot draft policy (skip drafts that can't pay off); premium presets use 3 shots with their own stated budget |
 | V0.6 | 2026-12-14 | Owner decisions: keep-on-idea loop (idea brief F2a, anchor frame F14, on-brief check F7, per-shot feedback F15); Magic Hour is the only video/image provider; vision check via OpenRouter; UI reads as a feature inside Magic Hour (dark "dusk mist", violet actions, "concept" label) and run screens get calmer (F16) |
 | V0.7 | 2026-12-25 | Owner decisions: three photos of the main shot first, the user picks one (F14); a picture of every shot before any video (F17); an estimated percentage while planning and rendering (F18) |
+| V0.9 | 2026-12-26 | Owner decision: delete a shot from the finished video; a rough request is enough, because the planner looks at the frames (F19) |
 | V0.8 | 2026-12-25 | Owner decision after the first finished real run: change the finished video by typing (F19) |
 | V0.5 | 2026-12-13 | After the run the tally adds an actual baseline, so `baseline (actual) − spent = saved` checks by hand; a budget pause offers "cover the next render" and "cover the rest"; forecast figures carry backend formulas, UI formulas avoid glyphs the font lacks (Σ, ≈, →) |
 
@@ -275,6 +276,9 @@ change in plain words ("a bit darker", "she smiles at the end").
 - [ ] If the remake doesn't fit under the cap, the button says which cap it needs. Pressing it raises the cap to exactly that. Nothing raises it silently.
 - [ ] The current video stays watchable while a remake runs. A shot that fails keeps its old clip and says so; the others are still used.
 - [ ] Every change makes a new version. Earlier versions stay, cost nothing to go back to, and are never overwritten.
+- [ ] Unless the user picks a shot, the words decide which shots change. The planner gets start, middle and end frames of every clip and the shot the player is on.
+- [ ] When the user wants a fault fixed, the plan must name the fault and correct the opening picture. The new picture is checked before its clip is bought; if it is still wrong, the clip is not bought and the user is told what the picture cost.
+- [ ] A shot can be deleted, by button or in words. It costs 0 credits, makes a new version, and the last shot can't be deleted.
 - [ ] Remakes count in "spent" and on both sides of the savings sum, so the savings line still adds up.
 
 ### F15. Per-shot feedback (keep-on-idea, part 4)

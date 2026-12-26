@@ -160,8 +160,9 @@ describe("FinalScreen", () => {
       expect(player().currentTime).toBeLessThan(4.2);
     });
 
-    it("moving the player picks the shot it lands on", () => {
+    it("moving the player picks the shot it lands on", async () => {
       renderStep("final", <FinalScreen />, { ...finishedRun(), shots: clips });
+      await userEvent.click(screen.getByRole("radio", { name: "Shot 2" }));
       player().currentTime = 9;
       fireEvent.seeked(player());
       expect(screen.getByRole("radio", { name: "Shot 3" })).toBeChecked();
@@ -170,12 +171,34 @@ describe("FinalScreen", () => {
       expect(screen.getByRole("radio", { name: "Shot 1" })).toBeChecked();
     });
 
-    it("leaves All alone while the video plays", async () => {
+    it("starts on Auto and leaves it alone while the video plays", () => {
       renderStep("final", <FinalScreen />, { ...finishedRun(), shots: clips });
-      await userEvent.click(screen.getByRole("radio", { name: "All" }));
       player().currentTime = 9;
       fireEvent.timeUpdate(player());
-      expect(screen.getByRole("radio", { name: "All" })).toBeChecked();
+      expect(screen.getByRole("radio", { name: /^Auto/ })).toBeChecked();
+    });
+
+    it("opens a new version on what changed", () => {
+      renderStep("final", <FinalScreen />, {
+        ...finishedRun(),
+        shots: clips,
+        edit: {
+          id: "e", status: "done", request: "r", quote: 72, new_cap: null, message: null,
+          shots: [{ shot_id: clips[1].id, number: 2, prompt: "p", picture: null, price: 72 }],
+        },
+      });
+      fireEvent.loadedMetadata(player());
+      expect(player().currentTime).toBeGreaterThan(4.04);
+    });
+
+    it("leaves a deleted shot out of the canvas and the player", async () => {
+      const without = clips.map((shot, index) => ({
+        ...shot, removed: index === 1, starts_at: [0, null, 4.04][index],
+      }));
+      renderStep("final", <FinalScreen />, { ...finishedRun(), shots: without });
+      expect(screen.queryByRole("button", { name: "Change shot 2" })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Change shot 3" }));
+      expect(player().currentTime).toBeCloseTo(4.1);
     });
 
     it("a waiting remake shows its own shot, and no other can be pressed", () => {

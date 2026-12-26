@@ -136,21 +136,23 @@ function shotStarts(shots: ShotOut[]): number[] {
  * the shot it lands on. Otherwise you could watch one shot and pay to change another.
  */
 function FinishedVideo({ run, videoUrl, refresh }: { run: RunOut; videoUrl: string; refresh: () => Promise<void> }) {
-  const [picked, setPicked] = useState<string | null>(run.shots[0]?.id ?? null);
+  const [picked, setPicked] = useState<string | null>(null);
   const player = useRef<HTMLVideoElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  const seconds = run.shots.reduce((sum, shot) => sum + shot.seconds, 0);
+  // The deleted ones still show in the receipt: they were paid for.
+  const shots = run.shots.filter(({ removed }) => !removed);
+  const seconds = shots.reduce((sum, shot) => sum + shot.seconds, 0);
 
   // A remake being priced or made is about its own shots, whatever was picked before.
   const { edit } = run;
   const busy = edit?.status === "proposed" || edit?.status === "rendering";
   const targets = busy ? edit.shots.map(({ shot_id }) => shot_id) : picked === null ? [] : [picked];
   const target = targets.length === 1 ? targets[0] : null;
-  const starts = shotStarts(run.shots);
+  const starts = shotStarts(shots);
 
   /** Hold the player on the shot's opening. */
   function show(shotId: string | null) {
-    const at = run.shots.findIndex(({ id }) => id === shotId);
+    const at = shots.findIndex(({ id }) => id === shotId);
     if (at < 0 || !player.current) return;
     player.current.pause();
     player.current.currentTime = starts[at] === 0 ? 0 : starts[at] + INSIDE_SHOT;
@@ -168,10 +170,21 @@ function FinishedVideo({ run, videoUrl, refresh }: { run: RunOut; videoUrl: stri
 
   /** The other way round: play or scrub to a moment, and the shot on screen is the picked one. */
   function follow() {
-    if (busy || picked === null || !player.current) return;
-    const now = player.current.currentTime;
-    const at = starts.findLastIndex((start) => start <= now + 0.01);
-    if (at >= 0) setPicked(run.shots[at].id);
+    const now = onScreen();
+    if (!busy && picked !== null && now !== null) setPicked(now);
+  }
+
+  function onScreen(): string | null {
+    const now = player.current?.currentTime;
+    if (now === undefined) return null;
+    return shots[starts.findLastIndex((start) => start <= now + 0.01)]?.id ?? null;
+  }
+
+  /** A new version opens on what changed and plays it; so does going back, to compare. */
+  function opened() {
+    const changed = edit?.status === "done" ? edit.shots[0]?.shot_id : undefined;
+    show(changed ?? target);
+    if (changed) void player.current?.play()?.catch(() => {});
   }
 
   const showTarget = useEffectEvent(() => show(target));
@@ -189,12 +202,12 @@ function FinishedVideo({ run, videoUrl, refresh }: { run: RunOut; videoUrl: stri
           data-node="final"
           className="final__video"
           src={videoUrl}
-          poster={run.shots[0]?.still_url ?? undefined}
+          poster={shots[0]?.still_url ?? undefined}
           aria-label="Final video"
           controls
           playsInline
           preload="metadata"
-          onLoadedMetadata={() => show(target)}
+          onLoadedMetadata={opened}
           onTimeUpdate={follow}
           onSeeked={follow}
         />
@@ -206,6 +219,7 @@ function FinishedVideo({ run, videoUrl, refresh }: { run: RunOut; videoUrl: stri
             refresh={refresh}
             box={box}
             onType={() => player.current?.pause()}
+            onScreen={onScreen}
           />
           {run.tally && <MoneyLine tally={run.tally} />}
           <p className="final__next">
@@ -229,7 +243,7 @@ function FinishedVideo({ run, videoUrl, refresh }: { run: RunOut; videoUrl: stri
         <div className="node final__receipt-body">
           <div>
             <p className="final__facts">
-              {run.shots.length} shots, <span className="num">{seconds}</span> s,{" "}
+              {shots.length} shots, <span className="num">{seconds}</span> s,{" "}
               {run.final_resolution}
             </p>
             <CostPerShot shots={run.shots} />
@@ -261,7 +275,10 @@ function RunCanvas({
 }) {
   const remaking = new Set(run.edit?.status === "rendering" ? run.edit.shots.map(({ shot_id }) => shot_id) : []);
   const finished = run.status === "FINAL_READY";
-  const wires = fanWires("brief", run.shots.length).map((wire) => {
+  const shown = run.shots.filter(({ removed }) => !removed);
+  const nodes = new Set(["brief", "final", ...shown.map(({ index }) => `shot-${index}`)]);
+  const there = fanWires("brief", run.shots.length).filter(({ from, to }) => nodes.has(from) && nodes.has(to));
+  const wires = there.map((wire) => {
     const shot = run.shots.find(({ index }) => wire.from === `shot-${index}`);
     return shot && !finished && shot.status !== "FINAL_READY"
       ? { ...wire, kind: "waiting" as const }
@@ -274,7 +291,7 @@ function RunCanvas({
       </CanvasColumn>
       <CanvasColumn>
         <ol className="final__shots" aria-label="Shots">
-          {run.shots.map((shot) => (
+          {shown.map((shot) => (
             <li key={shot.id} data-node={`shot-${shot.index}`}>
               <ShotFrame
                 src={shot.final_url ?? shot.draft_url}

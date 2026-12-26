@@ -1,8 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, cancelEdit, checkBalance, confirmEdit, requestEdit, takeCut } from "../api/client";
+import { ApiError, cancelEdit, checkBalance, confirmEdit, removeShot, requestEdit, takeCut } from "../api/client";
 import type { EditOut, RunOut } from "../api/types";
 import { makeRun, makeShots } from "../test/fixtures";
 import { EditVideo } from "./EditVideo";
@@ -13,6 +13,7 @@ vi.mock("../api/client", async (importOriginal) => ({
   confirmEdit: vi.fn(),
   cancelEdit: vi.fn(),
   checkBalance: vi.fn(),
+  removeShot: vi.fn(),
   takeCut: vi.fn(),
 }));
 
@@ -47,7 +48,7 @@ function show(run: RunOut) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  for (const call of [requestEdit, confirmEdit, cancelEdit, checkBalance, takeCut]) vi.mocked(call).mockResolvedValue(finished());
+  for (const call of [requestEdit, confirmEdit, cancelEdit, checkBalance, removeShot, takeCut]) vi.mocked(call).mockResolvedValue(finished());
 });
 
 describe("EditVideo", () => {
@@ -56,16 +57,34 @@ describe("EditVideo", () => {
     await userEvent.click(screen.getByRole("radio", { name: "Shot 2" }));
     await userEvent.type(screen.getByRole("textbox", { name: "Change shot 2" }), "make their hand shake");
     await userEvent.click(screen.getByRole("button", { name: "Change shot 2" }));
-    expect(requestEdit).toHaveBeenCalledWith("run-1", "make their hand shake", shots[1].id);
+    expect(requestEdit).toHaveBeenCalledWith("run-1", "make their hand shake", shots[1].id, null);
     expect(refresh).toHaveBeenCalled();
     expect(screen.getByRole("textbox")).toHaveValue("");
   });
 
-  it("can change every shot at once", async () => {
+  it("can leave picking the shot to the words", async () => {
     show(finished());
-    await userEvent.click(screen.getByRole("radio", { name: "All" }));
-    await userEvent.type(screen.getByRole("textbox", { name: "Change every shot" }), "a bit darker{Enter}");
-    expect(requestEdit).toHaveBeenCalledWith("run-1", "a bit darker", null);
+    await userEvent.click(screen.getByRole("radio", { name: /^Auto/ }));
+    expect(screen.queryByRole("button", { name: /Delete/ })).not.toBeInTheDocument();
+    await userEvent.type(screen.getByRole("textbox", { name: "Change the video" }), "fix the cap{Enter}");
+    expect(requestEdit).toHaveBeenCalledWith("run-1", "fix the cap", null, null);
+  });
+
+  it("deletes the picked shot, and the last one can't go", async () => {
+    show(finished());
+    await userEvent.click(screen.getByRole("radio", { name: "Shot 2" }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete shot 2" }));
+    expect(removeShot).toHaveBeenCalledWith("run-1", shots[1].id);
+    expect(screen.getByRole("radio", { name: /^Auto/ })).toBeChecked();
+    cleanup();
+    show(finished({ shots: shots.map((shot, index) => ({ ...shot, removed: index > 0 })) }));
+    expect(screen.queryByRole("radio", { name: "Shot 2" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Delete/ })).not.toBeInTheDocument();
+  });
+
+  it("says what the AI found wrong", () => {
+    show(finished({ edit: makeEdit({ message: "the lid comes off in two pieces" }) }));
+    expect(screen.getByText("Found: the lid comes off in two pieces")).toBeInTheDocument();
   });
 
   it("keeps the words when the server says no", async () => {

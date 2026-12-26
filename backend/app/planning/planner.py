@@ -28,5 +28,8 @@ class Planner(Protocol):
     ) -> RewriteResult: ...
 
     def edit_video(
-        self, brief: Brief, shots: list[EditableShot], request: str, *, run_id: str | None = None
-    ) -> EditPlan: ...
+        self, brief: Brief, shots: list[EditableShot], request: str, *,
+        on_screen: int | None = None, run_id: str | None = None
+    ) -> EditPlan:
+        """`on_screen` is the shot the player is on, for words like "this"."""
+        ...

@@ -1,5 +1,5 @@
 import { type FormEvent, type Ref, useId, useRef, useState } from "react";
-import { cancelEdit, checkBalance, confirmEdit, requestEdit, takeCut } from "../api/client";
+import { cancelEdit, checkBalance, confirmEdit, removeShot, requestEdit, takeCut } from "../api/client";
 import type { EditOut, RunOut } from "../api/types";
 import { errorText, sentence } from "../lib/errors";
 import { formatCredits } from "../lib/format";
@@ -11,7 +11,7 @@ const PROMPT_MAX = 1000;
 
 export interface EditVideoProps {
   run: RunOut;
-  /** The shot the words are about; null for the whole video. */
+  /** The shot the words are about; null lets the words decide. */
   chosen: string | null;
   onChoose: (shotId: string | null) => void;
   refresh: () => Promise<void>;
@@ -19,6 +19,8 @@ export interface EditVideoProps {
   box?: Ref<HTMLTextAreaElement>;
   /** Typing has started: the video holds still, so what is shown stays what is changed. */
   onType?: () => void;
+  /** The shot the player is on, a hint for words like "this". */
+  onScreen?: () => string | null;
 }
 
 /** One call at a time; a refusal is kept as a sentence to show. */
@@ -57,7 +59,7 @@ function useSend(refresh: () => Promise<void>) {
  * warmer) is free and applied at once. A change to what happens has to be bought, so it
  * comes back as a prompt and a price, and nothing is spent before the press on that price.
  */
-export function EditVideo({ run, chosen, onChoose, refresh, box, onType }: EditVideoProps) {
+export function EditVideo({ run, chosen, onChoose, refresh, box, onType, onScreen }: EditVideoProps) {
   const { edit } = run;
   const { busy, error, send } = useSend(refresh);
 
@@ -68,7 +70,7 @@ export function EditVideo({ run, chosen, onChoose, refresh, box, onType }: EditV
       ) : edit?.status === "proposed" ? (
         <Proposal key={edit.id} run={run} edit={edit} busy={busy} send={send} />
       ) : (
-        <Ask run={run} chosen={chosen} onChoose={onChoose} busy={busy} send={send} box={box} onType={onType} />
+        <Ask run={run} chosen={chosen} onChoose={onChoose} busy={busy} send={send} box={box} onType={onType} onScreen={onScreen} />
       )}
       {error && (
         <p className="field__error" role="alert">
@@ -95,19 +97,21 @@ function Ask({
   send,
   box,
   onType,
-}: Pick<EditVideoProps, "run" | "chosen" | "onChoose" | "box" | "onType"> & { busy: boolean; send: Send }) {
+  onScreen,
+}: Pick<EditVideoProps, "run" | "chosen" | "onChoose" | "box" | "onType" | "onScreen"> & { busy: boolean; send: Send }) {
   const group = useId();
   const [text, setText] = useState("");
   const request = text.trim();
-  const shot = run.shots.find(({ id }) => id === chosen);
+  const shots = run.shots.filter(({ removed }) => !removed);
+  const shot = shots.find(({ id }) => id === chosen);
   const options = [
-    ...run.shots.map(({ id, index }) => ({ id: id as string | null, name: `Shot ${index + 1}`, text: `${index + 1}` })),
-    { id: null, name: "All", text: "All" },
+    { id: null as string | null, name: "Auto, your words pick the shot", text: "Auto" },
+    ...shots.map(({ id, index }) => ({ id, name: `Shot ${index + 1}`, text: `${index + 1}` })),
   ];
 
   async function ask() {
     if (request === "" || busy) return;
-    if (await send(() => requestEdit(run.id, request, chosen))) setText("");
+    if (await send(() => requestEdit(run.id, request, chosen, onScreen?.() ?? null))) setText("");
   }
 
   return (
@@ -119,7 +123,7 @@ function Ask({
       }}
     >
       <fieldset className="edit__shots" disabled={busy}>
-        <legend className="edit__title">Change a shot</legend>
+        <legend className="edit__title">Change the video</legend>
         <div className="segmented">
           {options.map((option) => (
             <label key={option.name} className="segmented__option">
@@ -140,7 +144,7 @@ function Ask({
         className="textarea"
         rows={2}
         maxLength={REQUEST_MAX}
-        aria-label={shot ? `Change shot ${shot.index + 1}` : "Change every shot"}
+        aria-label={shot ? `Change shot ${shot.index + 1}` : "Change the video"}
         placeholder="Edit something"
         value={text}
         disabled={busy}
@@ -152,9 +156,25 @@ function Ask({
           void ask();
         }}
       />
-      <button type="submit" className="button button--small" disabled={busy || request === ""} aria-busy={busy}>
-        {busy ? "Thinking…" : shot ? `Change shot ${shot.index + 1}` : "Change all"}
-      </button>
+      <p className="edit__actions">
+        <button type="submit" className="button button--small" disabled={busy || request === ""} aria-busy={busy}>
+          {busy ? "Thinking…" : shot ? `Change shot ${shot.index + 1}` : "Change it"}
+        </button>
+        {shot && shots.length > 1 && (
+          <button
+            type="button"
+            className="text-action"
+            disabled={busy}
+            onClick={() =>
+              void send(() => removeShot(run.id, shot.id)).then((gone) => {
+                if (gone) onChoose(null);
+              })
+            }
+          >
+            Delete shot {shot.index + 1}
+          </button>
+        )}
+      </p>
     </form>
   );
 }
@@ -177,6 +197,7 @@ function Proposal({ run, edit, busy, send }: { run: RunOut; edit: EditOut; busy:
   return (
     <div className="edit__form" role="group" aria-label="Suggested change">
       <h2 className="edit__title">{edit.request}</h2>
+      {edit.message && <p className="edit__found">Found: {edit.message}</p>}
       <div className="edit__prompts">
         {edit.shots.map((shot) => (
           <div key={shot.shot_id} className="edit__prompt">

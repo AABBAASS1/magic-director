@@ -6,7 +6,6 @@ failure becomes "Not checked" and the shot stays approvable. Vision cost is US d
 `LlmCall` rows, never part of the credits tally.
 """
 
-import base64
 import json
 import logging
 from collections.abc import Callable
@@ -19,6 +18,7 @@ from sqlmodel import Session
 from app.checks.frames import FrameError, sample_frames
 from app.config import Settings
 from app.llm.client import LlmClient, LlmMessage
+from app.llm.images import jpeg_part
 from app.llm.validated import LlmFailed, validated_call
 from app.planning.prompts import brief_text, fenced
 from app.planning.schema import Brief
@@ -109,10 +109,7 @@ def vision_messages(brief: Brief, covers: list[str], frames: list[bytes]) -> lis
     )
     content: list[dict[str, object]] = [{"type": "text", "text": text}]
     for frame in frames:
-        encoded = base64.b64encode(frame).decode("ascii")
-        content.append(
-            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{encoded}"}}
-        )
+        content.append(jpeg_part(frame))
     return [
         {"role": "system", "content": "You check video frames against a brief. "
          "Answer with JSON only, matching the schema you are given. No prose."},

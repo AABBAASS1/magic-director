@@ -192,6 +192,8 @@ class ShotView:
     remakes: int = 0
     # Where this shot begins in the finished video, in seconds; None until it is finished.
     starts_at: float | None = None
+    # Deleted from the version on screen.
+    removed: bool = False
 
 
 def _with_starts(shots: list[ShotView]) -> list[ShotView]:
@@ -199,6 +201,9 @@ def _with_starts(shots: list[ShotView]) -> list[ShotView]:
     at = 0.0
     placed = []
     for shot in shots:
+        if shot.removed:
+            placed.append(shot)
+            continue
         placed.append(replace(shot, starts_at=round(at, 2)))
         real = clip_seconds(shot.final_video_path) if shot.final_video_path else None
         at += real if real is not None else shot.row.seconds
@@ -329,6 +334,7 @@ class RunService:
                 history=tuple(c for c in changes.get(row.id, []) if c.status != "proposed"),
                 still_path=self._still_path(row),
                 remakes=remakes.get(row.id, 0),
+                removed=bool(clips) and row.id not in clips,
             )
             for row in self._shots(run.id)
         ]

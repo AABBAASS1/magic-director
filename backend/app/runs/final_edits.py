@@ -11,6 +11,7 @@ FinalEditor is RunService's other half: it works through the same session, gate 
 
 import hashlib
 import logging
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from sqlmodel import col, select, update
 
 from app.assembly.assemble import assemble
 from app.assembly.look import Look, apply_look
+from app.checks.picture_check import PictureChecker
 from app.job_kind import JobKind
 from app.llm.explain import explain_llm_failure
 from app.llm.validated import LlmFailed
@@ -54,6 +56,8 @@ logger = logging.getLogger(__name__)
 PROMPT_MAX_CHARS = 1000
 BUSY = "A change is still being made. Wait for it to finish."
 FREE = " (no credits spent on it)"
+LAST_SHOT = "A video needs at least one shot, so the last one can't be deleted."
+REMOVED = "This version of the video no longer has that shot."
 UNKNOWN = "Magic Hour never confirmed it, so its credits stay held"
 
 
@@ -75,14 +79,21 @@ def _over_the_cap(numbers: list[int]) -> str:
 
 
 class FinalEditor:
-    def __init__(self, service: RunService) -> None:
+    def __init__(self, service: RunService, picture_checker: PictureChecker | None = None) -> None:
         self.service = service
+        # Looks at a redrawn opening picture before its clip is bought; None skips that.
+        self.picture_checker = picture_checker
         self.session = service.session
 
     # ---- asking ------------------------------------------------------------------
 
-    def request(self, run_id: str, text: str, shot_id: str | None) -> Run:
-        """Sort the user's words; make a look change at once, or propose a remake.
+    def request(
+        self, run_id: str, text: str, shot_id: str | None, on_screen: str | None = None
+    ) -> Run:
+        """Sort the user's words; make a free change at once, or propose a remake.
+
+        Without a `shot_id` the words decide which shots change; `on_screen` is the shot the
+        player is on, in case they don't say.
 
         Nothing is bought here. Raises InvalidState unless the video is finished and no
         other change is being made.
@@ -95,17 +106,23 @@ class FinalEditor:
             raise InvalidState("This run was made by an older version and can't be changed here.")
         brief = Brief.model_validate_json(run.brief_json)
         shots = self.service._shots(run.id)
-        chosen = [self.service._get_shot(run, shot_id)] if shot_id else shots
         clips = {clip.shot_id: clip for clip in self._clips(run)}
+        shots = [shot for shot in shots if shot.id in clips]
+        chosen = [self.service._get_shot(run, shot_id)] if shot_id else shots
+        if shot_id and shot_id not in clips:
+            raise InvalidState(f"{REMOVED} Go back to a version that has it.")
+        watching = next((shot.index + 1 for shot in chosen if shot.id == on_screen), None)
         editable = [
             EditableShot(number=shot.index + 1, description=shot.description,
-                         prompt=clips[shot.id].prompt, look=clips[shot.id].look)
+                         prompt=clips[shot.id].prompt, look=clips[shot.id].look,
+                         video=Path(clips[shot.id].path))
             for shot in chosen
         ]
         base = run.current_cut_id
         self.session.commit()  # nothing may be pending while the planner runs
         try:
-            plan = self.service.planner.edit_video(brief, editable, words, run_id=run.id)
+            plan = self.service.planner.edit_video(brief, editable, words, on_screen=watching,
+                                                   run_id=run.id)
             plan.validate_against([shot.number for shot in editable])  # untrusted, like any plan
         except (LlmFailed, ValueError) as error:
             logger.warning("Edit failed for run %s: %s", run.id, error, exc_info=True)
@@ -119,6 +136,12 @@ class FinalEditor:
         by_number = {shot.index + 1: shot for shot in shots}
         if plan.kind == "unsupported":
             edit.status, edit.message = "refused", plan.reason.strip()
+        elif plan.kind == "remove":
+            gone = {by_number[number].id for number in plan.shots}
+            if len(gone) == len(clips):
+                edit.status, edit.message = "refused", LAST_SHOT
+            else:
+                self._publish(run, {}, words, without=gone)
         elif plan.look is not None and plan.kind == "look":
             changed = {}
             for number in plan.shots:
@@ -135,8 +158,28 @@ class FinalEditor:
             edit.status, edit.steps_json = "proposed", steps_json(steps)
             edit.quote = sum(step.price for step in steps)
             edit.balance = self.service.gate.balance()
+            edit.message = (plan.problem or "").strip() or None
         self._drop_proposals(run.id)
         self.session.add(edit)
+        self.session.commit()
+        self.session.refresh(run)
+        return run
+
+    def remove_shot(self, run_id: str, shot_id: str) -> Run:
+        """Take a shot out and join the rest. Free, and the version with it stays."""
+        run = self._finished(run_id)
+        shot = self.service._get_shot(run, shot_id)
+        clips = self._clips(run)
+        if shot.id not in {clip.shot_id for clip in clips}:
+            raise InvalidState(REMOVED)
+        if len(clips) == 1:
+            raise InvalidState(LAST_SHOT)
+        note, base = f"Deleted shot {shot.index + 1}", run.current_cut_id
+        self._publish(run, {}, note, without={shot.id})
+        self._drop_proposals(run.id)
+        # Newest change: an older one's message no longer describes the video on screen.
+        self.session.add(FinalEdit(run_id=run.id, request=note, shot_id=shot.id, status="done",
+                                   base_cut_id=base))
         self.session.commit()
         self.session.refresh(run)
         return run
@@ -303,11 +346,15 @@ class FinalEditor:
             model, size, _ = self.service.catalog.cheapest_edit()
             job, why, stop = self._job(run, edit, JobSpec(
                 shot_id=shot.id, kind=JobKind.STILL, model=model, resolution=size, seconds=0,
-                prompt=f"{step.picture}. Keep everything else in the image the same.",
+                prompt=f"{step.picture.rstrip(' .')}. Keep everything else in the image the same.",
                 image_path=picture))
             if job is None:
                 return Bought(None, why, stop)
-            picture, paid = job.video_path, job.charged or 0
+            before, picture, paid = picture, job.video_path, job.charged or 0
+            wrong = self._still_wrong(run, before, picture, step.picture)
+            if wrong is not None:
+                return Bought(None, f"its new opening picture still looked wrong ({wrong}), so "
+                                    f"the clip was not bought. The picture cost {paid} credits")
         job, why, stop = self._job(run, edit, JobSpec(
             shot_id=shot.id, kind=JobKind.REMAKE, model=shot.model,
             resolution=run.final_resolution, seconds=shot.seconds, prompt=step.prompt,
@@ -319,6 +366,15 @@ class FinalEditor:
             return Bought(None, why, stop)
         return Bought(old.model_copy(update={
             "job_id": job.id, "prompt": step.prompt, "picture": picture}))
+
+    def _still_wrong(
+        self, run: Run, before: str | None, after: str | None, wanted: str
+    ) -> str | None:
+        if self.picture_checker is None or after is None:
+            return None
+        self.session.commit()  # nothing may be pending while the model looks
+        return self.picture_checker.still_wrong(
+            Path(before) if before else None, Path(after), wanted, run.id)
 
     def _job(self, run: Run, edit: FinalEdit, spec: JobSpec) -> tuple[Job | None, str, bool]:
         """This edit's job for a shot, bought at most once. (job, why not, cap reached)"""
@@ -363,8 +419,12 @@ class FinalEditor:
                 picture=self.service._still_path(shot) or run.anchor_path, path=job.video_path))
         return clips
 
-    def _publish(self, run: Run, changed: dict[str, CutClip], note: str) -> None:
-        """Join a new version from the one on screen with `changed` swapped in, and show it.
+    def _publish(
+        self, run: Run, changed: dict[str, CutClip], note: str,
+        without: Collection[str] = (),
+    ) -> None:
+        """Join a new version from the one on screen, with `changed` swapped in and the shots
+        in `without` left out, and show it.
 
         The slow part (ffmpeg) runs with no transaction open. The new version only takes over
         if the one it was built from is still on screen.
@@ -372,7 +432,8 @@ class FinalEditor:
         old = self._clips(run)
         base, first_video = run.current_cut_id, run.video_path
         self.session.commit()
-        clips = [self._graded(run, changed.get(clip.shot_id, clip)) for clip in old]
+        clips = [self._graded(run, changed.get(clip.shot_id, clip)) for clip in old
+                 if clip.shot_id not in without]
         cut = Cut(run_id=run.id, number=0, note=note, video_path="", clips_json=clips_json(clips))
         dest = self.service.settings.media_dir / run.id / f"final-{cut.id}.mp4"
         assemble([Path(clip.path) for clip in clips], dest, run.final_resolution)

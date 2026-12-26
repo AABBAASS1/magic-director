@@ -173,7 +173,7 @@ Open `http://localhost:5173` after `npm run dev`, with no keys set.
    line to a suggested fix. "See prompt" shows the old and new prompt with the changes
    marked. Press "Apply fix 192". The new draft passes the check. Press "Make final".
 5. **Final.** Full-quality renders for the approved shots, then download the MP4. Receipt shows where every credit went.
-6. **Change it.** Press a shot, type a change, check the prompt and its price, then press Remake. If your Magic Hour balance is too low, the
+6. **Change it.** Type a change (press a shot first to aim it, or delete that shot), check the prompt and its price, then press Remake. If your Magic Hour balance is too low, the
    screen says so and nothing is bought. In demo mode the remade
    clip is the same bundled one; a look change ("a bit darker") really shows.
 
@@ -240,6 +240,7 @@ instead of the fake ones. Blank key means demo mode: **nothing is sent anywhere*
 | `FALLBACK_MODEL` | Used when the first model's answers fail validation twice | `anthropic/claude-sonnet-4.5` |
 | `VISION_MODEL` | The on-brief check of each draft | `google/gemini-3.5-flash-lite` |
 | `VISION_FALLBACK_MODEL` | Fallback for the vision check | `openai/gpt-4o-mini` |
+| `EDIT_MODEL` | Reads a typed change while looking at the video, and checks a redrawn picture | `anthropic/claude-sonnet-5.6` |
 | `LOOK_TAKES` | Photos of the main shot to pick from, 1 to 3 | `3` |
 | `SHOT_PREVIEWS` | A picture of every shot before any video | `true` |
 | `ANCHOR_MAX_UPLOAD_MB` | Largest uploaded anchor photo (PNG or JPEG) | `10` |

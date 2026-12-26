@@ -87,13 +87,13 @@ def planner_report(settings: Settings, http: httpx.Client) -> tuple[list[str], b
         notes.append("This OpenRouter account has never bought credits, so paid models may be "
                      "refused.")
     for name in ("planner_model", "small_job_model", "fallback_model", "vision_model",
-                 "vision_fallback_model"):
+                 "vision_fallback_model", "edit_model"):
         model_id = getattr(settings, name)
         model = models.get(model_id)
         if model is None:
             problems.append(f"OpenRouter no longer lists {model_id}. Change {name.upper()} in .env.")
             continue
-        if name.startswith("vision") and "image" not in (
+        if name.startswith(("vision", "edit")) and "image" not in (
                 model.get("architecture") or {}).get("input_modalities", []):
             problems.append(f"{model_id} can't read images. Change {name.upper()} in .env.")
         if "structured_outputs" not in (model.get("supported_parameters") or []):

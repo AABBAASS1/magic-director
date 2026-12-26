@@ -1,9 +1,15 @@
 """Sorting a typed change into a look, a remake or a no (spec F19)."""
 
+import json
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
+import app.providers
 from app.assembly.look import Look
+from app.checks.picture_check import OpenRouterPictureChecker
+from app.llm.client import LlmUnavailable
 from app.llm.scripted import ScriptedClient
 from app.planning.fake import FakePlanner
 from app.planning.openrouter import OpenRouterPlanner
@@ -12,6 +18,7 @@ from tests.planning.test_openrouter_planner import BRIEF, SETTINGS, session_fact
 
 __all__ = ["session_factory"]
 
+DEMO_CLIPS = Path(app.providers.__file__).parent / "demo_clips"
 SHOTS = [EditableShot(number=n, description=f"beat {n}", prompt=f"prompt {n}", look=Look())
          for n in (1, 2, 3)]
 
@@ -69,3 +76,43 @@ def test_anything_else_is_a_remake_and_sound_is_a_no() -> None:
     plan = FakePlanner().edit_video(BRIEF, SHOTS[:1], "the can spins slowly")
     assert plan.kind == "remake" and "the can spins slowly" in plan.edits[0].prompt
     assert FakePlanner().edit_video(BRIEF, SHOTS, "add music").kind == "unsupported"
+
+
+def test_a_fault_needs_a_new_opening_picture(session_factory) -> None:  # type: ignore[no-untyped-def] # noqa: F811
+    """The clip starts from the picture, so a remake that keeps a wrong one wastes its credits."""
+    kept = {"kind": "remake", "shots": [1], "look": None, "reason": "", "problem": "two lids",
+            "edits": [{"number": 1, "prompt": "p", "picture": None}]}
+    redrawn = {**kept, "edits": [{"number": 1, "prompt": "p", "picture": "one flat lid"}]}
+    client = ScriptedClient([json.dumps(kept), json.dumps(redrawn)])
+    plan = OpenRouterPlanner(client, session_factory, SETTINGS).edit_video(
+        BRIEF, SHOTS, "fix the cap")
+    assert plan.edits[0].picture == "one flat lid" and len(client.calls) == 2
+
+
+def test_the_planner_sees_every_clip_and_where_the_player_is(session_factory) -> None:  # type: ignore[no-untyped-def] # noqa: F811
+    clip = sorted(DEMO_CLIPS.glob("*.mp4"))[0]
+    seen = [SHOTS[0].model_copy(update={"video": clip}),
+            SHOTS[1].model_copy(update={"video": Path("/gone.mp4")})]
+    answer = EditPlan(kind="look", shots=[1], look=Look(brightness=-10), edits=[], reason="")
+    client = ScriptedClient([answer.model_dump_json()])
+    OpenRouterPlanner(client, session_factory, SETTINGS).edit_video(
+        BRIEF, seen, "darker", on_screen=1)
+    model, messages, _ = client.calls[0]
+    parts = messages[1]["content"]
+    assert model == SETTINGS.edit_model
+    assert "The player is on shot 1" in parts[0]["text"]
+    assert [part["type"] for part in parts] == ["text", "text", *["image_url"] * 3]
+    assert "Shot 1" in parts[1]["text"]  # a clip that can't be read is left to its words
+
+
+@pytest.mark.parametrize(("answer", "wrong"), [
+    ('{"ok": true, "wrong": ""}', None),
+    ('{"ok": false, "wrong": "two lids"}', "two lids"),
+    (None, None),  # no answer never blocks what the user agreed to
+])
+def test_the_picture_check(session_factory, tmp_path: Path, answer: str | None, wrong: str | None) -> None:  # type: ignore[no-untyped-def] # noqa: F811
+    picture = tmp_path / "p.png"
+    picture.write_bytes(b"png")
+    client = ScriptedClient([answer] if answer else [LlmUnavailable("down")] * 3)
+    checker = OpenRouterPictureChecker(client, session_factory, SETTINGS)
+    assert checker.still_wrong(picture, picture, "one flat lid", "run") == wrong

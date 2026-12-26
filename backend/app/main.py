@@ -24,6 +24,7 @@ from app.checks.brief_check import (
     OpenRouterBriefChecker,
     check_factory,
 )
+from app.checks.picture_check import OpenRouterPictureChecker
 from app.config import Settings
 from app.db import init_db, make_engine
 from app.llm.openrouter import OpenRouterClient
@@ -122,6 +123,7 @@ def create_app(settings: Settings) -> FastAPI:
     checker_for_run: Callable[[str], BriefChecker]
     app.state.http_client = None
     app.state.check_factory = None
+    app.state.picture_checker = None
     if settings.llm_enabled:
         # The planner logs each LLM attempt in its own short session on this engine.
         http_client = httpx.Client()
@@ -132,6 +134,8 @@ def create_app(settings: Settings) -> FastAPI:
         def checker_for_run(run_id: str) -> BriefChecker:
             return OpenRouterBriefChecker(llm, lambda: Session(engine), settings, run_id)
         app.state.check_factory = check_factory(checker_for_run)
+        app.state.picture_checker = OpenRouterPictureChecker(
+            llm, lambda: Session(engine), settings)
     elif settings.demo_mode:
         planner = FakePlanner()
 

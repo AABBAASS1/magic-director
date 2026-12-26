@@ -166,7 +166,7 @@ def _openrouter(settings: Settings, key: httpx.Response, gone: str = "", blind: 
     """The planner check against a mocked OpenRouter that no longer serves `gone` and whose
     `blind` model takes text only."""
     ids = {settings.planner_model, settings.small_job_model, settings.fallback_model,
-           settings.vision_model, settings.vision_fallback_model} - {gone}
+           settings.vision_model, settings.vision_fallback_model, settings.edit_model} - {gone}
     models = [{"id": name, "supported_parameters": ["structured_outputs"],
                "architecture": {"input_modalities": ["text"] if name == blind else ["text", "image"]}}
               for name in ids]
