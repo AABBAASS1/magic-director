@@ -7,7 +7,7 @@ import pytest
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
-from app.llm.client import LlmUnavailable
+from app.llm.client import LlmAccountRefused, LlmUnavailable
 from app.llm.scripted import ScriptedClient
 from app.llm.validated import LlmFailed, validated_call
 from app.runs.models import Job, LlmCall
@@ -133,3 +133,12 @@ def test_row_records_model_actually_used(session: Session) -> None:
     run(RoutedClient([GOOD]), session)
     [row] = rows(session)
     assert row.model == "served-by-router"
+
+
+def test_a_refused_account_is_not_asked_again(session: Session) -> None:
+    """A bad key or an empty balance fails the same way for every model."""
+    client = ScriptedClient([LlmAccountRefused("HTTP 401")])
+    with pytest.raises(LlmFailed) as caught:
+        run(client, session)
+    assert caught.value.last_error == "HTTP 401"
+    assert len(rows(session)) == 1

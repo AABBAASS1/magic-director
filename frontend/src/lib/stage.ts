@@ -9,8 +9,14 @@ import { formatCredits } from "./format";
  * (shot statuses, the pause's `needed`, the approved resolution); this only counts and words.
  */
 
+/** The planner failed, so there is no plan, no drafts and nothing spent. */
+export function planFailed(run: Pick<RunOut, "status" | "forecast">): boolean {
+  return run.status === "FAILED" && !run.forecast;
+}
+
 /** The step where the run's work is now. A pause during full quality sits on Final. */
-export function stageOf(run: Pick<RunOut, "status" | "pause">): StepSlug {
+export function stageOf(run: Pick<RunOut, "status" | "pause" | "forecast">): StepSlug {
+  if (planFailed(run)) return "plan";
   if (run.status === "PAUSED_BUDGET" && run.pause?.stage === "full_quality") return "final";
   return runStepSlug(run.status);
 }
@@ -78,6 +84,16 @@ export function nowNext(run: RunOut, here: StepSlug): NowNext {
               : goToStage,
         };
       }
+      if (run.progress?.making === "pictures") {
+        return {
+          activity: "working",
+          now: `Making a picture of each shot (${run.progress.done} of ${total} ready)`,
+          next:
+            here === "drafts"
+              ? { kind: "none", label: "Then you check them before any clip is made" }
+              : goToStage,
+        };
+      }
       const making = count("PENDING", "DRAFTING");
       const ready = count("DRAFT_READY", "APPROVED");
       return {
@@ -93,6 +109,15 @@ export function nowNext(run: RunOut, here: StepSlug): NowNext {
         next:
           here === "drafts"
             ? { kind: "focus", target: "anchor-accept", label: "Check the image, then go on" }
+            : goToStage,
+      };
+    case "PREVIEWS_READY":
+      return {
+        activity: "waiting",
+        now: "A picture of each shot is ready. Check them before any clip is made",
+        next:
+          here === "drafts"
+            ? { kind: "focus", target: "previews-accept", label: "Check the pictures, then go on" }
             : goToStage,
       };
     case "DRAFTS_READY": {
@@ -137,6 +162,13 @@ export function nowNext(run: RunOut, here: StepSlug): NowNext {
         next: here === "final" ? { kind: "none", label: "Then you download it" } : goToStage,
       };
     case "FINAL_READY":
+      if (run.edit?.status === "rendering") {
+        return {
+          activity: "working",
+          now: "Changing your video. The last version stays until it is done",
+          next: here === "final" ? { kind: "none", label: "Then you watch it" } : goToStage,
+        };
+      }
       return {
         activity: "done",
         now: "Done: your video is ready",
@@ -146,6 +178,13 @@ export function nowNext(run: RunOut, here: StepSlug): NowNext {
             : { kind: "go", to: "final", label: "See your video" },
       };
     case "FAILED":
+      if (planFailed(run)) {
+        return {
+          activity: "stopped",
+          now: "The plan didn't work. Nothing was spent",
+          next: here === "plan" ? { kind: "none", label: "Try again" } : goToStage,
+        };
+      }
       return {
         activity: "stopped",
         now: "Stopped: this run failed. Nothing more is spent",

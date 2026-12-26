@@ -11,10 +11,10 @@ and only pays for full quality on shots that actually match your idea.
 
 > **Honest status: this is a working concept, not a production integration.**
 > The planner, the budget math, the spend gate and the on-idea check are real, tested code.
-> **Video generation is a fake provider.** The clips above are short 3D scenes made for the
+> **The demo above uses a fake video provider.** Its clips are short 3D scenes made for the
 > demo (`scripts/demo-clips`), not AI output, and in demo mode the check's verdict is scripted
-> too. The real Magic Hour API provider was planned as Phase 3 and is not built. Credit prices
-> in the catalog are illustrative, not Magic Hour's real price list.
+> too. A real Magic Hour API provider is built and tested against mocked answers; it is off by
+> default (see [Real video](#real-video-spends-credits)).
 
 ## The problem
 
@@ -32,9 +32,10 @@ that plans a whole video and protects your credits while it does.
 |---|---|---|
 | **1. Idea** | One input box. Type an idea, press Enter. | [idea](docs/screenshots/1-idea.jpg) |
 | **2. Plan** | An LLM writes an editable brief (must show, keep out) and 3 shots. Code validates every answer. You see the forecast, retries included, against your budget. Nothing is spent yet. | [plan](docs/screenshots/2-plan.jpg) |
-| **3. First frame** | One cheap anchor image keeps the subject the same across shots. Use it, regenerate it, or upload your own photo for free. | [first frame](docs/screenshots/3-first-frame.jpg) |
+| **3. Pictures** | Three photos of the main shot. Pick one, and it keeps the subject the same across shots (or upload your own for free). Then one picture of every shot, each of which you can redo. No video is bought until you press "Make the clips". | [photos](docs/screenshots/3-first-frame.jpg), [shot pictures](docs/screenshots/4-pictures.jpg) |
 | **4. Drafts + check** | Cheap drafts render onto a canvas. A shot that is fine runs straight to the final video. A vision model checks frames from each draft against the brief. A shot that misses ("the product in use missing") is drawn large, and its line goes through a suggested fix with a price. Nothing re-renders without your click. | [flagged](docs/screenshots/4-drafts-flagged.jpg), [fixed](docs/screenshots/5-fixed.jpg) |
 | **5. Final** | Full quality only for approved shots, stitched into one MP4, with a receipt that shows the math: spent, forecast, and credits saved versus rendering everything at full quality. | [final](docs/screenshots/7-final.jpg), [receipt](docs/screenshots/8-receipt.jpg) |
+| **6. Change it** | Press one shot of the finished video and type what should happen instead ("make their hand shake"). It comes back as an editable prompt with a price, and the new cap if one is needed. Only that shot is remade, then all of them are joined again. A look ("a bit darker") is free. Every version is kept. | [change a shot](docs/screenshots/9-change-a-shot.jpg) |
 
 <p>
   <img src="docs/screenshots/2-plan.jpg" width="49%" alt="Plan: the brief, three shots and the price, joined by dotted lines">
@@ -62,7 +63,7 @@ that plans a whole video and protects your credits while it does.
 - **Draft policy with a guarantee.** A shot skips its draft when full quality is cheap
   enough that drafting could not save money, so estimated savings are never negative.
 - **Providers behind one interface.** `backend/app/providers/base.py`. A fake provider
-  runs tests and demo mode; tests never call a paid API.
+  runs tests and demo mode, a Magic Hour provider makes real video; tests never call a paid API.
 - **Numbers:** 420 backend tests and 278 frontend tests, `mypy --strict`, ruff, typed
   React. Clean layers: API, services, domain, providers and persistence.
 
@@ -88,10 +89,9 @@ computer. Full details are below.
 
 ## What's next (not built)
 
-1. **Real Magic Hour provider.** Image-to-video through the Magic Hour API behind the same
-   provider interface, with submit moved outside the database lock and polling that
-   survives restarts.
-2. **Real prices.** Replace the illustrative catalog with Magic Hour's per-model credit costs.
+1. **Polling that survives restarts.** Today a clip that is rendering when the app stops
+   keeps its credits held and stays in the Magic Hour library, but is not picked up again.
+2. **Audio.** Clips are requested and joined without sound.
 3. **Export.** Generated title, description and tags, and an "Open YouTube Studio" button.
 
 ## Later
@@ -142,9 +142,22 @@ npm run dev
 - `npm run setup` reinstalls the backend and frontend dependencies by hand.
 
 Demo mode (`DEMO_MODE=true`, the default) uses a fake video provider and a fake planner and
-needs no API keys. Nothing is charged and nothing leaves your computer. The real Magic Hour
-provider arrives in Phase 3, so with `DEMO_MODE=false` the backend still refuses to start.
+needs no API keys. Nothing is charged and nothing leaves your computer.
 Video stays fake even when you add an OpenRouter key (see "Using OpenRouter" below).
+
+### Real video (spends credits)
+
+1. Put these in `.env`: `MAGIC_HOUR_API_KEY=...`, `HOST=127.0.0.1`, `DEFAULT_BUDGET=500`,
+   `DEFAULT_FINAL_RESOLUTION=480p`.
+2. `npm run precheck` shows your balance and the live price of a 3-shot video, and
+   checks your OpenRouter key and models if you set them. It spends nothing.
+3. `DEMO_MODE=false npm run dev`, then use the app as usual. The first credit is spent when
+   you approve the plan, and a run can never commit more than its budget.
+
+A 3-shot, 12-second video on `ltx-2.5` at 480p is 318 credits (15 for three photos, 15
+for the shot pictures, 96 per shot). The Plan screen forecasts 462 because it sets aside credits for re-rolls. The server
+refuses to start in this mode unless `HOST` is this computer only, because the app has no login.
+Your prompts and first frame are sent to Magic Hour. Real runs use their own database.
 
 ### The demo, A to Z
 
@@ -153,21 +166,31 @@ Open `http://localhost:5173` after `npm run dev`, with no keys set.
 1. **Idea.** Type an idea and continue.
 2. **Plan.** Read the brief and the 3 shots. Edit the brief (for example add a must-show
    item), save, and watch the price update. Approve the budget.
-3. **First frame.** Only the anchor image renders (5 credits). Press "Use this image", or
-   regenerate it once, or choose your own photo instead.
+3. **Pictures.** Three photos of the main shot render (15 credits). Pick one and press "Use
+   this photo", or make another, or choose your own photo on the Plan screen. One picture per
+   shot follows (15 credits). Redo any of them, then press "Make the clips".
 4. **Drafts.** Shot 2 comes back flagged ("the product in use missing"), joined by an orange
    line to a suggested fix. "See prompt" shows the old and new prompt with the changes
    marked. Press "Apply fix 192". The new draft passes the check. Press "Make final".
 5. **Final.** Full-quality renders for the approved shots, then download the MP4. Receipt shows where every credit went.
+6. **Change it.** Type a change (press a shot first to aim it, or delete that shot), check the prompt and its price, then press Remake. If your Magic Hour balance is too low, the
+   screen says so and nothing is bought. In demo mode the remade
+   clip is the same bundled one; a look change ("a bit darker") really shows.
 
 ### Demo numbers
 
-Every new demo run plans the same 3 shots and forecasts **1,877** credits (the 5-credit anchor image
-plus 1,872 for the shots) against a plain full-quality baseline of **1,949**, so drafts
-are estimated to save **72**. Uploading your own anchor photo takes the 5 away: 1,872 and
-1,944. These use the assumed re-roll rate of 0.50. They hold until 10 runs have finished
+Every new demo run plans the same 3 shots and forecasts **1,902** credits (15 for three
+photos, 15 for the shot pictures and 1,872 for the shots) against a plain full-quality baseline
+of **1,974**, so drafts are estimated to save **72**. Uploading your own photo takes 15 away:
+1,887 and 1,959. These use the assumed re-roll rate of 0.50. They hold until 10 runs have finished
 (`REROLL_MIN_RUNS`); after that, new forecasts use the re-roll rate observed in those
 runs (rounded to 2 decimals, as shown on screen), so the numbers change.
+
+### Percentages
+
+Neither the planner nor Magic Hour reports progress, so the percentage is an estimate: finished
+jobs, plus how long the current one usually takes. It starts from built-in guesses and then uses
+the times recorded on this computer. It never shows 100% before the work is done.
 
 ### Upgrading
 
@@ -212,14 +235,18 @@ instead of the fake ones. Blank key means demo mode: **nothing is sent anywhere*
 | Variable | What it is | Default |
 |---|---|---|
 | `OPENROUTER_API_KEY` | Your OpenRouter key. Blank = fake LLM. | blank |
-| `PLANNER_MODEL` | Brief and shot plan | `deepseek/deepseek-chat` |
-| `SMALL_JOB_MODEL` | Cheap jobs (routing, rewrites) | `deepseek/deepseek-chat` |
+| `PLANNER_MODEL` | Brief and shot plan | `deepseek/deepseek-v4.1-flash-1214` |
+| `SMALL_JOB_MODEL` | Cheap jobs (routing, rewrites) | `deepseek/deepseek-v4.1-flash-1214` |
 | `FALLBACK_MODEL` | Used when the first model's answers fail validation twice | `anthropic/claude-sonnet-4.5` |
-| `VISION_MODEL` | The on-brief check of each draft | `google/gemini-2.5-flash` |
+| `VISION_MODEL` | The on-brief check of each draft | `google/gemini-3.5-flash-lite` |
 | `VISION_FALLBACK_MODEL` | Fallback for the vision check | `openai/gpt-4o-mini` |
+| `EDIT_MODEL` | Reads a typed change while looking at the video, and checks a redrawn picture | `anthropic/claude-sonnet-5.6` |
+| `LOOK_TAKES` | Photos of the main shot to pick from, 1 to 3 | `3` |
+| `SHOT_PREVIEWS` | A picture of every shot before any video | `true` |
 | `ANCHOR_MAX_UPLOAD_MB` | Largest uploaded anchor photo (PNG or JPEG) | `10` |
 
-The model ids are placeholders: check they still exist on OpenRouter before real use.
+OpenRouter retires models over time. `npm run precheck` tells you if your key or one of these
+models no longer works.
 
 **Exactly what is sent to OpenRouter:**
 
@@ -242,10 +269,8 @@ and can still be approved.
 
 ## Known limits
 
-- The `image_to_video` flags on every catalog model are **unverified** against Magic Hour's
-  docs (the build environment could not reach magichour.ai). Confirm them before Phase 3.
 - SQLite only. The anchor job uses a sentinel `shot_id` (`"anchor"`), and some enum columns
   have fixed lengths; both would need a migration on Postgres.
-- `SpendGate` holds a database transaction around `provider.submit`. That is fine for the
-  instant fake provider, but it must move outside the lock before the real Magic Hour
-  provider (Phase 3), which polls for minutes.
+- `SpendGate` holds a run's in-process lock during each call to the provider (not a database
+  transaction, and not between polls). With real video, raising that run's budget can
+  therefore wait for a submit or a download to finish.

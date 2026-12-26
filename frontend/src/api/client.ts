@@ -3,6 +3,7 @@
 import type {
   ApproveShown,
   Brief,
+  ConfirmEdit,
   Health,
   PlanSettings,
   PromptChangeOut,
@@ -68,8 +69,20 @@ export function getHealth(): Promise<Health> {
   return request<Health>("/api/health");
 }
 
-export function createRun(idea: string, preset?: string): Promise<RunOut> {
-  return post<RunOut>("/api/runs", preset === undefined ? { idea } : { idea, preset });
+/** `id` (from newRunId) lets the screen ask getPlanning about this idea while it waits. */
+export function createRun(idea: string, id?: string): Promise<RunOut> {
+  return post<RunOut>("/api/runs", id === undefined ? { idea } : { idea, id });
+}
+
+/** 32 hex digits. Not crypto.randomUUID: that is missing when the app is opened over a LAN address. */
+export function newRunId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** How far the planner is with an idea still being planned; 404 before and after that. */
+export function getPlanning(id: string): Promise<{ percent: number }> {
+  return request<{ percent: number }>(`${runPath(id)}/planning`);
 }
 
 /** The newest runs first (the backend allows 1 to 50; it defaults to 10). */
@@ -130,9 +143,19 @@ export function regenerateAnchor(id: string): Promise<RunOut> {
   return post<RunOut>(`${runPath(id)}/anchor/regenerate`);
 }
 
-/** The user likes the anchor: only now are the drafts bought. */
-export function acceptAnchor(id: string): Promise<RunOut> {
-  return post<RunOut>(`${runPath(id)}/anchor/accept`);
+/** The user picked the look: only now is anything made from it. */
+export function acceptAnchor(id: string, takeId?: string): Promise<RunOut> {
+  return post<RunOut>(`${runPath(id)}/anchor/accept`, takeId === undefined ? undefined : { take_id: takeId });
+}
+
+/** The user likes the shot pictures: only now is video bought. */
+export function acceptPreviews(id: string): Promise<RunOut> {
+  return post<RunOut>(`${runPath(id)}/previews/accept`);
+}
+
+/** Make one shot's picture again. */
+export function redoStill(id: string, shotId: string): Promise<RunOut> {
+  return post<RunOut>(`${shotPath(id, shotId)}/still`);
 }
 
 const shotPath = (id: string, shotId: string) => `${runPath(id)}/shots/${encodeURIComponent(shotId)}`;
@@ -157,6 +180,42 @@ export function confirmFeedback(
 /** The backend answers 204 with no body. */
 export async function cancelFeedback(id: string, shotId: string, changeId: string): Promise<void> {
   await post<null>(`${shotPath(id, shotId)}/feedback/${encodeURIComponent(changeId)}/cancel`);
+}
+
+const editPath = (id: string, editId: string) => `${runPath(id)}/edits/${encodeURIComponent(editId)}`;
+
+/** One LLM call: a look is applied at once, a remake comes back as a priced proposal. */
+export function requestEdit(
+  id: string,
+  text: string,
+  shotId: string | null,
+  onScreen: string | null,
+): Promise<RunOut> {
+  return post<RunOut>(`${runPath(id)}/edits`, { request: text, shot_id: shotId, on_screen: onScreen });
+}
+
+/** Takes a shot out of the finished video. Free, and the version with it stays. */
+export function removeShot(id: string, shotId: string): Promise<RunOut> {
+  return post<RunOut>(`${runPath(id)}/shots/${encodeURIComponent(shotId)}/remove`);
+}
+
+/** Buys the remake at the price, cap and prompts the user saw; a changed price answers 409. */
+export function confirmEdit(id: string, editId: string, shown: ConfirmEdit): Promise<RunOut> {
+  return post<RunOut>(`${editPath(id, editId)}/confirm`, shown);
+}
+
+/** Looks at the account again, e.g. after buying credits. Free. */
+export function checkBalance(id: string, editId: string): Promise<RunOut> {
+  return post<RunOut>(`${editPath(id, editId)}/balance`);
+}
+
+export function cancelEdit(id: string, editId: string): Promise<RunOut> {
+  return post<RunOut>(`${editPath(id, editId)}/cancel`);
+}
+
+/** Go back (or forward) to a kept version of the finished video. */
+export function takeCut(id: string, cutId: string): Promise<RunOut> {
+  return post<RunOut>(`${runPath(id)}/cuts/${encodeURIComponent(cutId)}/use`);
 }
 
 /** The download link for the finished MP4 (served only once the run is FINAL_READY). */

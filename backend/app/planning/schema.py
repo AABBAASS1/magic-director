@@ -4,9 +4,12 @@
 forecast time, so this module stays free of catalog imports.
 """
 
+from pathlib import Path
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.assembly.look import Look
 
 
 class _Strict(BaseModel):
@@ -113,3 +116,60 @@ class BriefResult(_Strict):
 class RewriteResult(_Strict):
     prompt: str = Field(min_length=1, max_length=1000)
     reason: str = Field(max_length=200)
+
+
+class EditableShot(_Strict):
+    """A shot of the finished video, as the planner sees it. Numbers start at 1, as on screen."""
+
+    number: int
+    description: str
+    prompt: str
+    look: Look
+    # The clip as it is now, so a planner that can see looks at it.
+    video: Path | None = None
+
+
+class ShotEdit(_Strict):
+    number: int = Field(ge=1)
+    prompt: str = Field(min_length=1, max_length=1000)
+    # What to change in the picture the clip starts from; None when only the action changes.
+    picture: str | None = Field(max_length=300)
+
+
+class EditPlan(_Strict):
+    """What a typed change to the finished video asks for (spec F19). It holds no price:
+    code works that out."""
+
+    kind: Literal["look", "remake", "remove", "unsupported"]
+    # What is drawn wrong in the shots, when that is what the user wants fixed.
+    problem: str | None = Field(default=None, max_length=160)
+    shots: list[int] = Field(max_length=12)
+    # look: the change to add to what each shot has now.
+    look: Look | None
+    # remake: one entry per shot in `shots`.
+    edits: list[ShotEdit] = Field(max_length=12)
+    # unsupported: why, in one sentence for the user.
+    reason: str = Field(max_length=200)
+
+    @model_validator(mode="after")
+    def _has_what_its_kind_needs(self) -> Self:
+        if self.kind == "unsupported":
+            if not self.reason.strip():
+                raise ValueError("unsupported needs a reason")
+            return self
+        if not self.shots or len(set(self.shots)) != len(self.shots):
+            raise ValueError("shots must list each changed shot once")
+        if self.kind == "look" and (self.look is None or self.look.is_neutral):
+            raise ValueError("a look change needs at least one number that is not 0")
+        if self.kind == "remake" and sorted(e.number for e in self.edits) != sorted(self.shots):
+            raise ValueError("a remake needs exactly one edit for every shot in shots")
+        if self.kind == "remake" and self.problem and not all(e.picture for e in self.edits):
+            # The clip would start from the same wrong picture and come out wrong again.
+            raise ValueError("problem is set, so every edit needs a picture that corrects it")
+        return self
+
+    def validate_against(self, chosen: list[int]) -> None:
+        """Raise ValueError if the plan touches a shot the user did not choose."""
+        for number in self.shots:
+            if number not in chosen:
+                raise ValueError(f"shot {number} was not chosen; only {chosen} may change")

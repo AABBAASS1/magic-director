@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, approveRun, editBrief, updatePlan, uploadAnchor } from "../api/client";
+import { ApiError, approveRun, createRun, editBrief, updatePlan, uploadAnchor } from "../api/client";
 import type { RunOut } from "../api/types";
 import type { RunContext } from "../layout/runContext";
 import {
@@ -23,6 +23,7 @@ vi.mock("../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/client")>()),
   updatePlan: vi.fn(),
   approveRun: vi.fn(),
+  createRun: vi.fn(),
   editBrief: vi.fn(),
   uploadAnchor: vi.fn(),
 }));
@@ -52,6 +53,7 @@ function renderPlan(run: RunOut, context: Partial<RunContext> = {}) {
           <Route path="plan" element={<PlanScreen />} />
           <Route path="drafts" element={<p>drafts screen</p>} />
         </Route>
+        <Route path="/runs/run-2/plan" element={<p>new plan</p>} />
       </Routes>
     </MemoryRouter>
   );
@@ -271,15 +273,41 @@ describe("PlanScreen", () => {
       screen.getByRole("button", { name: "Approve, 1,872 credits" }),
     ).toBeInTheDocument();
     // From forecast.shots: shot 2 drafts first, shots 1 and 3 skip the draft.
-    expect(screen.getByText("Starts now: 1 draft, 2 full-quality renders.")).toBeInTheDocument();
+    expect(screen.getByText("Clips first, 768 credits")).toBeInTheDocument();
   });
 
   it("says approve makes only the first frame, then waits for your OK", () => {
     renderPlan(plannedRun({ forecast: makeForecast({ anchor: 5 }) }));
     expect(
-      screen.getByText("First frame now (5 credits). Clips wait for your OK."),
+      screen.getByText("One photo first, 5 credits"),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/Starts now/)).not.toBeInTheDocument();
+  });
+
+  it("says approve buys only the photos to pick from, and prices every picture", () => {
+    renderPlan(
+      plannedRun({
+        forecast: makeForecast({
+          anchor: 15, takes: 3, stills: 15,
+          anchor_formula: "first photos = 3 × 5 = 15",
+          stills_formula: "shot pictures = 3 shots × 5 = 15",
+        }),
+      }),
+    );
+    expect(screen.getByText("3 photos first, 15 credits")).toBeInTheDocument();
+    const row = screen.getByText("first photos = 3 × 5 = 15").closest("tr")!;
+    expect(row).toHaveTextContent("shot pictures = 3 shots × 5 = 15");
+    expect(row.querySelector("td")).toHaveTextContent("30");
+  });
+
+  it("with your own photo, the shot pictures come first", () => {
+    renderPlan(
+      plannedRun({
+        forecast: makeForecast({ anchor: 0, stills: 15 }),
+        anchor_source: "uploaded",
+        anchor_url: "/api/media/run-1/anchor.png",
+      }),
+    );
+    expect(screen.getByText("Shot pictures first, 15 credits")).toBeInTheDocument();
   });
 
   it("with your own photo, approve starts the clips straight away", () => {
@@ -290,7 +318,7 @@ describe("PlanScreen", () => {
         anchor_url: "/api/media/run-1/anchor.png",
       }),
     );
-    expect(screen.getByText("Starts now: 1 draft, 2 full-quality renders.")).toBeInTheDocument();
+    expect(screen.getByText("Clips first, 768 credits")).toBeInTheDocument();
   });
 
   it("puts the decision (Approve) before the shot table", () => {
@@ -521,11 +549,39 @@ describe("PlanScreen", () => {
 });
 
 describe("a run the planner could not plan", () => {
-  it("says why, in the backend's words, and offers a fresh start", () => {
-    const reason =
-      "The planner could not make a valid plan. OpenRouter didn't accept the API key. Check OPENROUTER_API_KEY in .env.";
-    renderPlan(makeRun({ status: "FAILED", forecast: null, shots: [], failure_reason: reason }));
-    expect(screen.getByRole("alert")).toHaveTextContent("OPENROUTER_API_KEY");
-    expect(screen.getByRole("link", { name: /try another idea/i })).toHaveAttribute("href", "/");
+  const reason =
+    "OpenRouter didn't accept the API key. Check OPENROUTER_API_KEY in .env.";
+  const failedPlan = makeRun({
+    status: "FAILED",
+    idea: "an ad for my tea company",
+    forecast: null,
+    tally: null,
+    shots: [],
+    failure_reason: reason,
+  });
+
+  it("says why, in the backend's words, and keeps the idea ready to try again", () => {
+    renderPlan(failedPlan);
+    expect(screen.getByRole("heading", { level: 1, name: "The plan didn't work" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(reason);
+    expect(screen.getByLabelText("What do you want to make?")).toHaveValue("an ad for my tea company");
+    expect(screen.queryByRole("list", { name: "Example ideas" })).not.toBeInTheDocument();
+  });
+
+  it("Try again plans the same idea as a new run and opens it", async () => {
+    vi.mocked(createRun).mockResolvedValue(makeRun({ id: "run-2" }));
+    renderPlan(failedPlan);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Try again" }));
+    expect(createRun).toHaveBeenCalledWith("an ad for my tea company", expect.any(String));
+    expect(await screen.findByText("new plan")).toBeInTheDocument();
+  });
+
+  it("is ready again when the next run fails too", async () => {
+    vi.mocked(createRun).mockReturnValue(new Promise(() => {}));
+    const { showRun } = renderPlan(failedPlan);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.getByRole("button", { name: "Planning…" })).toBeDisabled();
+    showRun({ ...failedPlan, id: "run-3" });
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
   });
 });

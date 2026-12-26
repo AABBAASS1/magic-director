@@ -9,7 +9,7 @@ from typing import Any
 
 import httpx
 
-from app.llm.client import LlmMessage, LlmReply, LlmUnavailable
+from app.llm.client import LlmAccountRefused, LlmMessage, LlmReply, LlmUnavailable
 
 URL = "https://openrouter.ai/api/v1/chat/completions"
 TIMEOUT_SECONDS = 60.0
@@ -29,6 +29,11 @@ class OpenRouterClient:
                 "type": "json_schema",
                 "json_schema": {"name": "answer", "strict": True, "schema": json_schema},
             }
+            # Providers of one model differ a lot in speed, and some ignore the schema.
+            payload["provider"] = {"sort": "throughput", "require_parameters": True}
+            if model.startswith("deepseek/"):
+                # Thinking first would only make a short, schema-checked answer slower.
+                payload["reasoning"] = {"enabled": False}
         response = self._post_with_one_retry(payload)
         return self._parse(model, response)
 
@@ -49,8 +54,14 @@ class OpenRouterClient:
             if status == 429 or status >= 500:
                 failure = f"HTTP {status}"
                 continue
+            if status == 404 and "provider" in payload:
+                # No provider offers all of that for this model: any provider will do.
+                payload = {k: v for k, v in payload.items() if k not in ("provider", "reasoning")}
+                failure = f"HTTP {status}"
+                continue
             if status >= 400:
-                raise LlmUnavailable(
+                refusal = LlmAccountRefused if status in (401, 402) else LlmUnavailable
+                raise refusal(
                     f"OpenRouter rejected the request for {payload['model']}: HTTP {status}"
                     + self._said(response)
                 )

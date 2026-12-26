@@ -10,6 +10,7 @@ double click never starts two renders of one run.
 import json
 import logging
 from collections.abc import Callable, Coroutine
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -20,25 +21,36 @@ from sqlmodel import Session
 
 from app.anchor.upload import InvalidUpload
 from app.api.schemas import (
+    AcceptAnchor,
     ApproveRun,
     BriefVerdictOut,
+    ConfirmEdit,
     ConfirmFeedback,
     CreateRun,
+    CutOut,
+    EditOut,
+    EditRequest,
+    EditShotOut,
     FeedbackIn,
     ItemVerdictOut,
     PauseOut,
+    PlanningOut,
     PlanSettings,
+    ProgressOut,
     PromptChangeOut,
     RaiseBudget,
     RunOut,
     RunSummaryOut,
     ShotOut,
+    TakeOut,
 )
 from app.checks.brief_check import StoredCheck
 from app.config import Settings
 from app.db import get_session, read_snapshot
 from app.planning.schema import Brief
-from app.runs.models import PromptChange, Run, RunStatus
+from app.runs.cuts import steps_of
+from app.runs.final_edits import FinalEditor
+from app.runs.models import FinalEdit, PromptChange, Run, RunStatus, utc_now
 from app.runs.service import (
     ConfirmationRequired,
     InvalidSettings,
@@ -53,7 +65,10 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api")
 
-RenderKind = Literal["drafts", "finals"]
+RenderKind = Literal["drafts", "finals", "edit"]
+
+# Seconds between polls of a real Magic Hour job.
+REAL_POLL_SECONDS = 5.0
 UNEXPECTED_ERROR = "Unexpected error during rendering; see server log."
 
 
@@ -90,6 +105,7 @@ def _check_out(check_json: str | None) -> BriefVerdictOut | None:
         flagged=stored.flagged, label=stored.label, score=stored.score,
         items=[ItemVerdictOut(**i.model_dump()) for i in verdict.items] if verdict else [],
         avoid_seen=[ItemVerdictOut(**i.model_dump()) for i in verdict.avoid_seen] if verdict else [],
+        broken=verdict.broken if verdict else None,
     )
 
 
@@ -103,12 +119,30 @@ def _change_out(change: PromptChange) -> PromptChangeOut:
     )
 
 
+def _edit_out(edit: FinalEdit, new_cap: int | None) -> EditOut:
+    return EditOut(
+        id=edit.id, status=edit.status, request=edit.request,
+        shots=[EditShotOut(**step.model_dump()) for step in steps_of(edit)],
+        quote=edit.quote, new_cap=new_cap, balance=edit.balance, message=edit.message,
+    )
+
+
+def _video_url(run: Run) -> str | None:
+    """Each version has its own address, so a browser never shows a cached older one."""
+    if run.status != RunStatus.FINAL_READY:
+        return None
+    version = f"?v={run.current_cut_id}" if run.current_cut_id else ""
+    return f"/api/runs/{run.id}/video{version}"
+
+
 def build_service(app: FastAPI, session: Session) -> RunService:
     """One RunService per session, sharing the app's planner, catalog and SpendGate."""
     state = app.state
     return RunService(
         session, state.planner, state.catalog, state.gate, state.settings,
-        poll_interval=state.settings.poll_interval,
+        # A real render takes a minute or more; asking every half second would only hit rate limits.
+        poll_interval=(state.settings.poll_interval if state.settings.demo_mode
+                       else max(state.settings.poll_interval, REAL_POLL_SECONDS)),
         check_factory=state.check_factory,
     )
 
@@ -133,11 +167,18 @@ def _render_pass(app: FastAPI, run_id: str, kind: RenderKind) -> None:
             service = build_service(app, session)
             if kind == "drafts":
                 service.render_drafts(run_id)
-            else:
+            elif kind == "finals":
                 service.render_finals(run_id)
+            else:
+                FinalEditor(service, app.state.picture_checker).render(run_id)
     except Exception:
         logger.exception("Unexpected error during %s rendering for run %s", kind, run_id)
-        _mark_failed(app, run_id)
+        if kind == "edit":
+            # The finished video is still there; only the change failed.
+            with Session(app.state.engine) as session:
+                FinalEditor(build_service(app, session)).fail(run_id, UNEXPECTED_ERROR)
+        else:
+            _mark_failed(app, run_id)
 
 
 def _mark_failed(app: FastAPI, run_id: str) -> None:
@@ -214,9 +255,13 @@ def to_run_out(service: RunService, run: Run) -> RunOut:
             policy_reason=shot.row.policy_reason, draft_attempts=shot.row.draft_attempts,
             covers=json.loads(shot.row.covers_json),
             draft_url=_media_url(settings, shot.draft_video_path),
+            still_url=_media_url(settings, shot.still_path),
             final_url=_media_url(settings, shot.final_video_path),
+            starts_at=shot.starts_at,
+            removed=shot.removed,
             spent=sum(shot.charges),
             spent_formula=_spent_formula(shot.charges),
+            remakes=shot.remakes,
             check=_check_out(shot.row.check_json),
             proposal=_change_out(shot.proposal) if shot.proposal else None,
             history=[_change_out(change) for change in shot.history],
@@ -237,9 +282,23 @@ def to_run_out(service: RunService, run: Run) -> RunOut:
         anchor_url=_media_url(settings, run.anchor_path),
         anchor_source="uploaded" if run.anchor_source == "uploaded" else "generated",
         anchor_can_regenerate=view.anchor_can_regenerate,
+        takes=[
+            TakeOut(id=take.id, url=url)
+            for take in view.takes
+            if (url := _media_url(settings, take.video_path)) is not None
+        ],
+        take_price=view.take_price,
+        still_price=view.still_price,
+        progress=ProgressOut(
+            percent=view.progress.percent, done=view.progress.done, total=view.progress.total,
+            making=view.progress.making,
+        ) if view.progress else None,
         shots=shots,
         pause=_pause_out(run, view.tally),
-        video_url=f"/api/runs/{run.id}/video" if run.status == RunStatus.FINAL_READY else None,
+        video_url=_video_url(run),
+        cuts=[CutOut(id=cut.id, number=cut.number, note=cut.note,
+                     current=cut.id == run.current_cut_id) for cut in view.cuts],
+        edit=_edit_out(view.edit, view.edit_new_cap) if view.edit else None,
         demo_mode=settings.demo_mode,
     )
 
@@ -248,8 +307,30 @@ def to_run_out(service: RunService, run: Run) -> RunOut:
 
 
 @router.post("/runs", status_code=201)
-def create_run(body: CreateRun, service: RunService = Depends(get_service)) -> RunOut:
-    return to_run_out(service, service.create_run(body.idea, body.preset))
+def create_run(
+    body: CreateRun, request: Request, service: RunService = Depends(get_service)
+) -> RunOut:
+    if body.id is None:
+        return to_run_out(service, service.create_run(body.idea, body.preset))
+    planning: dict[str, datetime] = request.app.state.planning
+    if body.id in planning:
+        raise InvalidState("This idea is already being planned.")
+    planning[body.id] = utc_now()
+    try:
+        return to_run_out(service, service.create_run(body.idea, body.preset, body.id))
+    finally:
+        del planning[body.id]
+
+
+@router.get("/runs/{run_id}/planning")
+def planning_progress(
+    run_id: str, request: Request, service: RunService = Depends(get_service)
+) -> PlanningOut:
+    """How far the planner is, while POST /api/runs with this id is still being answered."""
+    started = request.app.state.planning.get(run_id)
+    if started is None:
+        raise RunNotFound(f"No idea is being planned with id {run_id}")
+    return PlanningOut(percent=service.planning_percent(run_id, started))
 
 
 @router.get("/runs")
@@ -351,12 +432,40 @@ def accept_anchor(
     run_id: str,
     request: Request,
     background: BackgroundTasks,
+    body: AcceptAnchor | None = None,
     service: RunService = Depends(get_service),
 ) -> RunOut:
-    """The user is happy with the anchor: only now are the drafts bought."""
-    result = service.accept_anchor(run_id)
+    """The user picked the look: only now is anything made from it."""
+    result = service.accept_anchor(run_id, body.take_id if body else None)
     if result.changed:  # a repeat click starts nothing
         background.add_task(schedule_render, request.app, run_id, "drafts")
+    return to_run_out(service, result.run)
+
+
+@router.post("/runs/{run_id}/previews/accept", status_code=202)
+def accept_previews(
+    run_id: str,
+    request: Request,
+    background: BackgroundTasks,
+    service: RunService = Depends(get_service),
+) -> RunOut:
+    """The user is happy with the shot pictures: only now is video bought."""
+    result = service.accept_previews(run_id)
+    if result.changed:
+        background.add_task(schedule_render, request.app, run_id, "drafts")
+    return to_run_out(service, result.run)
+
+
+@router.post("/runs/{run_id}/shots/{shot_id}/still", status_code=202)
+def redo_still(
+    run_id: str,
+    shot_id: str,
+    request: Request,
+    background: BackgroundTasks,
+    service: RunService = Depends(get_service),
+) -> RunOut:
+    result = service.redo_still(run_id, shot_id)
+    background.add_task(schedule_render, request.app, run_id, "drafts")
     return to_run_out(service, result.run)
 
 
@@ -459,6 +568,64 @@ def finalize(
     if result.changed:
         background.add_task(schedule_render, request.app, run_id, "finals")
     return to_run_out(service, result.run)
+
+
+def get_editor(service: RunService = Depends(get_service)) -> FinalEditor:
+    return FinalEditor(service)
+
+
+@router.post("/runs/{run_id}/edits", status_code=201)
+def request_edit(
+    run_id: str, body: EditRequest, editor: FinalEditor = Depends(get_editor)
+) -> RunOut:
+    """Type a change to the finished video. A look change is made here, for 0 credits; a
+    remake comes back as a proposal with its price."""
+    return to_run_out(editor.service, editor.request(
+        run_id, body.request, body.shot_id, body.on_screen))
+
+
+@router.post("/runs/{run_id}/edits/{edit_id}/confirm", status_code=202)
+def confirm_edit(
+    run_id: str,
+    edit_id: str,
+    body: ConfirmEdit,
+    request: Request,
+    background: BackgroundTasks,
+    editor: FinalEditor = Depends(get_editor),
+) -> RunOut:
+    result = editor.confirm(run_id, edit_id, body.quote, body.new_cap, body.prompts)
+    if result.changed:  # a second press buys nothing
+        background.add_task(schedule_render, request.app, run_id, "edit")
+    return to_run_out(editor.service, result.run)
+
+
+@router.post("/runs/{run_id}/edits/{edit_id}/balance")
+def check_edit_balance(
+    run_id: str, edit_id: str, editor: FinalEditor = Depends(get_editor)
+) -> RunOut:
+    """Look at the account again before offering the remake. Free."""
+    return to_run_out(editor.service, editor.check_balance(run_id, edit_id))
+
+
+@router.post("/runs/{run_id}/edits/{edit_id}/cancel")
+def cancel_edit(
+    run_id: str, edit_id: str, editor: FinalEditor = Depends(get_editor)
+) -> RunOut:
+    return to_run_out(editor.service, editor.cancel(run_id, edit_id))
+
+
+@router.post("/runs/{run_id}/shots/{shot_id}/remove")
+def remove_shot(
+    run_id: str, shot_id: str, editor: FinalEditor = Depends(get_editor)
+) -> RunOut:
+    """Delete a shot from the finished video. Free; the version before it stays."""
+    return to_run_out(editor.service, editor.remove_shot(run_id, shot_id))
+
+
+@router.post("/runs/{run_id}/cuts/{cut_id}/use")
+def use_cut(run_id: str, cut_id: str, editor: FinalEditor = Depends(get_editor)) -> RunOut:
+    """Show another version of the finished video. Free."""
+    return to_run_out(editor.service, editor.use_cut(run_id, cut_id))
 
 
 @router.get("/runs/{run_id}/video")

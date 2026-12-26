@@ -8,7 +8,7 @@ import re
 from app.llm.validated import LlmFailed
 
 _REJECTED = re.compile(
-    r"rejected the request for (?P<model>\S+): HTTP (?P<status>\d{3})(?: \((?P<msg>.*)\))?", re.S
+    r"rejected the request for (?P<model>\S*): HTTP (?P<status>\d{3})(?: \((?P<msg>.*)\))?", re.S
 )
 
 

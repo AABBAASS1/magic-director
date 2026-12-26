@@ -1,0 +1,154 @@
+.edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  width: 100%;
+}
+
+.edit__form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-12);
+}
+
+.edit__title {
+  padding: 0;
+  font-size: var(--text-title3);
+  font-weight: 650;
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.edit__shots {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.edit__shots .edit__title {
+  margin-bottom: var(--space-12);
+}
+
+.edit .textarea {
+  background: var(--color-node);
+  box-shadow: inset 0 0 0 1px var(--color-wire);
+}
+
+.edit .textarea:focus {
+  box-shadow: 0 0 0 2px var(--color-action);
+}
+
+/* A change to every shot of a long video scrolls here, so its price stays in sight. */
+.edit__prompts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  width: calc(100% + 4px);
+  max-height: 46svh;
+  margin: 0 -2px;
+  padding: 2px;
+  overflow-y: auto;
+}
+
+.edit__prompt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.edit__words {
+  font-size: var(--text-subhead);
+}
+
+.edit__found {
+  font-size: var(--text-subhead);
+  line-height: var(--leading-snug);
+}
+
+.edit__cap,
+.edit__message {
+  font-size: var(--text-subhead);
+  font-weight: 600;
+  line-height: var(--leading-snug);
+}
+
+.edit__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-20);
+}
+
+.edit__versions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.edit__cuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.edit__cut {
+  min-width: 40px;
+  min-height: 40px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-ink-muted);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.edit__cut:hover:not(:disabled) {
+  background: var(--color-fill);
+}
+
+.edit__cut[aria-pressed="true"] {
+  color: var(--color-ink);
+  background: var(--color-node);
+  border-color: var(--color-ink);
+}
+
+.edit__cut:disabled {
+  cursor: default;
+}
+
+.edit__note {
+  min-width: 0;
+  font-size: var(--text-footnote);
+  color: var(--color-ink-muted);
+  overflow-wrap: anywhere;
+}
+
+/* "Auto" and up to twelve shots: the choices share the width and wrap. */
+.edit__shots .segmented {
+  flex-wrap: wrap;
+}
+
+.edit__shots .segmented__option {
+  flex: 0 1 auto;
+}
+
+.edit__shots .segmented__label {
+  min-width: 2.75rem;
+  min-height: 40px;
+}
+
+.edit .progress {
+  width: 100%;
+}
+
+/* The page itself scrolls on a phone; a second scroller inside it would hide the later shots. */
+@media (max-width: 1000px) {
+  .edit__prompts {
+    max-height: none;
+  }
+}

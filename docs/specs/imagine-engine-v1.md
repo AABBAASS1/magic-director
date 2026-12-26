@@ -15,6 +15,9 @@
 | V0.3 | 2026-12-12 | Savings itemized by source; near-zero default case documented; premium preset defaults allowed with disclosure |
 | V0.4 | 2026-12-12 | Per-shot draft policy (skip drafts that can't pay off); premium presets use 3 shots with their own stated budget |
 | V0.6 | 2026-12-14 | Owner decisions: keep-on-idea loop (idea brief F2a, anchor frame F14, on-brief check F7, per-shot feedback F15); Magic Hour is the only video/image provider; vision check via OpenRouter; UI reads as a feature inside Magic Hour (dark "dusk mist", violet actions, "concept" label) and run screens get calmer (F16) |
+| V0.7 | 2026-12-25 | Owner decisions: three photos of the main shot first, the user picks one (F14); a picture of every shot before any video (F17); an estimated percentage while planning and rendering (F18) |
+| V0.9 | 2026-12-26 | Owner decision: delete a shot from the finished video; a rough request is enough, because the planner looks at the frames (F19) |
+| V0.8 | 2026-12-25 | Owner decision after the first finished real run: change the finished video by typing (F19) |
 | V0.5 | 2026-12-13 | After the run the tally adds an actual baseline, so `baseline (actual) − spent = saved` checks by hand; a budget pause offers "cover the next render" and "cover the rest"; forecast figures carry backend formulas, UI formulas avoid glyphs the font lacks (Σ, ≈, →) |
 
 ## 2. Background
@@ -244,6 +247,39 @@ So the code decides per shot, in one tested function, before the forecast:
 - [ ] The user can upload their own product photo instead (PNG/JPEG, at most 10 MB, type and size validated); then no anchor credits are spent.
 - [ ] Every shot renders with Magic Hour **image-to-video** from the anchor, so the subject looks the same across shots. The catalog marks which models support image-to-video; the planner only suggests those.
 - [ ] The Drafts screen shows the anchor image; the user can regenerate it once before drafts start (priced, through the gate).
+
+- [ ] Added in V0.7: approval buys **three** photos of the main shot with different framings (`LOOK_TAKES`, 1 to 3). They appear as they finish. The user picks one, and it becomes the frame every shot is built from. "Make another" adds one more, once. The Plan screen says what the photos cost next to Approve, and the forecast, tally and cap all count them.
+
+### F17. A picture of every shot before any video
+
+- [ ] Once the look is picked, or the user uploaded a photo, one picture per shot is made from that frame and the shot's prompt with Magic Hour's AI Image Editor (cheapest editing model in the catalog, `flux-2-klein` at 640px, 5 credits), through the SpendGate.
+- [ ] The run stops and shows all of them. No video is bought until the user accepts. A test proves it.
+- [ ] Each picture can be made again for its price, shown on the button.
+- [ ] Each clip starts from its own picture, so the preview is what gets animated. If a picture could not be made, that shot starts from the picked look.
+- [ ] A plan priced before V0.7 keeps the flow and the price it was approved with. `SHOT_PREVIEWS=false` turns the pictures off.
+
+### F18. Progress as a percentage
+
+- [ ] Planning, photos, pictures, clips and finals show a percentage. It is made of finished steps, plus the time spent on the current step against how long that step usually takes.
+- [ ] "Usually" is the median of recent runs on this computer, or a built-in guess until there are any. The screen says "About", because Magic Hour reports no progress of its own.
+- [ ] A step never counts as finished before it is, so the number slows down when a step runs long, and never shows 100% early.
+
+### F19. Change the finished video by typing
+
+On the Final screen the user presses one shot, or leaves the whole video chosen, and types a
+change in plain words ("a bit darker", "she smiles at the end").
+
+- [ ] The LLM sorts the request into one of three: a **look** change (brightness, contrast, colour, warmth, vignette), a **remake** (what happens in the shot changes), or something the app can't do, which it says in one sentence. It never prices or buys anything.
+- [ ] A look change costs **0 credits**: ffmpeg applies it on this computer. Every look is applied to the clip as it came from Magic Hour, never on top of an earlier look, so quality doesn't wear away and looks add up ("darker", then "warmer").
+- [ ] A remake is a proposal first: which shots, the new prompt of each (editable), and the price. Only those shots are bought, through the SpendGate, after the user presses the price.
+- [ ] When the change is about what is in the picture (not only how it moves), the shot's opening picture is changed first (5 credits, in the price), because a clip can't leave the picture it starts from.
+- [ ] If the remake doesn't fit under the cap, the button says which cap it needs. Pressing it raises the cap to exactly that. Nothing raises it silently.
+- [ ] The current video stays watchable while a remake runs. A shot that fails keeps its old clip and says so; the others are still used.
+- [ ] Every change makes a new version. Earlier versions stay, cost nothing to go back to, and are never overwritten.
+- [ ] Unless the user picks a shot, the words decide which shots change. The planner gets start, middle and end frames of every clip and the shot the player is on.
+- [ ] When the user wants a fault fixed, the plan must name the fault and correct the opening picture. The new picture is checked before its clip is bought; if it is still wrong, the clip is not bought and the user is told what the picture cost.
+- [ ] A shot can be deleted, by button or in words. It costs 0 credits, makes a new version, and the last shot can't be deleted.
+- [ ] Remakes count in "spent" and on both sides of the savings sum, so the savings line still adds up.
 
 ### F15. Per-shot feedback (keep-on-idea, part 4)
 

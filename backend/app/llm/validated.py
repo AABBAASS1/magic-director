@@ -1,16 +1,24 @@
 """validated_call: every LLM answer is checked before anything trusts it.
 
 Order: primary, primary again with the bad answer and the error fed back, then the fallback
-model with the same corrective messages. One `LlmCall` row is committed per attempt, so the
-log survives even when `LlmFailed` is raised. Nothing here touches credits.
+model with the same corrective messages. A refused key or balance stops it at once. One
+`LlmCall` row is committed per attempt, so the log survives even when `LlmFailed` is raised.
+Nothing here touches credits.
 """
 
+import time
 from collections.abc import Callable
 
 from pydantic import BaseModel, ValidationError
 from sqlmodel import Session
 
-from app.llm.client import LlmClient, LlmMessage, LlmReply, LlmUnavailable
+from app.llm.client import (
+    LlmAccountRefused,
+    LlmClient,
+    LlmMessage,
+    LlmReply,
+    LlmUnavailable,
+)
 from app.runs.models import LlmCall
 
 ERROR_FOR_MODEL_MAX = 2000
@@ -42,11 +50,14 @@ def validated_call[T: BaseModel](
     sent = list(messages)
     last_error = "no attempt made"
     for model, is_fallback in ((primary, False), (primary, False), (fallback, True)):
+        started = time.monotonic()
         try:
             reply = client.complete(model, sent, json_schema)
         except LlmUnavailable as exc:
             last_error = str(exc)
             _log(session, run_id, purpose, model, None, False, is_fallback, last_error)
+            if isinstance(exc, LlmAccountRefused):
+                break
             continue
         try:
             result = schema.model_validate_json(reply.content)
@@ -65,7 +76,8 @@ def validated_call[T: BaseModel](
                 },
             ]
             continue
-        _log(session, run_id, purpose, model, reply, True, is_fallback, None)
+        _log(session, run_id, purpose, model, reply, True, is_fallback, None,
+             seconds=time.monotonic() - started)
         return result
     raise LlmFailed(purpose, last_error)
 
@@ -79,6 +91,7 @@ def _log(
     valid: bool,
     is_fallback: bool,
     error: str | None,
+    seconds: float | None = None,
 ) -> None:
     session.add(
         LlmCall(
@@ -91,6 +104,7 @@ def _log(
             valid=valid,
             is_fallback=is_fallback,
             error=error[:ERROR_FOR_LOG_MAX] if error else None,
+            seconds=seconds,
         )
     )
     session.commit()

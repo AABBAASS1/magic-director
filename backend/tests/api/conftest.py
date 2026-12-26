@@ -39,6 +39,10 @@ def settings(tmp_path: Path) -> Settings:
     return Settings(
         database_url=f"sqlite:///{tmp_path / 'test.db'}",
         media_dir=tmp_path / "media",
+        # The flow of plans priced before there were several pictures. tests/previews covers
+        # the default one.
+        look_takes=1,
+        shot_previews=False,
         poll_interval=0,
     )
 

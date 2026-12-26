@@ -25,7 +25,69 @@
   padding: var(--space-16);
 }
 
+/* Three to choose from: side by side, the picked one outlined. */
+.anchorcard--several {
+  width: auto;
+}
+
+.anchorcard__takes {
+  display: flex;
+  gap: var(--space-12);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-16) var(--space-16) 0;
+  border: 0;
+}
+
+.anchorcard__takes:last-child {
+  padding-bottom: var(--space-16);
+}
+
+.anchorcard__takes .frame {
+  flex: 0 1 clamp(7.5rem, 13.5vw, 15rem);
+  width: clamp(7.5rem, 13.5vw, 15rem);
+  border-radius: var(--radius-frame);
+}
+
+.anchorcard__take {
+  cursor: pointer;
+}
+
+.anchorcard__radio {
+  position: absolute;
+  top: var(--space-8);
+  right: var(--space-8);
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--color-action);
+}
+
+.anchorcard__take:has(:checked) {
+  outline: 4px solid var(--color-action);
+  outline-offset: 2px;
+}
+
+.anchorcard__take:has(:focus-visible) {
+  outline: 4px solid var(--color-focus);
+  outline-offset: 5px;
+}
+
+.anchorcard--several .anchorcard__side {
+  flex-flow: row wrap;
+}
+
 @media (max-width: 1000px) {
+  .anchorcard--several {
+    width: 100%;
+  }
+
+  .anchorcard__takes .frame {
+    flex: 1 1 0;
+    width: 0;
+    max-width: 13rem;
+  }
+
   .anchorcard {
     width: 22rem;
   }

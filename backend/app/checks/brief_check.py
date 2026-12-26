@@ -6,7 +6,6 @@ failure becomes "Not checked" and the shot stays approvable. Vision cost is US d
 `LlmCall` rows, never part of the credits tally.
 """
 
-import base64
 import json
 import logging
 from collections.abc import Callable
@@ -19,6 +18,7 @@ from sqlmodel import Session
 from app.checks.frames import FrameError, sample_frames
 from app.config import Settings
 from app.llm.client import LlmClient, LlmMessage
+from app.llm.images import jpeg_part
 from app.llm.validated import LlmFailed, validated_call
 from app.planning.prompts import brief_text, fenced
 from app.planning.schema import Brief
@@ -49,6 +49,9 @@ class BriefVerdict(_Strict):
     items: list[ItemVerdict]
     # Only the avoid items the model actually saw.
     avoid_seen: list[ItemVerdict]
+    # What could not exist as shown ("the can has a plastic screw cap and a pull tab");
+    # None when the shot looks real, and in checks stored before this was asked.
+    broken: str | None = Field(default=None, max_length=120)
 
 
 class StoredCheck(_Strict):
@@ -92,7 +95,13 @@ def vision_messages(brief: Brief, covers: list[str], frames: list[bytes]) -> lis
         "These are 3 frames (start, middle, end) of one draft clip of a short vertical video. "
         "For each item in `items`, say whether it is seen, missing or unclear in the frames, "
         "with a one-line note. Answer with exactly one entry per covered id. In `avoid_seen`, "
-        "list only the avoid items you actually see (empty if none).\n\n"
+        "list only the avoid items you actually see (empty if none).\n"
+        "Then look at the product and the hands on their own, whatever the brief says. In "
+        "`broken`, name the worst thing that could not exist in real life: a part that does not "
+        "belong on that object (a can's lid that peels off like a jar's, a second opening), an "
+        "object that melts, splits or merges with a hand, or extra fingers. Say what is wrong in "
+        "a few words. Use null if the shot looks real; blurry or misspelled lettering is not "
+        "broken.\n\n"
         f"Covered must_show ids: {', '.join(wanted)}\n"
         f"Avoid ids: {', '.join(avoid) or '(none)'}\n"
         "Each id's text is in the brief below.\n\n"
@@ -100,10 +109,7 @@ def vision_messages(brief: Brief, covers: list[str], frames: list[bytes]) -> lis
     )
     content: list[dict[str, object]] = [{"type": "text", "text": text}]
     for frame in frames:
-        encoded = base64.b64encode(frame).decode("ascii")
-        content.append(
-            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{encoded}"}}
-        )
+        content.append(jpeg_part(frame))
     return [
         {"role": "system", "content": "You check video frames against a brief. "
          "Answer with JSON only, matching the schema you are given. No prose."},
@@ -190,11 +196,13 @@ def result_for(brief: Brief, covers: list[str], verdict: BriefVerdict) -> CheckR
     text: dict[str, str] = {item.id: item.text for item in brief.must_show}
     text.update({item.id: item.text for item in brief.avoid})
     missing = [item for item in verdict.items if item.state == "missing"]
-    flagged = bool(missing or verdict.avoid_seen)
+    flagged = bool(missing or verdict.avoid_seen or verdict.broken)
     if missing:
         label = f"{text.get(missing[0].id, missing[0].id)} missing"
     elif verdict.avoid_seen:
         label = f"{text.get(verdict.avoid_seen[0].id, verdict.avoid_seen[0].id)} seen"
+    elif verdict.broken:
+        label = verdict.broken
     else:
         label = ON_BRIEF
     seen = sum(1 for item in verdict.items if item.state == "seen")
@@ -213,6 +221,8 @@ def flag_reason(text: dict[str, str], verdict: BriefVerdict) -> str:
     parts = [f"{text.get(i.id, i.id)} missing: {i.note}" for i in verdict.items
              if i.state == "missing"]
     parts += [f"{text.get(i.id, i.id)} seen: {i.note}" for i in verdict.avoid_seen]
+    if verdict.broken:
+        parts.append(f"this looks wrong and must look like the real object: {verdict.broken}")
     return "; ".join(parts)
 
 

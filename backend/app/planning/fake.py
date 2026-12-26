@@ -2,16 +2,20 @@
 
 import re
 
+from app.assembly.look import Look
 from app.planning.schema import (
     AvoidItem,
     Brief,
     BriefResult,
+    EditableShot,
+    EditPlan,
     MustShow,
     Plan,
     PlanResult,
     RewriteResult,
     RouteResult,
     Shot,
+    ShotEdit,
 )
 
 _LONG_FORM_WORDS = ("documentary", "feature film", "episode", "minutes", "hour-long", "podcast")
@@ -34,6 +38,39 @@ _REASON_MAX = 200
 # "<item> missing: <note>" or "<item> seen: <note>", as written by checks.brief_check.flag_reason.
 _FLAG_PATTERN = re.compile(r"^(.+?) (missing|seen): ")
 
+# Words the demo planner reads as a look change, with what each does at full strength.
+_LOOK_WORDS: tuple[tuple[str, dict[str, int]], ...] = (
+    (r"black and white|greyscale|grayscale|monochrome", {"saturation": -100}),
+    (r"(?:less|reduce|lower) (?:the )?contrast", {"contrast": -30}),
+    (r"(?<!less )(?<!reduce )(?<!lower )contrast", {"contrast": 30}),
+    (r"(?:less|fewer) colou?rs?|muted|faded|desaturat\w*", {"saturation": -30}),
+    (r"more colou?rs?|vivid|vibrant|saturated", {"saturation": 30}),
+    (r"dark\w*|dim\w*|moody|moodier", {"brightness": -30}),
+    (r"bright\w*|light(?:er|en)", {"brightness": 30}),
+    (r"warm\w*|golden", {"warmth": 30}),
+    (r"cool\w*|colder|bluer|blueish", {"warmth": -30}),
+    (r"vignette|dark(?:er)? (?:corners|edges)", {"vignette": 40}),
+)
+_SHOT_PATTERN = re.compile(r"\b(?:shot|scene|part) (\d+)")
+_REMOVE_PATTERN = re.compile(r"(delete|remove|cut)\b")
+_SOUND_PATTERN = re.compile(r"\b(?:music|sound|audio|voice ?over|song|captions?|subtitles?)\b")
+
+
+def _look_from_words(request: str) -> Look:
+    lowered = request.lower()
+    strength = 1.0
+    if re.search(r"\b(?:a bit|a little|slightly|a touch)\b", lowered):
+        strength = 0.5
+    elif re.search(r"\b(?:much|a lot|very|way)\b", lowered):
+        strength = 1.8
+    total = Look()
+    for pattern, change in _LOOK_WORDS:
+        if re.search(rf"\b(?:{pattern})\b", lowered):
+            scaled = {name: max(-100, min(100, round(value * strength)))
+                      if abs(value) < 100 else value for name, value in change.items()}
+            total = total.plus(Look(**scaled))
+    return total
+
 
 def _short_topic(text: str) -> str:
     """The idea trimmed to _TOPIC_CHARS on a word boundary, with "…" if anything was cut."""
@@ -44,6 +81,17 @@ def _short_topic(text: str) -> str:
 
 
 class FakePlanner:
+    """`key_model` renders the middle shot; `simple_model` the other two."""
+
+    # Class defaults, so a test double with its own __init__ still plans.
+    _key_model = "wan-3.0"
+    _simple_model = "ltx-2.5"
+
+    def __init__(self, key_model: str = "wan-3.0", simple_model: str | None = None) -> None:
+        self._key_model = key_model
+        # The demo pairs a strong key shot with cheap ones; any other key model does all three.
+        self._simple_model = simple_model or ("ltx-2.5" if key_model == "wan-3.0" else key_model)
+
     def route(self, idea: str, *, run_id: str | None = None) -> RouteResult:
         lowered = idea.lower()
         if any(word in lowered for word in _LONG_FORM_WORDS):
@@ -86,7 +134,7 @@ class FakePlanner:
                 index=0,
                 description="Hook: a close-up that stops the scroll",
                 prompt=f"Attention-grabbing opening shot, {look}, for: {quoted}",
-                model="ltx-2.5",
+                model=self._simple_model,
                 seconds=4,
                 model_reason="Cheap model is enough for a simple hook",
                 covers=ids[:1],
@@ -95,7 +143,7 @@ class FakePlanner:
                 index=1,
                 description=f"Product moment: {topic}",
                 prompt=f"The main subject in action, detailed and realistic, {look}, for: {quoted}",
-                model="wan-3.0",
+                model=self._key_model,
                 seconds=4,
                 model_reason="The key shot gets the stronger model",
                 covers=middle,
@@ -104,7 +152,7 @@ class FakePlanner:
                 index=2,
                 description="Payoff: the result, then a call to action",
                 prompt=f"Closing shot with a clear call to action, {look}, for: {quoted}",
-                model="ltx-2.5",
+                model=self._simple_model,
                 seconds=4,
                 model_reason="Cheap model is enough for a simple closing shot",
                 covers=ids[:1],
@@ -142,3 +190,27 @@ class FakePlanner:
         room = _PROMPT_MAX - len(addition) - 2
         prompt = f"{base[: max(room, 0)].rstrip(' ,')}, {addition}" if addition else base
         return RewriteResult(prompt=prompt[:_PROMPT_MAX], reason=reason[:_REASON_MAX])
+
+    def edit_video(
+        self, brief: Brief, shots: list[EditableShot], request: str, *,
+        on_screen: int | None = None, run_id: str | None = None
+    ) -> EditPlan:
+        """Known look words are a look change, sound is a no, and anything else is a remake
+        with the user's words added to each prompt."""
+        named = [int(n) for n in _SHOT_PATTERN.findall(request.lower())]
+        shots = [shot for shot in shots if shot.number in named] or shots
+        numbers = [shot.number for shot in shots]
+        if named and _REMOVE_PATTERN.match(request.strip().lower()):
+            return EditPlan(kind="remove", shots=numbers, look=None, edits=[], reason="")
+        if _SOUND_PATTERN.search(request.lower()):
+            return EditPlan(kind="unsupported", shots=[], look=None, edits=[],
+                            reason="Sound and captions can't be changed here.")
+        look = _look_from_words(request)
+        if not look.is_neutral:
+            return EditPlan(kind="look", shots=numbers, look=look, edits=[], reason="")
+        note = request.strip().rstrip(".!")[:500]
+        edits = []
+        for shot in shots:
+            base = shot.prompt.rstrip(" .")[: _PROMPT_MAX - len(note) - 2]
+            edits.append(ShotEdit(number=shot.number, prompt=f"{base}, {note}", picture=None))
+        return EditPlan(kind="remake", shots=numbers, look=None, edits=edits, reason="")

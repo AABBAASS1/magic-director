@@ -19,7 +19,8 @@ class JobSpec:
     resolution: str
     seconds: int
     prompt: str
-    # Video jobs: the anchor image to animate (image-to-video). None for the anchor itself.
+    # The image to start from: the anchor for a shot's picture, the shot's picture (or the
+    # anchor) for a clip. None for the anchor itself.
     image_path: str | None = None
     aspect: str = "9:16"
 
@@ -43,6 +44,10 @@ class ProviderRejected(Exception):
 
 
 class VideoProvider(Protocol):
+    def balance(self) -> int | None:
+        """Credits left in the account, for free; None when there is no limit or no answer."""
+        ...
+
     def quote(self, spec: JobSpec) -> int:
         """Credits this job will cost, before submitting."""
         ...

@@ -24,12 +24,25 @@ Budget = Annotated[int, Field(strict=True, ge=1, le=MAX_BUDGET)]
 
 class CreateRun(BaseModel):
     idea: Idea
+    # Chosen by the client, so it can ask how the planning goes while it waits.
+    id: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")] | None = None
     preset: str | None = Field(default=None, max_length=100)
 
 
 class PlanSettings(BaseModel):
     budget: Budget | None = None
     final_resolution: Literal["480p", "720p", "1080p"] | None = None
+
+
+class AcceptAnchor(BaseModel):
+    """Which photo the user picked; leaving it out keeps the one already chosen."""
+
+    take_id: str | None = None
+
+
+class PlanningOut(BaseModel):
+    # An estimate: finished steps, plus time spent against the usual time.
+    percent: int
 
 
 class ApproveRun(BaseModel):
@@ -61,6 +74,8 @@ class BriefVerdictOut(BaseModel):
     score: float | None
     items: list[ItemVerdictOut]
     avoid_seen: list[ItemVerdictOut]
+    # Something that could not exist as shown; None when nothing looked wrong.
+    broken: str | None = None
 
 
 # Feedback is the user's data: stored as given (after trimming), 1 to 500 characters.
@@ -108,13 +123,21 @@ class ShotOut(BaseModel):
     covers: list[str]
     # Latest review render: a draft, or the full render of a shot that skipped drafting.
     draft_url: str | None
+    # The picture the shot's clip starts from; None when it has none of its own.
+    still_url: str | None = None
     final_url: str | None
+    # Seconds into the finished video where this shot begins; None until it is finished.
+    starts_at: float | None = None
+    # Deleted from the version on screen; its credits were still spent.
+    removed: bool = False
     # Credits really charged for this shot (drafts, re-rolls and its final): the receipt.
     spent: int
     # The same charges as count × unit price, in render order: "2 × 192 + 1 × 720 = 1,104".
     spent_formula: str
     # None until a draft has been checked (and on runs made before Phase 2).
     check: BriefVerdictOut | None = None
+    # How often it was bought again after the video was finished.
+    remakes: int = 0
     # The rewrite waiting for the user's confirm, if any (from feedback or from a flag).
     proposal: PromptChangeOut | None = None
     # Applied and cancelled rewrites, newest first: what changed and why (spec F15).
@@ -131,6 +154,75 @@ class PauseOut(BaseModel):
     to_finish: int | None
     cover_next_budget: int | None
     cover_rest_budget: int | None
+
+
+class TakeOut(BaseModel):
+    """One photo of the main shot the user can pick."""
+
+    id: str
+    url: str
+
+
+class ProgressOut(BaseModel):
+    """The work going on now. `percent` is an estimate; `done` of `total` is a count."""
+
+    percent: int
+    done: int
+    total: int
+    making: Literal["looks", "pictures", "clips", "final", "edit"]
+
+
+class CutOut(BaseModel):
+    """One version of the finished video."""
+
+    id: str
+    number: int
+    # What was asked for; "Original" for the first.
+    note: str
+    current: bool
+
+
+class EditShotOut(BaseModel):
+    """One shot a proposed remake would buy."""
+
+    shot_id: str
+    number: int
+    prompt: str
+    # What changes in the opening picture first; None when it stays.
+    picture: str | None
+    price: int
+
+
+class EditOut(BaseModel):
+    """The newest typed change to the finished video."""
+
+    id: str
+    status: Literal["proposed", "rendering", "done", "failed", "refused"]
+    request: str
+    shots: list[EditShotOut]
+    quote: int
+    # The cap the user has to agree to first; None when the price fits.
+    new_cap: int | None
+    # Credits the account had when this was priced; None when unknown or unlimited.
+    balance: int | None = None
+    message: str | None
+
+
+class EditRequest(BaseModel):
+    request: Feedback
+    # None lets the words decide which shots change.
+    shot_id: str | None = None
+    # The shot the player is on, a hint for words like "this".
+    on_screen: str | None = None
+
+
+class ConfirmEdit(BaseModel):
+    """The numbers on the button the user pressed, and the prompts as they edited them."""
+
+    quote: Annotated[int, Field(strict=True, ge=0)]
+    new_cap: Budget | None = None
+    prompts: dict[str, Annotated[str, StringConstraints(max_length=1000)]] = Field(
+        default_factory=dict, max_length=12)
 
 
 class RunOut(BaseModel):
@@ -152,9 +244,18 @@ class RunOut(BaseModel):
     anchor_source: Literal["generated", "uploaded"]
     # True only between the anchor being made and the first draft starting, once.
     anchor_can_regenerate: bool
+    # Photos of the main shot, oldest first; they appear one by one while they are made.
+    takes: list[TakeOut]
+    take_price: int
+    still_price: int
+    # None while nothing is being made.
+    progress: ProgressOut | None
     shots: list[ShotOut]
     pause: PauseOut | None
     video_url: str | None
+    # Every version of the finished video, oldest first; empty until it is first changed.
+    cuts: list[CutOut] = Field(default_factory=list)
+    edit: EditOut | None = None
     demo_mode: bool
 
 

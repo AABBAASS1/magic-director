@@ -18,23 +18,26 @@ import { ShotCostBars } from "../components/Charts";
 import { BriefNode } from "../components/BriefNode";
 import { Canvas, CanvasColumn } from "../components/Canvas";
 import { fanWires } from "../lib/wire";
-import { firstRenderWords } from "../lib/anchor";
+import { firstRenderCost } from "../lib/anchor";
 import { formatCredits, formatRate } from "../lib/format";
+import { planFailed } from "../lib/stage";
+import { IdeaScreen } from "./IdeaScreen";
 import "./PlanScreen.css";
 
 const RESOLUTIONS: FinalResolution[] = ["480p", "720p", "1080p"];
 
 /**
- * What pressing Approve starts. With a generated anchor it makes only the first frame
- * and then waits for the user's OK; with the user's own photo the clips start at once,
- * counted from the backend's per-shot draft policy.
+ * What pressing Approve buys: only the first thing, because each later one waits for an OK of
+ * its own. Photos to pick from; with the user's own photo, the shot pictures or the clips.
  */
 function startsNow(forecast: Forecast, ownPhoto: boolean): string {
-  const anchor = forecast.anchor ?? 0;
-  if (anchor > 0 && !ownPhoto) {
-    return `First frame now (${formatCredits(anchor)} credits). Clips wait for your OK.`;
-  }
-  return `Starts now: ${firstRenderWords(forecast)}.`;
+  const [what, cost] =
+    (forecast.anchor ?? 0) > 0 && !ownPhoto
+      ? [(forecast.takes ?? 1) > 1 ? `${forecast.takes} photos` : "One photo", forecast.anchor ?? 0]
+      : (forecast.stills ?? 0) > 0
+        ? ["Shot pictures", forecast.stills ?? 0]
+        : ["Clips", firstRenderCost(forecast)];
+  return `${what} first, ${formatCredits(cost)} credits`;
 }
 
 /** How long "Total changed from 1,872 to 576" stays on screen after a setting is re-priced. */
@@ -66,18 +69,10 @@ export function PlanScreen() {
     );
   }
 
-  if (run.status === "FAILED" && !run.forecast) {
-    return (
-      <div className="screen">
-        <h1 className="screen__title">The plan didn't work</h1>
-        <p className="screen__error" role="alert">
-          {run.failure_reason ?? "The planner stopped before it made a plan."}
-        </p>
-        <p>
-          Nothing was spent. <Link to="/">Try another idea</Link>
-        </p>
-      </div>
-    );
+  if (planFailed(run)) {
+    const reason = run.failure_reason ?? "The planner stopped before it made a plan.";
+    // The key clears "Planning…" when trying again leads to another failed run.
+    return <IdeaScreen key={run.id} failed={{ idea: run.idea, reason }} />;
   }
 
   if (!run.forecast) {
@@ -365,8 +360,8 @@ function DecisionBar({
                   ? `Approve, up to ${formatCredits(run.budget)}`
                   : "Approve"}
             </button>
-            {/* The next screen shows this step by step, so here it is only spoken. */}
-            <p className="visually-hidden" id="approve-starts">
+            {/* What this press buys: the rest waits for an OK of its own. */}
+            <p className="field__hint" id="approve-starts">
               {startsNow(forecast, run.anchor_source === "uploaded" && run.anchor_url !== null)}
             </p>
           </div>
@@ -716,10 +711,23 @@ function CostSection({
  * Each figure carries the backend's formula verbatim, so it can be checked by hand.
  */
 function ForecastTable({ forecast }: { forecast: Forecast }) {
+  const pictures = (forecast.anchor ?? 0) + (forecast.stills ?? 0);
   return (
     <table className="breakdown">
       <caption className="breakdown__caption">Forecast at {forecast.final_resolution}</caption>
       <tbody>
+        {pictures > 0 && (
+          <tr>
+            <th scope="row">
+              <span className="swatch" />
+              Pictures <span className="breakdown__formula">{forecast.anchor_formula}</span>{" "}
+              {(forecast.stills ?? 0) > 0 && (
+                <span className="breakdown__formula">{forecast.stills_formula}</span>
+              )}
+            </th>
+            <td className="num">{formatCredits(pictures)}</td>
+          </tr>
+        )}
         <tr>
           <th scope="row">
             <span className="swatch swatch--drafts" />
