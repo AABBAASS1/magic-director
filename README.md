@@ -7,14 +7,20 @@ exactly what it will cost in credits, and spends nothing until you approve. Then
 renders cheap drafts first, checks each draft against your brief with a vision model,
 and only pays for full quality on shots that actually match your idea.
 
-![Imagine Engine demo: idea to plan to drafts to final video](docs/screenshots/demo.gif)
+![A real run, sped up: idea, plan, pictures, clips, final video, then deleting two shots](docs/screenshots/demo.gif)
 
-> **Honest status: this is a working concept, not a production integration.**
-> The planner, the budget math, the spend gate and the on-idea check are real, tested code.
-> **The demo above uses a fake video provider.** Its clips are short 3D scenes made for the
-> demo (`scripts/demo-clips`), not AI output, and in demo mode the check's verdict is scripted
-> too. A real Magic Hour API provider is built and tested against mocked answers; it is off by
-> default (see [Real video](#real-video-spends-credits)).
+> **Honest status: a working concept, not an official Magic Hour product.**
+> The recording above is a real run, sped up: real planner, real Magic Hour clips, real credits.
+> So far it has finished two real videos at 480p, for 453 and 400 credits, each under a 500 cap.
+> Neither run saved credits: at 480p, which was the only size used, a draft costs the same as the
+> final clip. The savings in the demo screenshots come from the scripted demo, at 1080p.
+> **Out of the box the app runs in demo mode,** with a fake video provider and a scripted
+> planner, so you can try it for free. Its clips are short 3D scenes (`scripts/demo-clips`), not
+> AI output. To make real video, see [Real video](#real-video-spends-credits).
+>
+> Known flaw: the video model still draws things wrong. In one real run a can's lid came off in
+> two pieces, and a 72-credit remake didn't fix it. The planner now looks at the frames and
+> redraws the opening picture first, but that fix has only been tested with mocked answers.
 
 ## The problem
 
@@ -35,7 +41,7 @@ that plans a whole video and protects your credits while it does.
 | **3. Pictures** | Three photos of the main shot. Pick one, and it keeps the subject the same across shots (or upload your own for free). Then one picture of every shot, each of which you can redo. No video is bought until you press "Make the clips". | [photos](docs/screenshots/3-first-frame.jpg), [shot pictures](docs/screenshots/4-pictures.jpg) |
 | **4. Drafts + check** | Cheap drafts render onto a canvas. A shot that is fine runs straight to the final video. A vision model checks frames from each draft against the brief. A shot that misses ("the product in use missing") is drawn large, and its line goes through a suggested fix with a price. Nothing re-renders without your click. | [flagged](docs/screenshots/4-drafts-flagged.jpg), [fixed](docs/screenshots/5-fixed.jpg) |
 | **5. Final** | Full quality only for approved shots, stitched into one MP4, with a receipt that shows the math: spent, forecast, and credits saved versus rendering everything at full quality. | [final](docs/screenshots/7-final.jpg), [receipt](docs/screenshots/8-receipt.jpg) |
-| **6. Change it** | Press one shot of the finished video and type what should happen instead ("make their hand shake"). It comes back as an editable prompt with a price, and the new cap if one is needed. Only that shot is remade, then all of them are joined again. A look ("a bit darker") is free. Every version is kept. | [change a shot](docs/screenshots/9-change-a-shot.jpg) |
+| **6. Change it** | Type what should change ("make their hand shake"). The planner looks at the clips and works out which shot you mean, or you press one. It comes back as an editable prompt with a price, and the new cap if one is needed. Only that shot is remade, then all of them are joined again. A look ("a bit darker") and deleting a shot are free. Every version is kept. | [change a shot](docs/screenshots/9-change-a-shot.jpg) |
 
 <p>
   <img src="docs/screenshots/2-plan.jpg" width="49%" alt="Plan: the brief, three shots and the price, joined by dotted lines">
@@ -64,7 +70,7 @@ that plans a whole video and protects your credits while it does.
   enough that drafting could not save money, so estimated savings are never negative.
 - **Providers behind one interface.** `backend/app/providers/base.py`. A fake provider
   runs tests and demo mode, a Magic Hour provider makes real video; tests never call a paid API.
-- **Numbers:** 420 backend tests and 278 frontend tests, `mypy --strict`, ruff, typed
+- **Numbers:** 569 backend tests and 311 frontend tests, `mypy --strict`, ruff, typed
   React. Clean layers: API, services, domain, providers and persistence.
 
 ## Stack
@@ -143,7 +149,7 @@ npm run dev
 
 Demo mode (`DEMO_MODE=true`, the default) uses a fake video provider and a fake planner and
 needs no API keys. Nothing is charged and nothing leaves your computer.
-Video stays fake even when you add an OpenRouter key (see "Using OpenRouter" below).
+In demo mode video stays fake even when you add an OpenRouter key (see "Using OpenRouter" below).
 
 ### Real video (spends credits)
 
@@ -157,7 +163,7 @@ Video stays fake even when you add an OpenRouter key (see "Using OpenRouter" bel
 A 3-shot, 12-second video on `ltx-2.5` at 480p is 318 credits (15 for three photos, 15
 for the shot pictures, 96 per shot). The Plan screen forecasts 462 because it sets aside credits for re-rolls. The server
 refuses to start in this mode unless `HOST` is this computer only, because the app has no login.
-Your prompts and first frame are sent to Magic Hour. Real runs use their own database.
+Your prompts and the pictures each clip starts from are sent to Magic Hour. Real runs use their own database.
 
 ### The demo, A to Z
 
@@ -172,10 +178,12 @@ Open `http://localhost:5173` after `npm run dev`, with no keys set.
 4. **Drafts.** Shot 2 comes back flagged ("the product in use missing"), joined by an orange
    line to a suggested fix. "See prompt" shows the old and new prompt with the changes
    marked. Press "Apply fix 192". The new draft passes the check. Press "Make final".
-5. **Final.** Full-quality renders for the approved shots, then download the MP4. Receipt shows where every credit went.
-6. **Change it.** Type a change (press a shot first to aim it, or delete that shot), check the prompt and its price, then press Remake. If your Magic Hour balance is too low, the
-   screen says so and nothing is bought. In demo mode the remade
-   clip is the same bundled one; a look change ("a bit darker") really shows.
+5. **Final.** Full-quality renders for the approved shots, then download the MP4. Receipt shows
+   where every credit went.
+6. **Change it.** Type a change (press a shot first to aim it, or to delete it), check the
+   prompt and its price, then press Remake. If your Magic Hour balance is too low, the screen
+   says so and nothing is bought. In demo mode the remade clip is the same bundled one; a look
+   change ("a bit darker") really shows.
 
 ### Demo numbers
 
@@ -194,9 +202,8 @@ the times recorded on this computer. It never shows 100% before the work is done
 
 ### Upgrading
 
-There are no database migrations yet. After pulling a new version, stop the app and
-delete the `data/` folder (the database and rendered clips; or wherever `DATABASE_URL`
-and `MEDIA_DIR` point), then start again.
+Stop the app, `git pull`, and start it again. New database columns are added on start, so your
+finished videos stay. A change that needs a real migration would stop the start with an error.
 
 ## Test
 
@@ -255,10 +262,14 @@ models no longer works.
 - the shot prompts, when a shot is rewritten;
 - the feedback text you type, or the "missing" note from the check when you accept a
   suggested fix;
-- for the vision check, 3 JPEG frames (start, middle, end, longest side 512 px) from each
-  draft clip, with the brief items they are checked against.
+- for the vision check, 3 JPEG frames (start, middle, end, longest side 768 px) from each
+  draft clip, with the brief items they are checked against;
+- when you change the finished video, the change you typed, and 3 frames (longest side 512 px)
+  of each clip it may be about;
+- when a shot's opening picture is redrawn, the old and the new picture. If you uploaded your
+  own photo, the old picture can be that photo.
 
-Nothing else is sent: no API keys, no uploaded anchor photo, no video files. Don't paste
+Nothing else is sent: no API keys and no video files. Don't paste
 anything into the idea or feedback boxes that you wouldn't send to a third-party LLM
 provider. LLM cost is US dollars (shown in the receipt) and is kept apart from Magic Hour
 credits.
