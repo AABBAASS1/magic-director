@@ -18,9 +18,6 @@ and only pays for full quality on shots that actually match your idea.
 > planner, so you can try it for free. Its clips are short 3D scenes (`scripts/demo-clips`), not
 > AI output. To make real video, see [Real video](#real-video-spends-credits).
 >
-> Known flaw: the video model still draws things wrong. In one real run a can's lid came off in
-> two pieces, and a 72-credit remake didn't fix it. The planner now looks at the frames and
-> redraws the opening picture first, but that fix has only been tested with mocked answers.
 
 ## The problem
 
