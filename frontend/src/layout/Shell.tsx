@@ -8,7 +8,7 @@ import "./Shell.css";
 
 /**
  * The frame around every screen: the name, what this is (a concept, in demo mode), and the
- * steps of the open run. Asks /api/health once so the demo label reflects the backend.
+ * steps of the open run. Asks /api/health once so the label (demo, or real credits) reflects the backend.
  */
 export function Shell() {
   const [health, setHealth] = useState<Health | null>(null);
@@ -51,6 +51,7 @@ export function Shell() {
                 <span className="visually-hidden">, nothing is charged</span>
               </>
             )}
+            {health?.demo_mode === false && " · real credits"}
           </p>
           <StepNav runStage={runStage} />
         </div>

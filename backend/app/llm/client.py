@@ -30,6 +30,10 @@ class LlmUnavailable(Exception):
     """
 
 
+class LlmAccountRefused(LlmUnavailable):
+    """The key or the balance was refused, so asking again or asking another model can't help."""
+
+
 class LlmClient(Protocol):
     def complete(
         self, model: str, messages: list[LlmMessage], json_schema: dict[str, Any] | None

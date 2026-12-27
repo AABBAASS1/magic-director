@@ -62,6 +62,35 @@ describe("RunLayout", () => {
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
   });
 
+  function openFailedPlan(step: string) {
+    const run = makeRun({ status: "FAILED", forecast: null, tally: null, shots: [] });
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(run)));
+    render(
+      <MemoryRouter initialEntries={[`/runs/run-1/${step}`]}>
+        <Routes>
+          <Route path="/runs/:id" element={<RunLayout />}>
+            <Route path="plan" element={<p>plan screen</p>} />
+            <Route path="drafts" element={<p>drafts screen</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    return advance(0);
+  }
+
+  it("a failed plan's tally is one figure, and nothing floats above the screen", async () => {
+    await openFailedPlan("plan");
+    expect(screen.getByRole("complementary", { name: "Credits tally" })).toHaveTextContent(
+      /^0 credits spent$/,
+    );
+    expect(screen.queryByRole("link", { name: "Start a new run" })).not.toBeInTheDocument();
+  });
+
+  it("a failed plan opens on Plan from any link, since it has no drafts", async () => {
+    await openFailedPlan("drafts");
+    expect(screen.getByText("plan screen")).toBeInTheDocument();
+  });
+
   it("an unknown run says it doesn't exist and links to the recent runs", async () => {
     vi.stubGlobal(
       "fetch",
@@ -135,6 +164,25 @@ describe("Shell and IdeaLayout", () => {
     );
     const about = (await screen.findByText(", nothing is charged")).closest("p");
     expect(about).toHaveTextContent("Concept for Magic Hour · demo videos, nothing is charged");
+  });
+
+  it("says when credits are real", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ status: "ok", demo_mode: false, default_budget: 500 })),
+    );
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route element={<Shell />}>
+            <Route index element={<p>idea screen</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText(/real credits/)).toHaveTextContent(
+      "Concept for Magic Hour · real credits",
+    );
   });
 
   it("test_concept_label_in_top_bar: says it is a concept for Magic Hour, claims nothing official", () => {

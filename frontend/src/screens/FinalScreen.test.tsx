@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -85,7 +85,7 @@ describe("FinalScreen", () => {
 
     // One credits line on this screen: the money line, so the tally line steps aside.
     expect(screen.queryByRole("complementary", { name: "Credits tally" })).not.toBeInTheDocument();
-    expect(screen.getByText(/^Spent/).closest("p")).toHaveTextContent("Spent 1,680·Saved 336");
+    expect(screen.getByText(/^Spent/).closest("p")).toHaveTextContent("Spent 1,680 Saved 336");
     await userEvent.setup().click(screen.getByText("Receipt"));
     expect(screen.getByText(ACTUAL_FORMULA)).toBeVisible();
     expect(screen.getByRole("link", { name: "Download MP4" })).toHaveAttribute(
@@ -139,6 +139,102 @@ describe("FinalScreen", () => {
     expect(primaries[0]).toHaveAccessibleName("Download MP4");
   });
 
+  describe("the player and the picked shot agree", () => {
+    // Real clips run a little over the plan's seconds.
+    const starts = [0, 4.04, 8.08];
+    const clips = shotsWith("FINAL_READY").map((shot, index) => ({
+      ...shot,
+      final_url: `/${shot.id}.mp4`,
+      starts_at: starts[index],
+    }));
+    const player = () => screen.getByLabelText<HTMLVideoElement>("Final video");
+
+    it("pressing a shot shows it, past the last frame of the one before", async () => {
+      renderStep("final", <FinalScreen />, { ...finishedRun(), shots: clips });
+      const second = screen.getByRole("button", { name: "Change shot 2", pressed: false });
+      await userEvent.click(second);
+      expect(second).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("radio", { name: "Shot 2" })).toBeChecked();
+      expect(screen.getByRole("textbox", { name: "Change shot 2" })).toHaveFocus();
+      expect(player().currentTime).toBeGreaterThan(4.04);
+      expect(player().currentTime).toBeLessThan(4.2);
+    });
+
+    it("moving the player picks the shot it lands on", async () => {
+      renderStep("final", <FinalScreen />, { ...finishedRun(), shots: clips });
+      await userEvent.click(screen.getByRole("radio", { name: "Shot 2" }));
+      player().currentTime = 9;
+      fireEvent.seeked(player());
+      expect(screen.getByRole("radio", { name: "Shot 3" })).toBeChecked();
+      player().currentTime = 4.02;
+      fireEvent.timeUpdate(player());
+      expect(screen.getByRole("radio", { name: "Shot 1" })).toBeChecked();
+    });
+
+    it("starts on Auto and leaves it alone while the video plays", () => {
+      renderStep("final", <FinalScreen />, { ...finishedRun(), shots: clips });
+      player().currentTime = 9;
+      fireEvent.timeUpdate(player());
+      expect(screen.getByRole("radio", { name: /^Auto/ })).toBeChecked();
+    });
+
+    it("opens a new version on what changed", () => {
+      renderStep("final", <FinalScreen />, {
+        ...finishedRun(),
+        shots: clips,
+        edit: {
+          id: "e", status: "done", request: "r", quote: 72, new_cap: null, message: null,
+          shots: [{ shot_id: clips[1].id, number: 2, prompt: "p", picture: null, price: 72 }],
+        },
+      });
+      fireEvent.loadedMetadata(player());
+      expect(player().currentTime).toBeGreaterThan(4.04);
+    });
+
+    it("leaves a deleted shot out of the canvas and the player", async () => {
+      const without = clips.map((shot, index) => ({
+        ...shot, removed: index === 1, starts_at: [0, null, 4.04][index],
+      }));
+      renderStep("final", <FinalScreen />, { ...finishedRun(), shots: without });
+      expect(screen.queryByRole("button", { name: "Change shot 2" })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Change shot 3" }));
+      expect(player().currentTime).toBeCloseTo(4.1);
+    });
+
+    it("a waiting remake shows its own shot, and no other can be pressed", () => {
+      renderStep("final", <FinalScreen />, {
+        ...finishedRun(),
+        shots: clips,
+        edit: {
+          id: "e", status: "proposed", request: "r", quote: 72, new_cap: null, message: null,
+          shots: [{ shot_id: clips[2].id, number: 3, prompt: "p", picture: null, price: 72 }],
+        },
+      });
+      expect(player().currentTime).toBeGreaterThan(8.08);
+      expect(screen.getByRole("button", { name: "Change shot 3" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("button", { name: "Change shot 1" })).toBeDisabled();
+    });
+  });
+
+  it("keeps the video on screen, with one primary action, while a remake waits for its yes", () => {
+    renderStep("final", <FinalScreen />, {
+      ...finishedRun(),
+      edit: {
+        id: "edit-1",
+        status: "proposed",
+        request: "make their hand shake",
+        shots: [{ shot_id: "shot-1", number: 2, prompt: "p", picture: null, price: 72 }],
+        quote: 72,
+        new_cap: null,
+        message: null,
+      },
+    });
+    expect(screen.getByLabelText("Final video")).toBeInTheDocument();
+    const primaries = document.querySelectorAll(".button--primary");
+    expect(primaries).toHaveLength(1);
+    expect(primaries[0]).toHaveTextContent("Remake shot 2");
+  });
+
   it("says when the run went over its forecast", () => {
     const run = finishedRun();
     run.tally = { ...run.tally!, spent: 2016, predicted: 1872 };
@@ -178,12 +274,16 @@ describe("FinalScreen", () => {
     renderStep(
       "final",
       <FinalScreen />,
-      makeRun({ status: "FINALIZING", forecast: makeForecast(), shots }),
+      makeRun({
+        status: "FINALIZING",
+        forecast: makeForecast(),
+        shots,
+        progress: { percent: 81, done: 2, total: 3, making: "final" },
+      }),
     );
 
-    const progress = screen.getByRole("progressbar", { name: "Full-quality shots ready" });
-    expect(progress).toHaveAttribute("value", "2");
-    expect(progress).toHaveAttribute("max", "3");
+    const progress = screen.getByRole("progressbar");
+    expect(progress).toHaveAttribute("aria-valuetext", "About 81%");
     expect(screen.getByRole("status")).toHaveTextContent("2 of 3 shots ready");
     // Each shot says where it is; the drafted one is the render in progress.
     const list = screen.getByRole("list", { name: "Shots" });

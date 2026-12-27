@@ -25,11 +25,15 @@ describe("stageOf: the step where a run's work is", () => {
     ["DRAFTING", "drafts"],
     ["DRAFTS_READY", "drafts"],
     ["PAUSED_BUDGET", "drafts"],
-    ["FAILED", "drafts"],
+    ["FAILED", "drafts"], // while rendering; a failed plan is below
     ["FINALIZING", "final"],
     ["FINAL_READY", "final"],
   ])("%s is on %s", (status, slug) => {
-    expect(stageOf(makeRun({ status, pause: status === "PAUSED_BUDGET" ? PAUSE : null }))).toBe(slug);
+    expect(stageOf(makeRun({ status, forecast: makeForecast(), pause: status === "PAUSED_BUDGET" ? PAUSE : null }))).toBe(slug);
+  });
+
+  it("a run that failed before it had a plan is on Plan", () => {
+    expect(stageOf(makeRun({ status: "FAILED", forecast: null }))).toBe("plan");
   });
 
   it("a pause during full quality is on Final", () => {
@@ -163,8 +167,18 @@ describe("nowNext: what is happening now and what you do next", () => {
     expect(nowNext(run, "plan").next).toEqual({ kind: "go", to: "final", label: "See your video" });
   });
 
+  it("FAILED without a plan: Plan itself has the way on, other steps lead there", () => {
+    const run = makeRun({ status: "FAILED", forecast: null, tally: null });
+    expect(nowNext(run, "plan")).toEqual({
+      activity: "stopped",
+      now: "The plan didn't work. Nothing was spent",
+      next: { kind: "none", label: "Try again" },
+    });
+    expect(nowNext(run, "drafts").next).toEqual({ kind: "go", to: "plan", label: "Go to Plan" });
+  });
+
   it("FAILED: says it stopped and offers a new run", () => {
-    const answer = nowNext(makeRun({ status: "FAILED" }), "drafts");
+    const answer = nowNext(makeRun({ status: "FAILED", forecast: makeForecast() }), "drafts");
     expect(answer).toEqual({
       activity: "stopped",
       now: "Stopped: this run failed. Nothing more is spent",

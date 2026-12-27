@@ -37,7 +37,7 @@ def _duration_seconds(ffmpeg: str, video: Path) -> float:
     return duration
 
 
-def sample_frames(video: Path, count: int = 3, max_side: int = 512) -> list[bytes]:
+def sample_frames(video: Path, count: int = 3, max_side: int = 768) -> list[bytes]:
     """Return `count` JPEG frames spread from 5% to 95% of the clip's duration.
 
     Each frame is scaled so its longest side is at most `max_side` (aspect kept).

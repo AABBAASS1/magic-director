@@ -34,7 +34,7 @@ export function OnBriefChips({
   const nameOf = (id: string) => names.get(id) ?? id;
 
   const items = check.items.filter((item) => covers.includes(item.id));
-  if (items.length === 0 && check.avoid_seen.length === 0) {
+  if (items.length === 0 && check.avoid_seen.length === 0 && !check.broken) {
     return <p className="chips__quiet">{check.flagged ? check.label : "On brief"}</p>;
   }
 
@@ -61,6 +61,12 @@ export function OnBriefChips({
           {`${nameOf(item.id)} showed up`}
         </li>
       ))}
+      {check.broken && (
+        <li className="chip chip--missing">
+          <Mark kind="missing" />
+          {check.broken}
+        </li>
+      )}
     </ul>
   );
 }

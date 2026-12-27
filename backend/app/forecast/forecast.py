@@ -91,6 +91,11 @@ class Forecast(BaseModel):
     # The anchor image, made once before the drafts; 0 for an uploaded photo and for
     # forecasts saved before the anchor existed.
     anchor: int = 0
+    # How many photos `anchor` buys to choose from; 1 on forecasts saved before there were
+    # several. The run follows its forecast, so it only ever does what was priced.
+    takes: int = 1
+    # One picture per shot before any video; 0 when they are off, and on older forecasts.
+    stills: int = 0
     drafts: int
     rerolls: int
     finals: int
@@ -122,7 +127,16 @@ class Forecast(BaseModel):
     def anchor_formula(self) -> str:
         if self.anchor == 0:
             return "anchor image = your own photo, no credits = 0"
+        if self.takes > 1:
+            return f"first photos = {self.takes} × {self.anchor // self.takes:,} = {self.anchor:,}"
         return f"anchor image = one still of the subject, made once = {self.anchor:,}"
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def stills_formula(self) -> str:
+        count = len(self.shots)
+        each = self.stills // count if count else 0
+        return f"shot pictures = {count} shots × {each:,} = {self.stills:,}"
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -151,6 +165,12 @@ class Forecast(BaseModel):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def total_formula(self) -> str:
+        if self.takes > 1 or self.stills:
+            return (
+                f"total = first photos + shot pictures + drafts + re-rolls + full quality = "
+                f"{self.anchor:,} + {self.stills:,} + {self.drafts:,} + {self.rerolls:,} + "
+                f"{self.finals:,} = {self.total:,}"
+            )
         return (
             f"total = anchor image + drafts + re-rolls + full quality = {self.anchor:,} + "
             f"{self.drafts:,} + {self.rerolls:,} + {self.finals:,} = {self.total:,}"
@@ -171,9 +191,12 @@ def forecast(
     reroll_rate: float,
     reroll_source: str,
     anchor: int = 0,
+    takes: int = 1,
+    still: int = 0,
 ) -> Forecast:
-    """Price a plan. `anchor` is the anchor image's credits (0 for an uploaded photo), added
-    to the total and to the baseline alike, since plain rendering needs the image too.
+    """Price a plan. `anchor` is one anchor image's credits (0 for an uploaded photo), bought
+    `takes` times; `still` is one shot picture's. Both go into the total and the baseline
+    alike, since they are bought whether or not the clips are drafted first.
     Raises ValueError if a shot's model, resolution or length is unsupported."""
     shot_forecasts: list[ShotForecast] = []
     drafted: list[tuple[int, int, int]] = []
@@ -203,11 +226,15 @@ def forecast(
     finals = sum(s.final for s in shot_forecasts)
     # A skipped shot re-rolls at full price, so its full cost joins the re-roll base.
     rerolls = ceil_times(reroll_rate, drafts + sum(direct_full))
-    total = anchor + drafts + rerolls + finals
-    baseline = anchor + finals + ceil_times(reroll_rate, finals)
+    looks = anchor * takes
+    stills = still * len(shots)
+    total = looks + stills + drafts + rerolls + finals
+    baseline = looks + stills + finals + ceil_times(reroll_rate, finals)
     savings = [drafts_caught(drafted, direct_full, reroll_rate)]
     return Forecast(
-        anchor=anchor,
+        anchor=looks,
+        takes=takes,
+        stills=stills,
         drafts=drafts,
         rerolls=rerolls,
         finals=finals,

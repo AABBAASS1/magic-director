@@ -6,9 +6,10 @@ so these prompts describe intent and rules, not field layouts. The LLM only plan
 
 from app.catalog.catalog import Catalog
 from app.llm.client import LlmMessage
-from app.planning.schema import Brief, Shot
+from app.llm.images import jpeg_part
+from app.planning.schema import Brief, EditableShot, Shot
 
-PROMPT_VERSION = "2026-12-14.4"
+PROMPT_VERSION = "2026-12-26.1"
 
 _SYSTEM = (
     "You plan short vertical videos (Shorts / UGC style, 9:16). "
@@ -31,6 +32,16 @@ def fenced(tag: str, text: str) -> str:
 
 def _messages(user: str) -> list[LlmMessage]:
     return [{"role": "system", "content": _SYSTEM}, {"role": "user", "content": user}]
+
+
+# The video model draws what the words say, so a wrong part named in a prompt gets drawn.
+_REAL_OBJECTS = (
+    "- Name only parts the object really has. A drink can has a flat metal lid with a pull tab: "
+    "no cap, cork or screw top. If the user's word does not fit the object, work out which part "
+    "they mean (the \"cap\" of a can is its lid) and use the right word.\n"
+    "- If the user says something looks wrong or asks to fix it, describe how it really looks and "
+    "works in plain detail. Do not add an action of someone repairing it.\n"
+)
 
 
 def route_messages(idea: str) -> list[LlmMessage]:
@@ -91,7 +102,8 @@ def plan_messages(idea: str, brief: Brief, preset: str | None, catalog: Catalog)
         "- Only use ids from the brief in covers. Respect the avoid list.\n"
         "- Pick each shot's model from the list below, with a short model_reason. Prefer the "
         "cheaper model for simple shots and spend more only on the key shot.\n"
-        "- seconds must be a length the chosen model allows.\n\n"
+        "- seconds must be a length the chosen model allows.\n"
+        f"{_REAL_OBJECTS}\n"
         f"Image-to-video models (credits per output second):\n{catalog_lines(catalog)}\n\n"
         f"{preset_line}{fenced('brief', brief_text(brief))}\n\n{fenced('idea', idea)}"
     )
@@ -100,10 +112,68 @@ def plan_messages(idea: str, brief: Brief, preset: str | None, catalog: Catalog)
 def rewrite_messages(brief: Brief, shot: Shot, feedback: str) -> list[LlmMessage]:
     return _messages(
         "Rewrite the prompt of ONE shot to apply the user's feedback. Change only the prompt; "
-        "keep what the shot covers. Answer with the new prompt and a one-line reason.\n\n"
+        "keep what the shot covers. Answer with the new prompt and a one-line reason.\n"
+        f"{_REAL_OBJECTS}\n"
         f"{fenced('brief', brief_text(brief))}\n\n"
         f"Shot {shot.index}: {shot.description}\n"
         f"Covers: {', '.join(shot.covers) or '(nothing)'}\n"
         f"Current prompt: {shot.prompt}\n\n"
         f"{fenced('feedback', feedback)}"
     )
+
+
+def edit_messages(
+    brief: Brief, shots: list[EditableShot], request: str,
+    frames: dict[int, list[bytes]] | None = None, on_screen: int | None = None,
+) -> list[LlmMessage]:
+    listed = "\n\n".join(
+        f"Shot {shot.number}: {shot.description}\nPrompt: {shot.prompt}\n"
+        f"Look now: {shot.look.model_dump_json()}"
+        for shot in shots
+    )
+    text = (
+        "The user watched the finished video and typed a change, often a rough one. Its shots "
+        "are below, with frames of each clip when there are any. Look at the frames first, "
+        "work out what the user means, then decide which kind of change it is.\n"
+        '- "remake": what happens in a shot changes, or what is in it (someone moves, an object, '
+        "a place, the framing). Put one entry per changed shot in edits, with the shot's whole "
+        "new prompt: open with the requested action, keep the rest of the shot, and drop any "
+        "words that contradict the request.\n"
+        '- "look": only the picture\'s brightness, contrast, colour or warmth changes. Give the '
+        "amount to ADD to the look the shot has now: about 20 for a bit, 40 for a plain request, "
+        "65 for a lot. -100 saturation is black and white. Leave edits empty.\n"
+        '- "remove": the user wants whole shots deleted from the video. Leave edits empty.\n'
+        '- "unsupported": sound, music, voice, captions, or the length or order of the shots. '
+        "Say in one short sentence what can't be changed here.\n"
+        "Rules:\n"
+        "- If a request asks for both an action and a look, answer remake.\n"
+        "- shots lists only the shots that must change. For a fault, those are the shots whose "
+        "frames show it. A look with no shot named means every shot. If the words fit several "
+        "shots equally well, take the one the player is on.\n"
+        "- Make the change easy to see: the result must differ from the frames in a way the "
+        "user notices at once.\n"
+        "- Each clip plays on from an opening picture, which is its first frame. If something "
+        "must look different from the first frame on (another colour, object, place or outfit), "
+        "put that change in picture as a short instruction to an image editor. If only the "
+        "action changes, picture is null.\n"
+        "- If something is drawn wrong, say what in problem, in plain words for the user (\"the "
+        "lid comes off in two pieces\"). It is then wrong in the opening picture too, or the "
+        "action caused it: picture must describe the correct object in full, and the prompt "
+        "must drop the action that broke it for a simple one that can't. Otherwise problem is "
+        "null.\n"
+        "- Prompt and picture must agree. An object that is already open in the picture can't "
+        "be opened in the clip: draw it closed, or don't open it.\n"
+        f"{_REAL_OBJECTS}"
+        "- look is null unless the kind is look. reason is one short sentence.\n\n"
+        f"{fenced('brief', brief_text(brief))}\n\n{listed}\n\n"
+        + (f"The player is on shot {on_screen}.\n\n" if on_screen is not None else "")
+        + fenced("change", request)
+    )
+    content: list[dict[str, object]] = [{"type": "text", "text": text}]
+    for number, pictures in (frames or {}).items():
+        if pictures:
+            content.append({"type": "text", "text": f"Shot {number}, start to end:"})
+            content.extend(jpeg_part(picture) for picture in pictures)
+    if len(content) == 1:
+        return _messages(text)
+    return [{"role": "system", "content": _SYSTEM}, {"role": "user", "content": content}]

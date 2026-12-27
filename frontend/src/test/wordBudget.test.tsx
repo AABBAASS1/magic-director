@@ -40,6 +40,17 @@ const base = { brief, forecast: makeForecast() };
 
 const SCREENS: [name: string, step: "plan" | "drafts" | "final", Screen: ComponentType, run: RunOut, limit: number][] = [
   ["Plan", "plan", PlanScreen, makeRun({ ...base, shots: makeShots() }), 70],
+  [
+    "Shot pictures",
+    "drafts",
+    DraftsScreen,
+    makeRun({
+      ...base,
+      status: "PREVIEWS_READY",
+      shots: makeShots().map((shot) => ({ ...shot, still_url: `/api/media/run-1/${shot.id}.png` })),
+    }),
+    45,
+  ],
   ["Drafts with a fix", "drafts", DraftsScreen, makeRun({ ...base, status: "DRAFTS_READY", shots: flagged }), 80],
   [
     "Final",

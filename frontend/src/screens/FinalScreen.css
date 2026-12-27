@@ -59,6 +59,23 @@
   width: clamp(5rem, 13svh, 8rem);
 }
 
+/* Four shots or more: smaller frames, so the column and the video beside it fit one window. */
+.final__shots:has(> :nth-child(4)) {
+  gap: var(--space-12);
+}
+
+.final__shots:has(> :nth-child(4)) > li {
+  width: clamp(3.5rem, 9svh, 8rem);
+}
+
+.final__shots:has(> :nth-child(5)) > li {
+  width: clamp(3.5rem, 7.5svh, 8rem);
+}
+
+.final__shots:has(> :nth-child(8)) > li {
+  width: clamp(3rem, 4.5svh, 6rem);
+}
+
 .final__costs {
   width: 100%;
   border-collapse: collapse;
@@ -86,9 +103,29 @@
   list-style: none;
 }
 
+@media (min-width: 1001px) and (max-width: 1240px) {
+  .canvas--final {
+    --gap: 2rem;
+    grid-template-columns: 11rem auto auto;
+  }
+
+  .final__body {
+    gap: var(--space-32);
+  }
+
+  .final__video,
+  .final__making {
+    width: min(18rem, 42svh);
+  }
+}
+
 @media (max-width: 1000px) {
   .final__shots {
     flex-direction: row;
+  }
+
+  .final__shots:has(> :nth-child(6)) {
+    flex-wrap: wrap;
   }
 
   .final__video,
@@ -132,19 +169,10 @@
   color: var(--color-ink);
 }
 
-.money__sep {
-  color: var(--color-ink-muted);
-}
-
 .money__saved {
   color: var(--color-saved);
 }
 
-@media (max-width: 1240px) {
-  .money__sep {
-    display: none;
-  }
-}
 
 /* Green means saved. A zero or negative saving is said plainly, in neutral type. */
 .money__saved--flat {
@@ -313,32 +341,6 @@
 }
 
 /* ---- progress while full quality renders ---- */
-
-.final__bar {
-  width: 100%;
-  height: 12px;
-  appearance: none;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--color-headroom);
-  overflow: hidden;
-}
-
-.final__bar::-webkit-progress-bar {
-  background: var(--color-headroom);
-  border-radius: var(--radius-pill);
-}
-
-.final__bar::-webkit-progress-value {
-  background: var(--color-full-quality);
-  border-radius: var(--radius-pill);
-  transition: width var(--duration-bar) var(--ease-settle);
-}
-
-.final__bar::-moz-progress-bar {
-  background: var(--color-full-quality);
-  border-radius: var(--radius-pill);
-}
 
 .final__count {
   font-size: var(--text-subhead);

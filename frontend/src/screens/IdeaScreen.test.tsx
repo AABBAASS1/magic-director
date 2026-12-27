@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createRun, listRuns } from "../api/client";
+import { ApiError, createRun, getPlanning, listRuns } from "../api/client";
 import { makeRun } from "../test/fixtures";
 import { IdeaScreen } from "./IdeaScreen";
 
@@ -11,6 +11,7 @@ vi.mock("../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/client")>()),
   createRun: vi.fn(),
   listRuns: vi.fn(),
+  getPlanning: vi.fn(),
 }));
 
 const createRunMock = vi.mocked(createRun);
@@ -172,7 +173,7 @@ describe("IdeaScreen", () => {
     expect(createRunMock).not.toHaveBeenCalled();
 
     await user.keyboard("{Enter}");
-    expect(createRunMock).toHaveBeenCalledWith("a cold-brew ad\nhandheld");
+    expect(createRunMock).toHaveBeenCalledWith("a cold-brew ad\nhandheld", expect.stringMatching(/^[0-9a-f]{32}$/));
   });
 
   it("puts Plan it right under the box, before the examples", () => {
@@ -207,6 +208,34 @@ describe("IdeaScreen", () => {
     fireEvent.submit(submit.closest("form")!);
 
     expect(createRunMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows how far the planner is, and never goes backwards", async () => {
+    vi.useFakeTimers();
+    try {
+      createRunMock.mockReturnValue(new Promise(() => {}));
+      vi.mocked(getPlanning)
+        .mockRejectedValueOnce(new ApiError(404, "not yet"))
+        .mockResolvedValueOnce({ percent: 40 })
+        .mockResolvedValueOnce({ percent: 35 });
+      renderIdea();
+      fireEvent.change(screen.getByLabelText("What do you want to make?"), {
+        target: { value: "a cold-brew ad" },
+      });
+      expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Plan it" }));
+      const shown = () => screen.getByRole("progressbar").getAttribute("aria-valuetext");
+      expect(shown()).toBe("About 0%");
+      const steps = ["About 0%", "About 40%", "About 40%"];
+      for (const step of steps) {
+        await act(() => vi.advanceTimersByTimeAsync(1000));
+        expect(shown()).toBe(step);
+      }
+      // It asks about the very idea it sent.
+      expect(vi.mocked(getPlanning)).toHaveBeenCalledWith(createRunMock.mock.lastCall?.[1]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("coming soon makes the suggestion the only primary action and takes focus", async () => {
@@ -273,7 +302,7 @@ describe("IdeaScreen", () => {
     expect(screen.getByText(suggestion)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Make this Short instead" }));
-    expect(createRunMock).toHaveBeenLastCalledWith(suggestion);
+    expect(createRunMock).toHaveBeenLastCalledWith(suggestion, expect.any(String));
     expect(await screen.findByText("plan screen")).toBeInTheDocument();
   });
 

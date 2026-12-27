@@ -13,10 +13,14 @@ FPS = 24
 
 
 def _filter_graph(count: int, width: int, height: int) -> str:
-    """Scale+pad every input to the target frame (so concat sees identical streams), then join."""
+    """Fill the target frame with every input (so concat sees identical streams), then join.
+
+    Clips are asked for at 9:16 but come back a few pixels off; cropping that is invisible,
+    padding it shows as black slivers.
+    """
     prepared = [
-        f"[{i}:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
-        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={FPS}[v{i}]"
+        f"[{i}:v]scale={width}:{height}:force_original_aspect_ratio=increase,"
+        f"crop={width}:{height},setsar=1,fps={FPS}[v{i}]"
         for i in range(count)
     ]
     joined = "".join(f"[v{i}]" for i in range(count)) + f"concat=n={count}:v=1:a=0[out]"

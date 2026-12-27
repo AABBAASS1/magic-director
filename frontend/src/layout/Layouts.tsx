@@ -1,9 +1,9 @@
 import { type ReactNode, useEffect } from "react";
-import { Link, Outlet, useMatch, useOutletContext, useParams } from "react-router-dom";
+import { Link, Navigate, Outlet, useMatch, useOutletContext, useParams } from "react-router-dom";
 import { TallySummary } from "../components/TallySummary";
 import { useMonthlyCredits } from "../hooks/useMonthlyCredits";
 import { useRun } from "../hooks/useRun";
-import { nowNext, stageOf } from "../lib/stage";
+import { nowNext, planFailed, stageOf } from "../lib/stage";
 import { STEPS, type StepSlug } from "../steps";
 import type { RunContext } from "./runContext";
 import type { ShellContext } from "./Shell";
@@ -51,14 +51,15 @@ export function RunLayout() {
   const setRunStage = useOutletContext<ShellContext | undefined>()?.setRunStage;
   const status = run?.status ?? null;
   const stage = run ? stageOf(run) : null;
+  const working = status === "DRAFTING" || status === "FINALIZING" || run?.edit?.status === "rendering";
   useEffect(() => {
     setRunStage?.(
       status && stage
-        ? { status, stage, working: status === "DRAFTING" || status === "FINALIZING" }
+        ? { status, stage, working }
         : null,
     );
     return () => setRunStage?.(null);
-  }, [setRunStage, status, stage]);
+  }, [setRunStage, status, stage, working]);
   // The step being looked at, from the URL (the bar words its "Next" from here).
   const segment = useMatch("/runs/:id/:step")?.params.step;
   const here: StepSlug = STEPS.find((step) => step.slug === segment)?.slug ?? "plan";
@@ -103,13 +104,16 @@ export function RunLayout() {
     );
   }
 
+  // Links to a failed run open Drafts; one that failed while planning has none to show.
+  if (planFailed(run) && here !== "plan") {
+    return <Navigate to={`/runs/${encodeURIComponent(run.id)}/plan`} replace />;
+  }
+
+  // No tally means no plan was made, so nothing could be bought.
   const rail = run.tally ? (
     <TallySummary tally={run.tally} budget={run.budget} monthlyCredits={monthlyCredits} />
   ) : (
-    <RailMessage>
-      <h2 className="rail-message__title">Tally</h2>
-      <p>This run has no forecast, so nothing will be spent.</p>
-    </RailMessage>
+    <RailMessage>0 credits spent</RailMessage>
   );
 
   // Each screen's headline and primary say where you are and what to do. Two things are

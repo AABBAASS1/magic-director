@@ -18,6 +18,13 @@ def test_bad_key() -> None:
     assert "API key" in reason and "OPENROUTER_API_KEY" in reason
 
 
+def test_bad_key_is_named_even_when_the_model_name_is_blank() -> None:
+    """What the first real run hit: a blank PLANNER_MODEL and a refused key together."""
+    reason = explain_llm_failure(
+        failed("OpenRouter rejected the request for : HTTP 401 (User not found.)"))
+    assert "OPENROUTER_API_KEY" in reason and "didn't fit" not in reason
+
+
 def test_no_credits() -> None:
     reason = explain_llm_failure(failed("OpenRouter rejected the request for x/y: HTTP 402 (low)"))
     assert "credits" in reason and "openrouter.ai" in reason

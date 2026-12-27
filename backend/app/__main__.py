@@ -9,7 +9,8 @@ from app.config import Settings
 from app.main import create_app
 
 # Settings people change in .env that a shell variable of the same name silently beats.
-_SHELL_OVERRIDES = ("HOST", "BACKEND_PORT", "DEMO_MODE", "OPENROUTER_API_KEY", "DATABASE_URL")
+_SHELL_OVERRIDES = ("HOST", "BACKEND_PORT", "DEMO_MODE", "MAGIC_HOUR_API_KEY",
+                    "OPENROUTER_API_KEY", "DATABASE_URL")
 
 
 def startup_lines(settings: Settings, environ: Mapping[str, str]) -> list[str]:
@@ -19,9 +20,14 @@ def startup_lines(settings: Settings, environ: Mapping[str, str]) -> list[str]:
         if settings.llm_enabled
         else "Planner: demo (no OPENROUTER_API_KEY)"
     )
+    videos = (
+        "Videos: demo, nothing is charged."
+        if settings.demo_mode
+        else f"Videos: REAL Magic Hour credits, at most {settings.default_budget:,} per run."
+    )
     lines = [
         f"Imagine Engine API on http://{settings.host}:{settings.backend_port}",
-        f"{planner}. Videos: demo, nothing is charged.",
+        f"{planner}. {videos}",
     ]
     for name in _SHELL_OVERRIDES:
         if name in environ:

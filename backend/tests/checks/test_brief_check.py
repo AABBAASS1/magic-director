@@ -374,3 +374,24 @@ def test_a_reroll_never_shows_the_old_drafts_verdict(
     assert flagged.draft_attempts == 2
     stored = StoredCheck.model_validate_json(flagged.check_json or "")
     assert (stored.flagged, stored.label) == (False, "Not checked")
+
+
+def test_an_impossible_object_is_flagged_even_when_the_brief_is_met(clip: Path) -> None:
+    """A real run passed a can whose lid peeled off like a jar's: every must-show was there."""
+    wrong = "The can's whole lid peels off like a jar"
+
+    class Sees:
+        def check(self, brief: Brief, covers: list[str], frames: list[bytes],
+                  attempt: int) -> BriefVerdict:
+            return BriefVerdict(items=[ItemVerdict(id=c, state="seen", note="n") for c in covers],
+                                avoid_seen=[], broken=wrong)
+
+    result = OnBriefCheck(BRIEF, Sees()).check(shot_row(["m1"]), clip)
+    assert result.flagged and result.label == wrong
+    assert result.reason is not None and wrong in result.reason
+
+
+def test_a_check_stored_before_broken_existed_still_reads() -> None:
+    old = '{"flagged":false,"label":"On brief","score":1.0,"verdict":{"items":[],"avoid_seen":[]}}'
+    stored = StoredCheck.model_validate_json(old)
+    assert stored.verdict is not None and stored.verdict.broken is None

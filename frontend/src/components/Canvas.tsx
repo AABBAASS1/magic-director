@@ -67,12 +67,15 @@ export function CanvasColumn({ children, className }: { children: ReactNode; cla
   return <div className={`canvas__column${className ? ` ${className}` : ""}`}>{children}</div>;
 }
 
-/** Steps not reached yet, as empty outlines: where the shots and the video will land. */
-export function Ghosts({ shots }: { shots: number }) {
+/**
+ * Steps not reached yet, as empty outlines: where the shots and the video will land.
+ * `busy`: the shots are being planned, so a light sweeps the outlines, as on a rendering frame.
+ */
+export function Ghosts({ shots, busy = false }: { shots: number; busy?: boolean }) {
   return (
     <CanvasColumn className="canvas__column--ghosts">
       {Array.from({ length: shots }, (_, index) => (
-        <span key={index} className="ghost" data-node={`shot-${index}`} aria-hidden="true" />
+        <span key={index} className={busy ? "ghost ghost--busy" : "ghost"} data-node={`shot-${index}`} aria-hidden="true" />
       ))}
     </CanvasColumn>
   );

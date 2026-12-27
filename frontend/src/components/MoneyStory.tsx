@@ -44,7 +44,7 @@ function savedWords(tally: Tally): string {
 }
 
 /**
- * The run's money in one line: "Spent 1,685 · Saved 336". The checkable subtraction, the
+ * The run's money in one line: "Spent 1,685 Saved 336". The checkable subtraction, the
  * forecast check and the backend's sentence and formula live in the receipt (MoneyDetail).
  */
 export function MoneyLine({ tally }: { tally: Tally }) {
@@ -53,9 +53,7 @@ export function MoneyLine({ tally }: { tally: Tally }) {
       <span>
         Spent <span className="num money__spent">{formatCredits(tally.spent)}</span>
       </span>
-      <span className="money__sep" aria-hidden="true">
-        ·
-      </span>
+      {" "}
       <span className={tally.saved > 0 ? "money__saved" : "money__saved money__saved--flat"}>
         {savedWords(tally)}
       </span>

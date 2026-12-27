@@ -4,6 +4,7 @@ The LLM only plans. This class never touches credits; LLM dollars are read from 
 and returned separately. Wired in by main.py when OPENROUTER_API_KEY is set.
 """
 
+import logging
 from collections.abc import Callable
 from typing import Any
 
@@ -11,6 +12,7 @@ from pydantic import BaseModel
 from sqlmodel import Session
 
 from app.catalog.catalog import Catalog, UnknownModel
+from app.checks.frames import FrameError, sample_frames
 from app.config import Settings
 from app.llm.client import LlmClient, LlmMessage, LlmReply
 from app.llm.validated import validated_call
@@ -18,12 +20,27 @@ from app.planning import prompts
 from app.planning.schema import (
     Brief,
     BriefResult,
+    EditableShot,
+    EditPlan,
     Plan,
     PlanResult,
     RewriteResult,
     RouteResult,
     Shot,
 )
+
+logger = logging.getLogger(__name__)
+
+
+def _frames(shot: EditableShot) -> list[bytes]:
+    """Start, middle and end of the clip; none if it can't be read, and the words must do."""
+    if shot.video is None:
+        return []
+    try:
+        return sample_frames(shot.video, max_side=512)
+    except FrameError:
+        logger.warning("No frames for shot %s", shot.number, exc_info=True)
+        return []
 
 
 class _Meter:
@@ -139,5 +156,20 @@ class OpenRouterPlanner:
         result, _ = self._call(
             "rewrite", self._settings.planner_model, self._settings.fallback_model,
             prompts.rewrite_messages(brief, shot, feedback), RewriteResult, run_id=run_id,
+        )
+        return result
+
+    def edit_video(
+        self, brief: Brief, shots: list[EditableShot], request: str, *,
+        on_screen: int | None = None, run_id: str | None = None
+    ) -> EditPlan:
+        """The model sees each clip's frames: from the words alone it can't tell which shot
+        has the fault, or that the fault is already in the picture the clip starts from."""
+        chosen = [shot.number for shot in shots]
+        frames = {shot.number: _frames(shot) for shot in shots}
+        result, _ = self._call(
+            "edit", self._settings.edit_model, self._settings.vision_model,
+            prompts.edit_messages(brief, shots, request, frames, on_screen), EditPlan,
+            extra_check=lambda plan: plan.validate_against(chosen), run_id=run_id,
         )
         return result

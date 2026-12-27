@@ -20,6 +20,11 @@
   opacity: 0.35;
 }
 
+.frame--picked {
+  outline: 4px solid var(--color-action);
+  outline-offset: 2px;
+}
+
 .frame__words {
   display: flex;
   flex-direction: column;
@@ -44,6 +49,10 @@
   border: 0;
   border-radius: inherit;
   cursor: pointer;
+}
+
+.frame__toggle:disabled {
+  cursor: default;
 }
 
 .frame__toggle:focus-visible {

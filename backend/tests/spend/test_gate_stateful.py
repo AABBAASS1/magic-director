@@ -76,7 +76,8 @@ class GateMachine(RuleBasedStateMachine):
         self.gate = SpendGate(self.provider)
         self.service = RunService(
             self.session, FakePlanner(), CATALOG, self.gate,
-            Settings(database_url=f"sqlite:///{self.folder / 'money.db'}", media_dir=self.media),
+            Settings(database_url=f"sqlite:///{self.folder / 'money.db'}", media_dir=self.media,
+                     look_takes=1, shot_previews=False),
         )
         now = datetime.now(UTC)
         self.run = Run(idea="money proof", status=RunStatus.DRAFTING, budget=1000,

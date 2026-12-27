@@ -74,3 +74,18 @@ def test_ffmpeg_failure_raises_runtime_error(tmp_path: Path) -> None:
         assemble([missing], tmp_path / "final.mp4", "480p")
     assert not (tmp_path / "final.mp4").exists()
     assert list(tmp_path.glob("*.mp4")) == []
+def test_a_slightly_narrow_clip_fills_the_frame(tmp_path: Path) -> None:
+    """Magic Hour's 480p clips are 474x864: padding them left black slivers at the sides."""
+    clip = tmp_path / "narrow.mp4"
+    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+    subprocess.run(
+        [ffmpeg, "-loglevel", "error", "-f", "lavfi", "-i", "color=white:s=474x864:d=0.5", str(clip)],
+        check=True,
+    )
+    final = assemble([clip], tmp_path / "final.mp4", "480p")
+    edge = subprocess.run(
+        [ffmpeg, "-loglevel", "error", "-i", str(final), "-frames:v", "1",
+         "-vf", "crop=2:ih:0:0", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+        capture_output=True, check=True,
+    ).stdout  # fmt: skip
+    assert min(edge) > 200

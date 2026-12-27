@@ -1,0 +1,64 @@
+.previews {
+  width: fit-content;
+  max-width: 100%;
+  padding: var(--space-16);
+}
+
+.previews__list {
+  display: flex;
+  gap: var(--space-16);
+  padding: 0;
+  list-style: none;
+}
+
+.previews__shot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-8);
+  flex: 0 1 14vw;
+  min-width: 0;
+  max-width: 14rem;
+}
+
+.previews__number {
+  position: absolute;
+  top: var(--space-8);
+  left: var(--space-8);
+  min-width: 1.75rem;
+  padding: 2px 6px;
+  font-weight: 650;
+  text-align: center;
+  background: var(--color-node);
+  border-radius: var(--radius-control);
+}
+
+/* A long video: rows of smaller pictures. */
+.previews__list:has(> :nth-child(6)) {
+  flex-wrap: wrap;
+}
+
+.previews__list > .previews__shot:first-child:nth-last-child(n + 6),
+.previews__list > .previews__shot:first-child:nth-last-child(n + 6) ~ .previews__shot {
+  flex-basis: 7.5rem;
+}
+
+@media (max-width: 1000px) {
+  .previews {
+    width: 100%;
+  }
+
+  .previews .previews__list {
+    flex-wrap: wrap;
+  }
+
+  .previews .previews__list > .previews__shot {
+    flex: 0 0 calc(50% - var(--space-8));
+    max-width: 12rem;
+  }
+}
+
+/* Words for a missing picture sit at the bottom, clear of the shot's number. */
+.previews .frame__words {
+  justify-content: flex-end;
+}

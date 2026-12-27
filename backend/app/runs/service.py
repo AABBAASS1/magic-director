@@ -11,17 +11,19 @@ when the gate says no). The LLM (the Planner) only plans; it never touches spend
 import json
 import logging
 import time
+from collections import Counter
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import Literal, Protocol, TypedDict
 from uuid import uuid4
 
 from sqlalchemy import ColumnElement, CursorResult, Update, update
 from sqlmodel import Session, col, select
 
-from app.anchor.prompt import anchor_prompt
+from app import progress
+from app.anchor.prompt import anchor_prompt, still_prompt
 from app.anchor.upload import validate_upload
 from app.assembly.assemble import assemble
 from app.budget.ledger import BudgetExceeded, BudgetFrozen
@@ -31,14 +33,19 @@ from app.forecast.forecast import Forecast, forecast, reroll_rate_source
 from app.job_kind import ANCHOR_SHOT_ID
 from app.llm.explain import explain_llm_failure
 from app.llm.validated import LlmFailed
+from app.media import clip_seconds
 from app.planning.planner import Planner
 from app.planning.schema import Brief, Plan, Shot
 from app.providers.base import JobSpec, ProviderRejected
+from app.runs.cuts import current_clips, cuts_of, latest_edit, new_cap, rendering_edit, steps_of
 from app.runs.models import (
     BudgetChange,
+    Cut,
+    FinalEdit,
     Job,
     JobKind,
     JobState,
+    LlmCall,
     PromptChange,
     Run,
     RunStatus,
@@ -55,7 +62,7 @@ logger = logging.getLogger(__name__)
 FAILED_PLANNER_REASON = "The planner could not make a valid plan"
 # How long to keep polling one render before giving up on it. A render we gave up on
 # keeps its credits held (its job stays SUBMITTED): the provider may still charge.
-MAX_WAIT_SECONDS = 600.0
+MAX_WAIT_SECONDS = 1800.0
 # Spec F9: a failed final is retried once, so two tries in total.
 FINAL_TRIES = 2
 
@@ -70,6 +77,7 @@ _STILL_RENDERING = (ShotStatus.PENDING, ShotStatus.DRAFTING, ShotStatus.REJECTED
 _IN_PROGRESS = (
     RunStatus.DRAFTING,
     RunStatus.ANCHOR_READY,
+    RunStatus.PREVIEWS_READY,
     RunStatus.DRAFTS_READY,
     RunStatus.FINALIZING,
     RunStatus.PAUSED_BUDGET,
@@ -86,6 +94,11 @@ class InvalidState(Exception):
     def __init__(self, detail: str) -> None:
         super().__init__(detail)
         self.detail = detail
+
+
+def not_enough(balance: int, needed: int) -> str:
+    return (f"You have {balance:,} Magic Hour credits and this needs {needed:,}. "
+            "Nothing was bought.")
 
 
 class ConfirmationRequired(Exception):
@@ -144,6 +157,8 @@ _FEEDBACK_SHOT_STATES = (ShotStatus.DRAFT_READY, ShotStatus.FAILED)
 
 # The Idea screen's "Recent runs" list quotes only the start of each idea.
 SUMMARY_IDEA_CHARS = 120
+# How many recent durations the progress estimate learns from.
+RECENT_TIMES = 10
 
 
 @dataclass(frozen=True)
@@ -172,6 +187,40 @@ class ShotView:
     # The rewrite waiting for the user's confirm, and the applied/cancelled ones (newest first).
     proposal: PromptChange | None = None
     history: tuple[PromptChange, ...] = ()
+    still_path: str | None = None
+    # How often this shot was bought again after the video was finished.
+    remakes: int = 0
+    # Where this shot begins in the finished video, in seconds; None until it is finished.
+    starts_at: float | None = None
+    # Deleted from the version on screen.
+    removed: bool = False
+
+
+def _with_starts(shots: list[ShotView]) -> list[ShotView]:
+    """Each shot with where it begins in the joined video, from the clips' real lengths."""
+    at = 0.0
+    placed = []
+    for shot in shots:
+        if shot.removed:
+            placed.append(shot)
+            continue
+        placed.append(replace(shot, starts_at=round(at, 2)))
+        real = clip_seconds(shot.final_video_path) if shot.final_video_path else None
+        at += real if real is not None else shot.row.seconds
+    return placed
+
+
+Making = Literal["looks", "pictures", "clips", "final", "edit"]
+
+
+@dataclass(frozen=True)
+class RunProgress:
+    """How far the work going on now is: `done` of `total` things, and an estimate."""
+
+    percent: int
+    done: int
+    total: int
+    making: Making
 
 
 @dataclass(frozen=True)
@@ -184,6 +233,19 @@ class RunView:
     tally: Tally | None
     # True only while the run waits at the anchor checkpoint and the one regenerate is unused.
     anchor_can_regenerate: bool = False
+    # Every finished take of the main shot, oldest first.
+    takes: tuple[Job, ...] = ()
+    # What one more picture costs (a take or a shot's).
+    take_price: int = 0
+    still_price: int = 0
+    # None when nothing is being made.
+    progress: RunProgress | None = None
+    # Every version of the finished video, oldest first; empty until it is first changed.
+    cuts: tuple[Cut, ...] = ()
+    # The newest typed change, unless the user cancelled it.
+    edit: FinalEdit | None = None
+    # The cap a proposed remake needs; None when it fits under the current one.
+    edit_new_cap: int | None = None
 
 
 @dataclass(frozen=True)
@@ -191,7 +253,7 @@ class PendingRender:
     """A render pass the app must start after a restart to carry a run on."""
 
     run_id: str
-    kind: Literal["drafts", "finals"]
+    kind: Literal["drafts", "finals", "edit"]
 
 
 @dataclass(frozen=True)
@@ -204,6 +266,21 @@ class Transition:
 
     run: Run
     changed: bool
+
+
+class _PicturePrices(TypedDict):
+    anchor: int
+    takes: int
+    still: int
+
+
+def _aware(moment: datetime) -> datetime:
+    """SQLite gives times back without their zone; they are all stored as UTC."""
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+def _seconds_since(moment: datetime) -> float:
+    return (utc_now() - moment).total_seconds()
 
 
 class RunService:
@@ -243,25 +320,124 @@ class RunService:
         )
         charges = self._charges_by_shot(run.id)
         changes = self._changes_by_shot(run.id)
+        clips = {clip.shot_id: clip.path for clip in current_clips(self.session, run)}
+        remakes = self._remakes_by_shot(run.id)
+        edit = latest_edit(self.session, run.id)
         shots = [
             ShotView(
                 row=row,
                 model_reason=reasons.get(row.index, ""),
                 draft_video_path=self._video_path(row.draft_job_id),
-                final_video_path=self._video_path(row.final_job_id),
+                final_video_path=clips.get(row.id) or self._video_path(row.final_job_id),
                 charges=charges.get(row.id, []),
                 proposal=next((c for c in changes.get(row.id, []) if c.status == "proposed"), None),
                 history=tuple(c for c in changes.get(row.id, []) if c.status != "proposed"),
+                still_path=self._still_path(row),
+                remakes=remakes.get(row.id, 0),
+                removed=bool(clips) and row.id not in clips,
             )
             for row in self._shots(run.id)
         ]
+        if run.status == RunStatus.FINAL_READY:
+            shots = _with_starts(shots)
         return RunView(
             run=run,
             shots=shots,
             forecast=Forecast.model_validate_json(run.forecast_json) if run.forecast_json else None,
             tally=tally(self.session, run, self.gate) if run.forecast_json is not None else None,
             anchor_can_regenerate=self._anchor_can_regenerate(run),
+            takes=tuple(self._finished_takes(run)),
+            take_price=self.catalog.cheapest_image()[2],
+            still_price=self.catalog.cheapest_edit()[2],
+            progress=self._progress(run),
+            cuts=tuple(cuts_of(self.session, run.id)),
+            edit=edit,
+            edit_new_cap=new_cap(self.gate.ledger_for(self.session, run), edit) if edit else None,
         )
+
+    # ---- progress ----------------------------------------------------------------
+
+    def planning_percent(self, run_id: str, started: datetime) -> int:
+        """How far the planner is with this idea, from the answers it has logged so far."""
+        answers = self.session.exec(
+            select(LlmCall).where(LlmCall.run_id == run_id, col(LlmCall.valid).is_(True))
+        ).all()
+        finished = {call.purpose: _aware(call.created_at) for call in answers}
+        steps = progress.PLANNING_STEPS
+        done = sum(1 for step in steps if step in finished)
+        since = max([started, *finished.values()])
+        typical = [self._usual_answer(step, guess) for step, guess in steps.items()]
+        return min(99, progress.percent(typical, done, _seconds_since(since)))
+
+    def _usual_answer(self, purpose: str, guess: float) -> float:
+        recent = self.session.exec(
+            select(LlmCall.seconds)
+            .where(LlmCall.purpose == purpose, col(LlmCall.seconds).is_not(None))
+            .order_by(col(LlmCall.created_at).desc()).limit(RECENT_TIMES)
+        ).all()
+        return progress.usual([value for value in recent if value is not None], guess)
+
+    def _usual_job(self, kind: JobKind, guess: float | None = None) -> float:
+        recent = self.session.exec(
+            select(Job)
+            .where(Job.kind == kind, col(Job.finished_at).is_not(None))
+            .order_by(col(Job.created_at).desc()).limit(RECENT_TIMES)
+        ).all()
+        times = [(job.finished_at - job.created_at).total_seconds()
+                 for job in recent if job.finished_at is not None]
+        return progress.usual(times, guess or progress.JOB_SECONDS[kind.value])
+
+    def _edit_progress(self, run: Run) -> RunProgress | None:
+        edit = rendering_edit(self.session, run.id)
+        if edit is None or edit.started_at is None:
+            return None
+        total = len(steps_of(edit))
+        jobs = self.session.exec(
+            select(Job).where(Job.run_id == run.id, Job.kind == JobKind.REMAKE,
+                              col(Job.created_at) >= edit.started_at)
+        ).all()
+        done = min(sum(job.state not in HOLDING_STATES for job in jobs), total)
+        current = next((job for job in jobs if job.state in HOLDING_STATES), None)
+        since = _aware(current.created_at if current else edit.started_at)
+        # Until this computer has remade a clip, a full-quality one is the best guess.
+        typical = self._usual_job(JobKind.REMAKE, self._usual_job(JobKind.FINAL))
+        estimate = progress.percent([typical] * max(total, 1), done, _seconds_since(since))
+        return RunProgress(percent=min(99, estimate), done=done, total=total, making="edit")
+
+    def _progress(self, run: Run) -> RunProgress | None:
+        if run.status == RunStatus.FINAL_READY:
+            return self._edit_progress(run)
+        if run.status not in (RunStatus.DRAFTING, RunStatus.FINALIZING):
+            return None
+        shots = self._shots(run.id)
+        making: Making
+        if run.status == RunStatus.FINALIZING:
+            making = "final"
+            kind, total = JobKind.FINAL, len(shots)
+            done = sum(shot.status == ShotStatus.FINAL_READY for shot in shots)
+        elif self._owes_takes(run):
+            making = "looks"
+            kind, total = JobKind.ANCHOR, self._wanted_takes(run)
+            done = min(len(self._finished_takes(run)), total)
+        elif self._owes_stills(run):
+            making = "pictures"
+            kind, total = JobKind.STILL, len(shots)
+            done = sum(shot.still_done for shot in shots)
+        else:
+            making = "clips"
+            kind, total = JobKind.DRAFT, len(shots)
+            done = sum(shot.status not in _STILL_RENDERING for shot in shots)
+        current = self.session.exec(
+            select(Job).where(Job.run_id == run.id, col(Job.state).in_(HOLDING_STATES))
+            .order_by(col(Job.created_at).desc())
+        ).first()
+        if current is not None and kind == JobKind.STILL and done > 0:
+            done -= 1  # a shot is marked before its picture is bought
+        elapsed = _seconds_since(_aware(current.created_at)) if current is not None else 0.0
+        if current is not None:
+            kind = current.kind  # a shot without a draft goes straight to full quality
+        estimate = progress.percent([self._usual_job(kind)] * max(total, 1), done, elapsed)
+        return RunProgress(percent=min(99, estimate), done=done, total=total, making=making)
 
     def _anchor_can_regenerate(self, run: Run) -> bool:
         return (
@@ -287,6 +463,13 @@ class RunService:
         for job in jobs:
             charges.setdefault(job.shot_id, []).append(job.charged or 0)
         return charges
+
+    def _remakes_by_shot(self, run_id: str) -> dict[str, int]:
+        jobs = self.session.exec(
+            select(Job).where(Job.run_id == run_id, Job.kind == JobKind.REMAKE,
+                              Job.state == JobState.SUCCEEDED)
+        ).all()
+        return dict(Counter(job.shot_id for job in jobs))
 
     def _changes_by_shot(self, run_id: str) -> dict[str, list[PromptChange]]:
         """Every prompt change of the run per shot, newest first."""
@@ -356,7 +539,7 @@ class RunService:
         for run in stuck_runs:
             jobs = self.session.exec(select(Job).where(Job.run_id == run.id)).all()
             held = {job.shot_id: job for job in jobs if job.state in HOLDING_STATES}
-            if ANCHOR_SHOT_ID in held:
+            if ANCHOR_SHOT_ID in held and not self._finished_takes(run):
                 # The anchor image may still be charged and we can't ask the provider how
                 # it ended, so the run stops with its credits held, as for an unknown final.
                 run.status = RunStatus.FAILED
@@ -403,12 +586,19 @@ class RunService:
                 self.session.commit()
             else:
                 pending.append(PendingRender(run.id, "finals"))
+        # A remake carries on by itself: FinalEditor.render reads what was already bought.
+        editing = self.session.exec(select(FinalEdit).where(FinalEdit.status == "rendering")).all()
+        pending.extend(PendingRender(edit.run_id, "edit") for edit in editing)
         return pending
 
     # ---- Plan screen -------------------------------------------------------------
 
-    def create_run(self, idea: str, preset: str | None) -> Run:
-        """Route the idea; plan, validate and forecast it if it is a Short."""
+    def create_run(self, idea: str, preset: str | None, run_id: str | None = None) -> Run:
+        """Route the idea; plan, validate and forecast it if it is a Short.
+
+        `run_id` lets the caller choose the id, so it can ask about the planning meanwhile."""
+        if run_id is not None and self.session.get(Run, run_id) is not None:
+            raise InvalidState("This idea was already sent; reload to see its run.")
         rate, source = reroll_rate_source(
             self.session, self.settings.reroll_rate, self.settings.reroll_min_runs
         )
@@ -421,6 +611,8 @@ class RunService:
             reroll_rate=rate,
             reroll_source=source,
         )
+        if run_id is not None:
+            run.id = run_id
         # The run's id exists before its row does, so every LLM attempt is logged against it
         # even when the planner fails and the run is saved as FAILED.
         try:
@@ -438,7 +630,7 @@ class RunService:
             # No brief, no plan, no Job rows: nothing was ever submitted, so 0 credits.
             logger.warning("Planner failed for run %s: %s", run.id, error, exc_info=True)
             run.status = RunStatus.FAILED
-            run.pause_reason = f"{FAILED_PLANNER_REASON}. {explain_llm_failure(error)}"
+            run.pause_reason = explain_llm_failure(error)  # the screen's title says the plan failed
             self.session.add(run)
             self.session.commit()
             self.session.refresh(run)
@@ -446,7 +638,7 @@ class RunService:
 
         # Forecast before saving anything, so an unsupported model fails without a half-made run.
         run_forecast = forecast(plan.shots, self.catalog, run.final_resolution, rate, source,
-                                anchor=self._anchor_credits(run))
+                                **self._picture_prices(run))
         run.brief_json = brief.model_dump_json()
         run.plan_json = plan.model_dump_json()
         run.plan_validated_at = utc_now()
@@ -502,7 +694,7 @@ class RunService:
         priced_budget = run.budget
         priced_forecast = run.forecast_json
         priced_anchor_source = run.anchor_source
-        priced_anchor = self._anchor_credits(run)
+        priced_pictures = self._picture_prices(run)
         try:
             plan = self._make_plan(run, brief)
         except (LlmFailed, ValueError) as error:
@@ -515,7 +707,7 @@ class RunService:
         )
         try:
             run_forecast = forecast(plan.shots, self.catalog, priced_resolution, rate, source,
-                                    anchor=priced_anchor)
+                                    **priced_pictures)
         except ValueError as error:
             raise InvalidSettings(str(error)) from error
 
@@ -573,7 +765,7 @@ class RunService:
         priced_anchor_source = run.anchor_source
         try:
             new_forecast = forecast(plan.shots, self.catalog, resolution, rate, source,
-                                    anchor=self._anchor_credits(run))
+                                    **self._picture_prices(run))
         except ValueError as error:
             raise InvalidSettings(str(error)) from error
 
@@ -627,6 +819,9 @@ class RunService:
         current_total = Forecast.model_validate_json(shown_forecast).total if shown_forecast else 0
         if budget != run.budget or forecast_total != current_total:
             raise self._plan_changed(run.budget, current_total)
+        if shown_forecast:
+            planned = Forecast.model_validate_json(shown_forecast)
+            self.require_credits(planned.total - planned.rerolls)  # the least it can cost
 
         changed = self._transition(
             run_id, RunStatus.PLANNED,
@@ -666,7 +861,8 @@ class RunService:
         Invariant: no draft or final job is ever submitted for a run whose generated anchor
         the user has not accepted. The durable signal is Run.anchor_accepted (set by
         accept_anchor, or by uploading a photo); this method buys drafts only when it is
-        True and otherwise moves to ANCHOR_READY and stops. The finals pass is only reached
+        True and otherwise moves to ANCHOR_READY and stops. A run whose forecast paid for shot
+        pictures stops once more, at PREVIEWS_READY, until accept_previews. The finals pass is only reached
         from DRAFTS_READY, which needs drafts, which need that accept.
         """
         run = self._get_run(run_id)
@@ -683,6 +879,9 @@ class RunService:
             # in DRAFTING): wait at the checkpoint, buy nothing.
             self._transition(run.id, RunStatus.DRAFTING, status=RunStatus.ANCHOR_READY)
             self.session.refresh(run)
+            return
+        if self._owes_stills(run):
+            self._render_stills(run)
             return
         for shot in self._shots(run.id):
             if shot.status not in _NEEDS_REVIEW_RENDER:
@@ -723,6 +922,14 @@ class RunService:
                 self._propose_fix_for_flag(run.id, shot.id, reason)
 
         self._mark_drafts_ready_if_done(run)
+
+    def require_credits(self, needed: int) -> None:
+        """Before a paid step starts: can the account pay for all of it? Asked live, so a
+        top-up counts at once. Without this, a step could buy its first part and be refused
+        the rest. Raises InvalidState."""
+        balance = self.gate.balance()
+        if balance is not None and balance < needed:
+            raise InvalidState(not_enough(balance, needed))
 
     def approve_shot(self, run_id: str, shot_id: str) -> Run:
         """DRAFT_READY -> APPROVED. Approving an approved shot again changes nothing."""
@@ -972,6 +1179,7 @@ class RunService:
                 f"The re-roll price is now {current:,} credits, not {quote:,}. "
                 "Check it and confirm again."
             )
+        self.require_credits(current)
         applied = (
             update(PromptChange)
             .where(col(PromptChange.id) == change.id)
@@ -1032,6 +1240,55 @@ class RunService:
             return 0
         return self.catalog.cheapest_image()[2]
 
+    def _still_credits(self) -> int:
+        """What one shot picture costs, or 0 when they are turned off."""
+        return self.catalog.cheapest_edit()[2] if self.settings.shot_previews else 0
+
+    def _picture_prices(self, run: Run) -> _PicturePrices:
+        """Every still a new plan is priced with: the takes to choose from, and the shots'."""
+        uploaded = run.anchor_source == "uploaded"
+        return {"anchor": self._anchor_credits(run),
+                "takes": 1 if uploaded else self.settings.look_takes,
+                "still": self._still_credits()}
+
+    def _run_forecast(self, run: Run) -> Forecast | None:
+        return Forecast.model_validate_json(run.forecast_json) if run.forecast_json else None
+
+    def _wanted_takes(self, run: Run) -> int:
+        """How many photos the approved forecast paid for, plus the one "Make another"."""
+        priced = self._run_forecast(run)
+        return (priced.takes if priced else 1) + int(run.anchor_regenerated)
+
+    def _owes_takes(self, run: Run) -> bool:
+        return run.brief_json is not None and run.anchor_path is None
+
+    def _owes_stills(self, run: Run) -> bool:
+        """The forecast paid for a picture per shot and the user has not accepted them yet."""
+        priced = self._run_forecast(run)
+        return priced is not None and priced.stills > 0 and not run.previews_accepted
+
+    def _still_job(self, shot: ShotRow) -> Job | None:
+        """The shot's newest finished picture."""
+        return self.session.exec(
+            select(Job)
+            .where(Job.shot_id == shot.id, Job.kind == JobKind.STILL,
+                   Job.state == JobState.SUCCEEDED)
+            .order_by(col(Job.created_at).desc())
+        ).first()
+
+    def _still_path(self, shot: ShotRow) -> str | None:
+        job = self._still_job(shot)
+        return job.video_path if job else None
+
+    def _finished_takes(self, run: Run) -> list[Job]:
+        """Every photo of the main shot that was paid for and arrived, oldest first."""
+        return list(self.session.exec(
+            select(Job)
+            .where(Job.run_id == run.id, Job.kind == JobKind.ANCHOR,
+                   Job.state == JobState.SUCCEEDED)
+            .order_by(col(Job.created_at))
+        ).all())
+
     def use_uploaded_anchor(self, run_id: str, data: bytes) -> Run:
         """Replace the anchor with the user's own PNG/JPEG: free, so the forecast drops it.
 
@@ -1049,7 +1306,8 @@ class RunService:
         kind = validate_upload(data, self.settings.anchor_max_upload_mb)  # raises InvalidUpload
         plan = Plan.model_validate_json(run.plan_json)
         new_forecast = forecast(plan.shots, self.catalog, run.final_resolution, run.reroll_rate,
-                                run.reroll_source, anchor=0)
+                                run.reroll_source, anchor=0,
+                                still=self._still_credits())
         folder = self.settings.media_dir / run.id
         folder.mkdir(parents=True, exist_ok=True)
         dest = folder / f"anchor-{uuid4().hex}.{'png' if kind == 'png' else 'jpg'}"
@@ -1095,9 +1353,10 @@ class RunService:
             return False
         if run.anchor_path is not None:
             return True
-        adopted = self._finished_anchor_job(run)
-        if adopted is not None:
-            return self._save_anchor(run, adopted.video_path)
+        wanted = self._wanted_takes(run)
+        if len(self._finished_takes(run)) >= wanted:
+            # Paid for but never saved on the run (a crash in between): reuse, don't rebuy.
+            return self._save_anchor(run)
 
         # Claim before submitting (like a shot committing DRAFTING first): a second pass
         # finds the claim and buys nothing.
@@ -1117,16 +1376,22 @@ class RunService:
 
         brief = Brief.model_validate_json(run.brief_json) if run.brief_json else None
         model, size, _ = self.catalog.cheapest_image()
-        spec = JobSpec(shot_id=ANCHOR_SHOT_ID, kind=JobKind.ANCHOR, model=model, resolution=size,
-                       seconds=0, prompt=anchor_prompt(brief, run.idea))
-        try:
-            attempt = self._submit_and_wait(run, spec)
-        except (BudgetExceeded, BudgetFrozen) as error:
-            run.anchor_claimed = False  # nothing was bought; a resume may try again
-            self._pause(run, error, RunStatus.DRAFTING)
-            return False
-        if attempt.job is not None and attempt.succeeded and attempt.job.video_path is not None:
-            return self._save_anchor(run, attempt.job.video_path)
+        attempt = RenderAttempt(job=None, outcome_unknown=False)
+        # A take whose outcome is unknown may still be charged, so it counts as bought.
+        bought = len(self._anchor_jobs(run, (JobState.SUCCEEDED, *HOLDING_STATES)))
+        for take in range(bought, wanted):
+            spec = JobSpec(shot_id=ANCHOR_SHOT_ID, kind=JobKind.ANCHOR, model=model,
+                           resolution=size, seconds=0,
+                           prompt=anchor_prompt(brief, run.idea, take if wanted > 1 else None))
+            try:
+                attempt = self._submit_and_wait(run, spec)
+            except (BudgetExceeded, BudgetFrozen) as error:
+                run.anchor_claimed = False  # nothing was bought; a resume may try again
+                self._pause(run, error, RunStatus.DRAFTING)
+                return False
+        # One photo is enough to go on: a take that failed cost nothing, or is still held.
+        if self._finished_takes(run):
+            return self._save_anchor(run)
         run.status = RunStatus.FAILED
         run.pause_reason = (
             "The anchor image did not finish and its outcome is unknown, so the run stopped. "
@@ -1137,8 +1402,11 @@ class RunService:
         self.session.commit()
         return False
 
-    def _save_anchor(self, run: Run, path: str | None) -> bool:
-        """Record a generated anchor and stop at the checkpoint in one UPDATE."""
+    def _save_anchor(self, run: Run) -> bool:
+        """Stop at the checkpoint with a photo already chosen, in one UPDATE: the first one,
+        or the newest after "Make another". The user may pick a different one."""
+        takes = self._finished_takes(run)
+        path = takes[-1 if run.anchor_regenerated else 0].video_path
         statement = (
             update(Run)
             .where(col(Run.id) == run.id)
@@ -1151,24 +1419,15 @@ class RunService:
         self.session.refresh(run)
         return saved or run.anchor_path is not None
 
-    def _finished_anchor_job(self, run: Run) -> Job | None:
-        """An anchor that was paid for but never saved on the run (a crash between the job
-        succeeding and the run recording it), so it is reused instead of bought again.
-        A regenerate expects one more finished anchor, so it is not mistaken for this."""
-        finished = sorted(
-            self.session.exec(
-                select(Job).where(
-                    Job.run_id == run.id, Job.kind == JobKind.ANCHOR,
-                    Job.state == JobState.SUCCEEDED,
-                )
-            ).all(),
-            key=lambda job: job.created_at,
-        )
-        expected = 1 + int(run.anchor_regenerated)
-        return finished[-1] if len(finished) >= expected else None
+    def _anchor_jobs(self, run: Run, states: Sequence[JobState]) -> list[Job]:
+        return list(self.session.exec(
+            select(Job).where(Job.run_id == run.id, Job.kind == JobKind.ANCHOR,
+                              col(Job.state).in_(states))
+        ).all())
 
     def regenerate_anchor(self, run_id: str) -> Transition:
-        """Make a new anchor, once, and only at the checkpoint (ANCHOR_READY).
+        """Make one more anchor, once, and only at the checkpoint (ANCHOR_READY). The
+        earlier ones stay, so the user can still go back to them.
 
         This only clears the anchor, spends the one regenerate and puts the run back to
         DRAFTING with no anchor (one conditional UPDATE); the caller schedules render_drafts,
@@ -1177,6 +1436,8 @@ class RunService:
         """
         run = self._get_run(run_id)
         self.session.refresh(run)
+        if run.status == RunStatus.ANCHOR_READY:
+            self.require_credits(self.catalog.cheapest_image()[2])
         statement = (
             update(Run)
             .where(col(Run.id) == run.id)
@@ -1195,15 +1456,18 @@ class RunService:
         self.session.refresh(run)
         return Transition(run, True)
 
-    def accept_anchor(self, run_id: str) -> Transition:
-        """ANCHOR_READY -> DRAFTING: the user is happy with the anchor, so drafts may start.
+    def accept_anchor(self, run_id: str, take_id: str | None = None) -> Transition:
+        """ANCHOR_READY -> DRAFTING: the user picked the look, so the shots may be made from it.
+
+        `take_id` is the photo the user picked; without it, the one already chosen stays.
 
         Idempotent like approve: once the run is past the checkpoint a repeat changes
         nothing. Before the anchor exists (or while it is being remade) it is refused.
         """
         run = self._get_run(run_id)
         self.session.refresh(run)
-        if run.status in (RunStatus.DRAFTS_READY, RunStatus.FINALIZING, RunStatus.FINAL_READY) or (
+        if run.status in (RunStatus.PREVIEWS_READY, RunStatus.DRAFTS_READY, RunStatus.FINALIZING,
+                          RunStatus.FINAL_READY) or (
             run.status == RunStatus.DRAFTING and run.anchor_accepted
         ):
             return Transition(run, False)  # already accepted: a repeat does nothing
@@ -1212,12 +1476,78 @@ class RunService:
                 f"The anchor image can only be accepted once it is made; the run is "
                 f"{run.status.value}"
             )
+        path = run.anchor_path
+        if take_id is not None:
+            path = next((job.video_path for job in self._finished_takes(run) if job.id == take_id),
+                        None)
+            if path is None:
+                raise InvalidState("That photo is not one of this run's; reload and pick again.")
         changed = self._transition(
-            run_id, RunStatus.ANCHOR_READY, status=RunStatus.DRAFTING, anchor_accepted=True
+            run_id, RunStatus.ANCHOR_READY, status=RunStatus.DRAFTING, anchor_accepted=True,
+            anchor_path=path,
         )
         self.session.refresh(run)
         if not changed and run.status == RunStatus.ANCHOR_READY:
             raise InvalidState("The run changed while the anchor was accepted; reload and try again.")
+        return Transition(run, changed)
+
+    # ---- Shot pictures -----------------------------------------------------------
+
+    def _render_stills(self, run: Run) -> None:
+        """Buy the pictures still owed, then stop at PREVIEWS_READY for the user's OK.
+
+        One failing never stops the others: that shot's clip starts from the chosen look.
+        """
+        model, size, _ = self.catalog.cheapest_edit()
+        for shot in self._shots(run.id):
+            if shot.still_done:
+                continue
+            shot.still_done = True  # committed before submitting, so it is never bought twice
+            self.session.commit()
+            spec = JobSpec(shot_id=shot.id, kind=JobKind.STILL, model=model, resolution=size,
+                           seconds=0, prompt=still_prompt(shot.prompt), image_path=run.anchor_path)
+            try:
+                self._submit_and_wait(run, spec)
+            except (BudgetExceeded, BudgetFrozen) as error:
+                shot.still_done = False
+                self._pause(run, error, RunStatus.DRAFTING)
+                return
+        self._transition(run.id, RunStatus.DRAFTING, status=RunStatus.PREVIEWS_READY)
+        self.session.refresh(run)
+
+    def redo_still(self, run_id: str, shot_id: str) -> Transition:
+        """Make one shot's picture again (priced on its button, bought through the gate)."""
+        run = self._get_run(run_id)
+        shot = self._get_shot(run, shot_id)
+        self.require_credits(self.catalog.cheapest_edit()[2])
+        if not self._transition(run_id, RunStatus.PREVIEWS_READY, status=RunStatus.DRAFTING):
+            self.session.refresh(run)
+            raise InvalidState(
+                "A picture can only be made again while the pictures wait for your OK; the run "
+                f"is {run.status.value}"
+            )
+        shot.still_done = False
+        self.session.commit()
+        self.session.refresh(run)
+        return Transition(run, True)
+
+    def accept_previews(self, run_id: str) -> Transition:
+        """PREVIEWS_READY -> DRAFTING: only now are clips bought. A repeat changes nothing."""
+        run = self._get_run(run_id)
+        self.session.refresh(run)
+        if run.previews_accepted:
+            return Transition(run, False)
+        if run.status == RunStatus.PREVIEWS_READY and run.forecast_json:
+            planned = Forecast.model_validate_json(run.forecast_json)
+            self.require_credits(planned.drafts + planned.finals)
+        changed = self._transition(
+            run_id, RunStatus.PREVIEWS_READY, status=RunStatus.DRAFTING, previews_accepted=True
+        )
+        self.session.refresh(run)
+        if not changed and not run.previews_accepted:
+            raise InvalidState(
+                f"The pictures can only be accepted once they are made; the run is {run.status.value}"
+            )
         return Transition(run, changed)
 
     @staticmethod
@@ -1239,13 +1569,19 @@ class RunService:
         if not confirm:
             raise ConfirmationRequired()
         run = self._get_run(run_id)
+        return Transition(run, self._raise_cap(run, new_budget, _IN_PROGRESS, "Raised mid-run, confirmed"))
+
+    def _raise_cap(
+        self, run: Run, new_budget: int, allowed: Sequence[RunStatus], reason: str
+    ) -> bool:
+        """The raise itself, for a new cap the user confirmed. True if it resumed the run."""
         # Under the gate's per-run lock, so no reservation is checked against the budget
         # while we change it, and two raises are applied one after the other.
         with self.gate.run_lock(run.id):
             # ledger_for refreshes the run, so every check below sees the latest budget,
             # status and overrun, not values from when this object was loaded.
             ledger = self.gate.ledger_for(self.session, run)
-            self._require(run, _IN_PROGRESS, "raise the budget")
+            self._require(run, allowed, "raise the budget")
             if run.overrun > 0:
                 raise InvalidState(
                     "Spending is frozen because the provider charged more than it quoted; "
@@ -1269,7 +1605,7 @@ class RunService:
                 .where(col(Run.id) == run.id)
                 .where(col(Run.budget) < new_budget)
                 .where(col(Run.overrun) == 0)
-                .where(col(Run.status).in_(_IN_PROGRESS))
+                .where(col(Run.status).in_(allowed))
                 .values(budget=new_budget)
             )
             if self._execute(statement) != 1:
@@ -1279,16 +1615,16 @@ class RunService:
                 )
             self.session.add(BudgetChange(run_id=run.id, old_budget=old_budget,
                                           new_budget=new_budget,
-                                          reason="Raised mid-run, confirmed"))
+                                          reason=reason))
             resumed = False
             if run.status == RunStatus.PAUSED_BUDGET and run.paused_from is not None:
                 resumed = self._transition(
-                    run_id, RunStatus.PAUSED_BUDGET, status=RunStatus(run.paused_from),
+                    run.id, RunStatus.PAUSED_BUDGET, status=RunStatus(run.paused_from),
                     paused_from=None, pause_needed=None, pause_reason=None,
                 )
             self.session.commit()
         self.session.refresh(run)
-        return Transition(run, resumed)
+        return resumed
 
     # ---- Final screen ------------------------------------------------------------
 
@@ -1301,6 +1637,8 @@ class RunService:
             self._require(run, (RunStatus.DRAFTS_READY,), "finalize")
             if any(shot.status != ShotStatus.APPROVED for shot in self._shots(run.id)):
                 raise InvalidState("Every shot must be APPROVED before finalizing")
+            if run.forecast_json:
+                self.require_credits(Forecast.model_validate_json(run.forecast_json).finalize_cost)
         # A repeat click (already FINALIZING) matches no row, so changed is False.
         changed = self._transition(run_id, RunStatus.DRAFTS_READY, status=RunStatus.FINALIZING)
         self.session.refresh(run)
@@ -1411,7 +1749,8 @@ class RunService:
         the run, and UnvalidatedPlan / UnapprovedRun propagate as the bugs they are.
         """
         spec = JobSpec(shot_id=shot.id, kind=kind, model=shot.model, resolution=resolution,
-                       seconds=shot.seconds, prompt=shot.prompt, image_path=run.anchor_path)
+                       seconds=shot.seconds, prompt=shot.prompt,
+                       image_path=self._still_path(shot) or run.anchor_path)
         return self._submit_and_wait(run, spec)
 
     def _submit_and_wait(self, run: Run, spec: JobSpec) -> RenderAttempt:

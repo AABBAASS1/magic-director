@@ -269,6 +269,11 @@
       "z-image-turbo": {
         "640px": 5
       }
+    },
+    "edits": {
+      "flux-2-klein": {
+        "640px": 5
+      }
     }
   }
 }

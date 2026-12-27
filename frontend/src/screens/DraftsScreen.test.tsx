@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ApiError,
   acceptAnchor,
+  acceptPreviews,
+  redoStill,
   approveShot,
   cancelFeedback,
   confirmFeedback,
@@ -26,6 +28,8 @@ vi.mock("../api/client", async (importOriginal) => ({
   finalizeRun: vi.fn(),
   acceptAnchor: vi.fn(),
   regenerateAnchor: vi.fn(),
+  acceptPreviews: vi.fn(),
+  redoStill: vi.fn(),
   proposeFeedback: vi.fn(),
   confirmFeedback: vi.fn(),
   cancelFeedback: vi.fn(),
@@ -557,7 +561,7 @@ describe("DraftsScreen: anchor step", () => {
     const context = renderStep("drafts", <DraftsScreen />, run);
 
     await user.click(screen.getByRole("button", { name: "Use this image, 768 credits" }));
-    expect(acceptAnchorMock).toHaveBeenCalledWith("run-1");
+    expect(acceptAnchorMock).toHaveBeenCalledWith("run-1", undefined);
     expect(context.refresh).toHaveBeenCalled();
   });
 
@@ -573,6 +577,73 @@ describe("DraftsScreen: anchor step", () => {
 
     context.showRun(anchorRun({ anchor_can_regenerate: false }));
     expect(screen.queryByRole("button", { name: /Make a new one/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("DraftsScreen: pictures before video", () => {
+  const forecast = makeForecast({ anchor: 15, takes: 3, stills: 15 });
+  const takes = [1, 2, 3].map((n) => ({ id: `t${n}`, url: `/api/media/run-1/t${n}.png` }));
+  const pictured = makeShots().map((shot) => ({ ...shot, still_url: `/api/media/run-1/${shot.id}.png` }));
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("photos land one by one, with a percentage and nothing to press", () => {
+    renderStep(
+      "drafts",
+      <DraftsScreen />,
+      makeRun({
+        status: "DRAFTING", forecast, shots: makeShots(), takes: takes.slice(0, 1),
+        progress: { percent: 47, done: 1, total: 3, making: "looks" },
+      }),
+    );
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "About 47%");
+    expect(screen.getAllByRole("img")).toHaveLength(1);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("the picked photo is sent, at the price of the shot pictures", async () => {
+    const run = makeRun({
+      status: "ANCHOR_READY", forecast, shots: makeShots(), takes, anchor_url: takes[0].url,
+      anchor_can_regenerate: true,
+    });
+    acceptAnchorMock.mockResolvedValueOnce(run);
+    const user = userEvent.setup();
+    renderStep("drafts", <DraftsScreen />, run);
+    expect(screen.getByRole("radio", { name: "Photo 1" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Make another, 5 credits" })).toBeEnabled();
+    await user.click(screen.getByRole("radio", { name: "Photo 3" }));
+    await user.click(screen.getByRole("button", { name: "Use this photo, 15 credits" }));
+    expect(acceptAnchorMock).toHaveBeenCalledWith("run-1", "t3");
+  });
+
+  it("shows every shot's picture, and the one primary buys the clips", async () => {
+    const run = makeRun({ status: "PREVIEWS_READY", forecast, shots: pictured });
+    vi.mocked(acceptPreviews).mockResolvedValueOnce(run);
+    vi.mocked(redoStill).mockResolvedValueOnce(run);
+    const user = userEvent.setup();
+    const context = renderStep("drafts", <DraftsScreen />, run);
+    expect(screen.getAllByRole("img")).toHaveLength(3);
+    expect(document.querySelectorAll(".button--primary")).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Redo picture 2, 5 credits" }));
+    expect(redoStill).toHaveBeenCalledWith("run-1", "shot-1");
+    await user.click(screen.getByRole("button", { name: "Make the clips, 768 credits" }));
+    expect(acceptPreviews).toHaveBeenCalledWith("run-1");
+    expect(context.refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("while clips are made, each shot shows the picture it starts from", () => {
+    renderStep(
+      "drafts",
+      <DraftsScreen />,
+      makeRun({
+        status: "DRAFTING", forecast, shots: pictured, takes, anchor_url: takes[0].url,
+        progress: { percent: 5, done: 0, total: 3, making: "clips" },
+      }),
+    );
+    expect(screen.getAllByRole("img")).toHaveLength(3);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Making your drafts");
   });
 });
 
